@@ -150,10 +150,16 @@ jobs:
           "EditMode failures: $($failed.Count) of $($cases.Count) test cases." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
           foreach ($case in $failed) {
-            $message = $case.failure.message
-            if ($null -eq $message) { $message = 'no failure message' }
+            $messageNode = $case.SelectSingleNode('failure/message')
+            $stackNode = $case.SelectSingleNode('failure/stack-trace')
+            $message = if ($null -ne $messageNode) { $messageNode.InnerText } else { 'no failure message' }
+            $stack = if ($null -ne $stackNode) { $stackNode.InnerText } else { '' }
+            $where = ((($stack -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 2) -join ' | ').Trim()
+
             $message = ($message -replace "`r?`n", ' ').Trim()
-            "::error title=EditMode test failed::$($case.fullname) -- $message"
+            if ($message.Length -gt 400) { $message = $message.Substring(0, 400) }
+
+            "::error title=EditMode test failed::$($case.fullname) -- $message -- $where"
           }
 
       - name: Upload Unity test results and editor log
