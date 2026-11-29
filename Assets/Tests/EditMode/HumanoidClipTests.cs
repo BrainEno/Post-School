@@ -80,7 +80,17 @@ namespace PostSchool.Tests.EditMode
 
             Assert.Less(asleep.RootHeightOffset, -0.35f, "a sleeping figure is low to the desk");
             Assert.Greater(upright.RootHeightOffset, -0.05f, "a standing figure is at its full height");
-            Assert.Greater(Quaternion.Angle(asleep.RotationOf(HumanoidBones.Hips), upright.RotationOf(HumanoidBones.Hips)), 40f);
+
+            // The hips bone stays level in the asleep pose: the fold is at the spine and at the hip
+            // joint, which is why that pose's own note says the hips "stay back over the chair" and
+            // the torso is what goes forward onto the desk. The joint that actually unfolds is the
+            // hip, so that is what this measures -- eighty-eight degrees of flexion asleep, straight
+            // again standing. Measuring the hips bone itself read 2.8 degrees and said nothing about
+            // whether the figure had got up.
+            Assert.Greater(
+                Quaternion.Angle(asleep.RotationOf(HumanoidBones.ThighLeft), upright.RotationOf(HumanoidBones.ThighLeft)),
+                40f,
+                "the wake clip has to straighten the hip, not just lift the head");
         }
 
         [Test]
@@ -176,9 +186,14 @@ namespace PostSchool.Tests.EditMode
             float leftForwardAtStart = walk.Sample(0f).RotationOf(thigh).eulerAngles.x;
             float rightForwardAtStart = walk.Sample(0f).RotationOf(thighRight).eulerAngles.x;
             float leftForwardAtHalf = walk.Sample(walk.Duration * 0.5f).RotationOf(thigh).eulerAngles.x;
+            float rightForwardAtHalf = walk.Sample(walk.Duration * 0.5f).RotationOf(thighRight).eulerAngles.x;
 
             Assert.Less(Normalise(leftForwardAtStart), Normalise(rightForwardAtStart), "left leg leads at contact");
-            Assert.Greater(Normalise(leftForwardAtHalf), Normalise(rightForwardAtStart), "and trails half a cycle later");
+            // Both legs are compared at the same moment in the cycle. Comparing the left leg at the
+            // half cycle against the right leg at the first contact compares the trailing value of one
+            // pose with the trailing value of another -- the walk cycle is mirrored, so those two
+            // numbers are the same number, and the comparison could never mean anything.
+            Assert.Greater(Normalise(leftForwardAtHalf), Normalise(rightForwardAtHalf), "and trails half a cycle later");
 
             // Loops: the last key must be the first key.
             Assert.Less(Quaternion.Angle(walk.Sample(0f).RotationOf(thigh), walk.Sample(walk.Duration).RotationOf(thigh)), 0.5f);

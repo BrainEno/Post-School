@@ -92,17 +92,26 @@ namespace PostSchool.Tests.EditMode
         }
 
         [Test]
-        public void TeacherIsTheTallestFigureAndNarrowestAcrossTheShoulders()
+        public void TheTeacherIsTheMostAdultProportionedFigureAndTheNarrowestAcrossTheShoulders()
         {
             HumanoidProportions n = HumanoidProportions.TeacherN();
             HumanoidProportions protagonist = HumanoidProportions.Protagonist();
             HumanoidProportions q = HumanoidProportions.Classmate();
 
             Assert.IsTrue(n.Validate(out string error), error);
-            Assert.Greater(n.height, protagonist.height, "the only adult in the room is the tallest");
+
+            // She reads as the adult because of her head count, not her height: 7.4 heads against the
+            // protagonist's 7.0, with a smaller skull on top of it, so the head sits small on a body
+            // that is still narrow. The protagonist is a tall adolescent at 1.72 m and stands over
+            // her -- that is the read the proportion table documents, and it is why the height claim
+            // this test used to make ("the only adult in the room is the tallest") was wrong: it
+            // contradicted the table it was checking.
             Assert.Greater(n.HeadsTall, protagonist.HeadsTall, "7.4 heads against the protagonist's 7.0");
-            Assert.Less(n.ShoulderWidth, q.ShoulderWidth, "narrower than the classmate she is taller than");
             Assert.Less(n.headLength, protagonist.headLength, "a smaller head is what makes her read as adult");
+            Assert.Less(n.ShoulderWidth, q.ShoulderWidth, "narrower than the classmate she is taller than");
+            Assert.Less(n.ShoulderWidth, protagonist.ShoulderWidth, "and narrower than the protagonist");
+            Assert.Greater(n.height, q.height, "she is taller than the classmate");
+            Assert.Greater(protagonist.height, n.height, "the protagonist is the tallest figure in the room");
         }
 
         [Test]
