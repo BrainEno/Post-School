@@ -76,8 +76,16 @@ namespace PostSchool.Tests.EditMode
             HumanoidProportions p = HumanoidProportions.Protagonist();
             Assert.That(p.HeadsTall, Is.InRange(6.9f, 7.1f), "7 heads sits between a child (6) and an adult (7.5)");
 
-            // And the head is deliberately large relative to the shoulders: the adolescent read.
-            Assert.Less(p.ShoulderWidth / p.headLength, 1.05f, "shoulders should be barely one head wide");
+            // The other half of the read is a head that is slightly too large for the shoulders it sits
+            // on, and that has to be measured in head WIDTHS against the deltoid span. This used to
+            // divide the same span by head LENGTH (chin to crown, 0.245 m) and demand under 1.05, but
+            // the span is 0.406 m, so the ratio is 1.66 no matter what anyone does to the figure: the
+            // pin was failing on its own unit, not on the model. Measured properly he is 2.31 head
+            // widths across, against the three an adult man builds toward -- narrow shoulders, big head.
+            float headWidth = p.headRadius * 2f;
+            Assert.That(p.ShoulderWidth / headWidth, Is.InRange(2.1f, 2.5f),
+                "narrow shoulders for the head he carries; an adult is nearer 3 head widths");
+            Assert.Less(p.ShoulderWidth, 0.42f, "0.41 m deltoid to deltoid; an adult man is nearer 0.50 m");
         }
 
         [Test]
@@ -170,8 +178,14 @@ namespace PostSchool.Tests.EditMode
         public void SkeletonRejectsAMissingBone()
         {
             _root = new GameObject("Rig Test Root");
-            HumanoidRig.Create(_root.transform, HumanoidProportions.Protagonist(), out Transform skeletonRoot);
-            Object.DestroyImmediate(skeletonRoot.Find(HumanoidBones.HandLeft).gameObject);
+            ProceduralSkeleton built = HumanoidRig.Create(_root.transform, HumanoidProportions.Protagonist(), out Transform skeletonRoot);
+
+            // Reach the hand through the skeleton that already resolved it. Transform.Find only walks
+            // direct children, and the hand hangs three bones below the root (Chest > UpperArm >
+            // Forearm > Hand), so asking the root to find "Hand_L" returned null and the test died on
+            // a null reference one line before it destroyed anything. The skeleton's own lookup is
+            // recursive, which is exactly what the constructor under test uses.
+            Object.DestroyImmediate(built.Bone(built.IndexOf(HumanoidBones.HandLeft)).gameObject);
 
             Assert.Throws<System.ArgumentException>(() =>
                 new ProceduralSkeleton(HumanoidBones.All, skeletonRoot));
@@ -190,7 +204,19 @@ namespace PostSchool.Tests.EditMode
 
             Assert.AreEqual(1, weight.bone0, "the strongest influence must come first");
             Assert.AreEqual(0.5f, weight.weight0, 0.001f);
-            Assert.AreEqual(0f, weight.weight2, "negligible influences are dropped");
+
+            // Ordering is strongest-first, so the influence the threshold removed ends up LAST, in the
+            // padding slot -- not at index 2, which holds the third-strongest 0.2. Asking for a zero at
+            // index 2 pinned the wrong slot and failed while Normalized() was doing its job.
+            Assert.AreEqual(0, weight.bone1);
+            Assert.AreEqual(0.3f, weight.weight1, 0.001f);
+            Assert.AreEqual(3, weight.bone2);
+            Assert.AreEqual(0.2f, weight.weight2, 0.001f);
+            Assert.AreEqual(2, weight.bone3, "the dropped influence keeps its index, parked behind the survivors");
+            Assert.AreEqual(0f, weight.weight3, "negligible influences are dropped");
+            Assert.GreaterOrEqual(weight.weight0, weight.weight1, "weights never rise along the slots");
+            Assert.GreaterOrEqual(weight.weight1, weight.weight2, "weights never rise along the slots");
+            Assert.GreaterOrEqual(weight.weight2, weight.weight3, "weights never rise along the slots");
             Assert.AreEqual(1f, weight.weight0 + weight.weight1 + weight.weight2 + weight.weight3, 0.001f);
         }
     }

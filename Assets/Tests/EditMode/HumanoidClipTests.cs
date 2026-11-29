@@ -11,6 +11,7 @@ namespace PostSchool.Tests.EditMode
     public sealed class HumanoidClipTests
     {
         private GameObject _root;
+        private GameObject _secondRoot;
         private ProceduralSkeleton _skeleton;
 
         [SetUp]
@@ -24,6 +25,18 @@ namespace PostSchool.Tests.EditMode
         public void TearDown()
         {
             if (_root != null) Object.DestroyImmediate(_root);
+            if (_secondRoot != null) Object.DestroyImmediate(_secondRoot);
+        }
+
+        /// <summary>
+        /// A second skeleton, on the proportions a clip was authored for. Clips are written against a
+        /// body, and heights measured on the wrong body are not measurements of anything.
+        /// </summary>
+        private ProceduralSkeleton SkeletonFor(HumanoidProportions proportions)
+        {
+            if (_secondRoot != null) Object.DestroyImmediate(_secondRoot);
+            _secondRoot = new GameObject("Clip Test Root (second)");
+            return HumanoidRig.Create(_secondRoot.transform, proportions, out _);
         }
 
         [Test]
@@ -158,12 +171,20 @@ namespace PostSchool.Tests.EditMode
         {
             // The podium top is at 1.02 m. Arms hanging at her sides would put the hands at 0.72 m;
             // the whole read of "leaning on the podium" depends on the hands being forward and high.
+            //
+            // The arms were solved against N's body, so the measurement has to be taken on N's body:
+            // her proportions are 1.65 m against the protagonist's 1.72 m, and the same pose on his
+            // taller skeleton puts the wrist at 1.201 m -- 37 mm of pure skeleton mismatch, which is
+            // more than half the tolerance this pin allows. The fixture skeleton in SetUp is the
+            // protagonist's, because every other test here is about him.
+            ProceduralSkeleton teacher = SkeletonFor(HumanoidProportions.TeacherN());
+
             HumanoidClip idle = HumanoidClips.TeacherAtPodiumIdle();
             HumanoidPose pose = idle.Sample(0.7f);
-            pose.ApplyClean(_skeleton);
+            pose.ApplyClean(teacher);
 
-            Transform hand = _skeleton.Bone(_skeleton.IndexOf(HumanoidBones.HandRight));
-            Transform shoulder = _skeleton.Bone(_skeleton.IndexOf(HumanoidBones.UpperArmRight));
+            Transform hand = teacher.Bone(teacher.IndexOf(HumanoidBones.HandRight));
+            Transform shoulder = teacher.Bone(teacher.IndexOf(HumanoidBones.UpperArmRight));
             Assert.Greater(hand.position.y, shoulder.position.y - 0.34f, "the hand is not hanging");
             Assert.Greater(hand.position.z, shoulder.position.z + 0.08f, "the hand reaches toward the podium");
 

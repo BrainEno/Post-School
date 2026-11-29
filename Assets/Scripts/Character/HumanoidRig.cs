@@ -381,7 +381,12 @@ namespace PostSchool.Character
             return true;
         }
 
-        /// <summary>Distance between the two shoulder joints.</summary>
+        /// <summary>
+        /// Shoulder span, deltoid to deltoid: the two shoulder joints plus the offset each upper arm
+        /// hangs out from them (0.406 m for the protagonist, 0.320 m for N). The distance between the
+        /// shoulder joints alone is <c>shoulder.x * 2f</c> — a different number answering a different
+        /// question, and the proportion notes in this file and in docs/CLASSROOM_ART.md quote the span.
+        /// </summary>
         public float ShoulderWidth => shoulder.x * 2f + upperArm.x * 2f;
     }
 

@@ -73,9 +73,21 @@ namespace PostSchool.Tests.EditMode
             StringAssert.Contains("7", CharacterSheetRules.DescribeBudget(build));
             Assert.IsTrue(CharacterSheetRules.HasUnspentPoints(build));
 
-            for (int i = 0; i < CharacterBuild.FreePoints; i++)
+            // Seven points do not fit in one attribute: the ladder is 1..5, so an attribute takes four
+            // points and the fifth has to be refused. The loop this replaces pushed all seven into
+            // Perception and asserted every press succeeded, which the cap cannot ever allow -- it
+            // failed on "point 5" while the model was right. Spend the way a player does, and keep the
+            // refusal pinned so the budget cannot drift into "anything goes".
+            for (int i = 0; i < 4; i++)
             {
-                Assert.IsTrue(build.TryAdjust(CoreAttribute.Perception, 1), $"Point {i + 1} should still fit under the cap.");
+                Assert.IsTrue(build.TryAdjust(CoreAttribute.Perception, 1), $"Perception point {i + 1} should fit under the cap.");
+            }
+
+            Assert.IsFalse(build.TryAdjust(CoreAttribute.Perception, 1), "the cap refuses a fifth point on one attribute");
+
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.IsTrue(build.TryAdjust(CoreAttribute.Imagination, 1), $"Imagination point {i + 1} should fit under the cap.");
             }
 
             Assert.IsTrue(build.IsComplete);

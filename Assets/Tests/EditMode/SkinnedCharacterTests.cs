@@ -145,6 +145,12 @@ namespace PostSchool.Tests.EditMode
             SkinnedFigure q = Build(HumanoidProportions.Classmate(), FigureRole.ClassmateQ, out _);
             int qVertices = q.Mesh.vertexCount;
             float qShoulder = HumanoidProportions.Classmate().ShoulderWidth;
+
+            // Read everything off Q's mesh BEFORE it is destroyed. These meshes are created at runtime,
+            // so the test owns them and destroys them by hand -- and a destroyed UnityEngine.Mesh still
+            // throws MissingReferenceException at whoever touches it. The height below used to be read
+            // after the DestroyImmediate, which is the exception this test died on.
+            float qHeight = q.Mesh.bounds.size.y;
             Object.DestroyImmediate(q.Mesh);
             Object.DestroyImmediate(_root);
             _root = null;
@@ -155,7 +161,7 @@ namespace PostSchool.Tests.EditMode
             Assert.IsTrue(n.Skeleton.BoneCount == 19);
             Assert.AreNotEqual(qVertices, nVertices, "N's cardigan hem, cuffs and bob are extra geometry");
             Assert.Less(HumanoidProportions.TeacherN().ShoulderWidth, qShoulder);
-            Assert.Greater(n.Mesh.bounds.size.y, q.Mesh.bounds.size.y, "she is taller than Q");
+            Assert.Greater(n.Mesh.bounds.size.y, qHeight, "she is taller than Q");
 
             // Her mesh still has to be a sane body: not empty, and not a pile of stray triangles.
             Assert.Greater(nVertices, 500);
