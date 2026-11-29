@@ -129,6 +129,33 @@ jobs:
             exit 1
           }
 
+      - name: Report failing EditMode tests as check annotations
+        # Reporting only. This step never changes the job's conclusion: it re-reads the NUnit XML
+        # the test step already wrote and turns each failed test case into a check annotation, so
+        # the failing test names are visible on the run itself instead of only inside a zip
+        # artifact. continue-on-error keeps it from touching the exit code.
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $results = Join-Path $env:RUNNER_TEMP 'unity-editmode-results.xml'
+          if (-not (Test-Path $results)) {
+            "No Unity test results at '$results'; there is nothing to report." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          [xml]$xml = Get-Content $results -Raw
+          $cases = $xml.SelectNodes('//test-case')
+          $failed = $xml.SelectNodes('//test-case[@result="Failed"]')
+          "EditMode failures: $($failed.Count) of $($cases.Count) test cases." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          foreach ($case in $failed) {
+            $message = $case.failure.message
+            if ($null -eq $message) { $message = 'no failure message' }
+            $message = ($message -replace "`r?`n", ' ').Trim()
+            "::error title=EditMode test failed::$($case.fullname) -- $message"
+          }
+
       - name: Upload Unity test results and editor log
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
