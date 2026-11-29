@@ -129,6 +129,44 @@ jobs:
             exit 1
           }
 
+      - name: Report the EditMode result and the failed tests
+        # The result XML is the only record of what failed, and the editor log behind it is far too
+        # long to read on a pull request. This step copies the totals and, when something failed, the
+        # failed test names with their assertion messages into the run's check annotations, so the
+        # failure list is visible without opening the artifact. It only reports: the verdict above is
+        # unchanged, and this step never turns a red job green.
+        if: always()
+        shell: pwsh
+        run: |
+          $results = Join-Path $env:RUNNER_TEMP 'unity-editmode-results.xml'
+          if (-not (Test-Path $results)) {
+            'No Unity test result XML was produced, so there is nothing to report.' |
+              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          [xml]$xml = Get-Content $results -Raw
+          $run = $xml.SelectSingleNode('/test-run')
+          if ($null -eq $run) {
+            'The Unity test result XML has no test-run root, so there is nothing to report.' |
+              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          "::notice title=Unity EditMode summary::Total=$($run.total) Passed=$($run.passed) Failed=$($run.failed) Skipped=$($run.skipped) Result=$($run.result)"
+
+          $failures = @($xml.SelectNodes('//test-case[@result="Failed"]'))
+          if ($failures.Count -eq 0) { exit 0 }
+
+          $lines = foreach ($case in $failures) {
+            $node = $case.SelectSingleNode('failure/message')
+            $text = if ($null -ne $node) { $node.InnerText } else { '' }
+            $text = (($text -split "`r?`n") | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1)
+            '{0} :: {1}' -f $case.fullname, $text
+          }
+
+          "::error title=Unity EditMode failures::$((($lines -join ' | ').Replace('%', '%25')))"
+
       - name: Upload Unity test results and editor log
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
