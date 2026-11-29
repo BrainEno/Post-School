@@ -568,6 +568,16 @@ def _check_missing_front_wall(data: dict, fail) -> list[Problem]:
     if span < width * 0.7:
         fail(f"the front curtain ({span} m) is too narrow to close a {width} m room")
 
+    # Width is not coverage. 70% of the room, centred, still leaves about a metre of bare dusk at each
+    # corner, and the room reads as walled from inside -- which is the whole premise of the scene. The
+    # Unity validator has always checked the two ends; this mirror used to stop at the width, so a
+    # layout could pass the cheap job and then throw on import in the Editor.
+    along = front.get("curtainCenterAlong", width / 2)
+    curtain_from, curtain_to = along - span / 2, along + span / 2
+    if curtain_from > 0.4 or curtain_to < width - 0.4:
+        fail(f"the front curtain leaves a gap at a corner: it runs {curtain_from:.1f} m to "
+             f"{curtain_to:.1f} m along a {width} m wall")
+
     doors = data.get("doors") or []
     exit_doors = [d for d in doors if isinstance(d, dict) and d.get("wall") == "front"]
     if not exit_doors:
