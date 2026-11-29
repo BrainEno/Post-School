@@ -14,20 +14,27 @@ namespace PostSchool.Tests.EditMode
     public sealed class SkinnedCharacterTests
     {
         private GameObject _root;
+        private Material _material;
 
         [TearDown]
         public void TearDown()
         {
             if (_root != null) Object.DestroyImmediate(_root);
             _root = null;
+
+            // The skin was given one material for all five slots. Nothing destroys it with the
+            // GameObject, because a Material is not owned by a renderer in EditMode, so each test
+            // leaked one asset for the lifetime of the editor session.
+            if (_material != null) Object.DestroyImmediate(_material);
+            _material = null;
         }
 
         private SkinnedFigure Build(HumanoidProportions proportions, FigureRole role, out HumanoidProportions used)
         {
             _root = new GameObject("Skinned Test Root");
             used = proportions;
-            Material material = new Material(Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit"));
-            CharacterSkin skin = new CharacterSkin(material, material, material, material, material);
+            _material = new Material(Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit"));
+            CharacterSkin skin = new CharacterSkin(_material, _material, _material, _material, _material);
             return SkinnedCharacterBuilder.Create("Test", _root.transform, Vector3.zero, 0f, proportions, role, skin);
         }
 
@@ -145,7 +152,13 @@ namespace PostSchool.Tests.EditMode
             SkinnedFigure q = Build(HumanoidProportions.Classmate(), FigureRole.ClassmateQ, out _);
             int qVertices = q.Mesh.vertexCount;
             float qShoulder = HumanoidProportions.Classmate().ShoulderWidth;
-            Object.DestroyImmediate(q.Mesh);
+            float qHeight = q.Mesh.bounds.size.y;
+
+            // Read every measurement off Q before anything is destroyed. Disposing the root destroys
+            // Q's mesh with it (the renderer owns it), and the leftover reference throws a
+            // MissingReferenceException on the first property read -- which is exactly how this test
+            // failed: `q.Mesh.bounds` was evaluated after the destroy. Nothing useful comes from
+            // holding a dead mesh; the numbers that describe it are captured while it is alive.
             Object.DestroyImmediate(_root);
             _root = null;
 
@@ -155,7 +168,7 @@ namespace PostSchool.Tests.EditMode
             Assert.IsTrue(n.Skeleton.BoneCount == 19);
             Assert.AreNotEqual(qVertices, nVertices, "N's cardigan hem, cuffs and bob are extra geometry");
             Assert.Less(HumanoidProportions.TeacherN().ShoulderWidth, qShoulder);
-            Assert.Greater(n.Mesh.bounds.size.y, q.Mesh.bounds.size.y, "she is taller than Q");
+            Assert.Greater(n.Mesh.bounds.size.y, qHeight, "she is taller than Q");
 
             // Her mesh still has to be a sane body: not empty, and not a pile of stray triangles.
             Assert.Greater(nVertices, 500);
@@ -232,26 +245,27 @@ namespace PostSchool.Tests.EditMode
                 }
                 Assert.Greater(marks.Count, 0, $"{role}: no drawn face marks were found on the mesh");
 
-                // For each mark vertex, the skin directly behind it must be further back. The sampling
-                // window is deliberately tight: the skin is curved, so a sample taken even 4 mm away in
-                // height sits on a different part of the ellipsoid and is not the surface the mark was
-                // placed against. 0.3 mm of tolerance absorbs that sampling noise; the bug being guarded
-                // against buried marks by 1 to 11 mm, so the margin is not a judgement call.
+                // For each mark vertex, the skin directly behind it must be further back.
                 //
-                // tools/mesh_visibility_check.py remains the authority on the exact clearance --- it
-                // recomputes the same shell maths the factory uses. This test is the in-editor guard
-                // that a later edit cannot quietly put the marks back on a plane.
+                // The skin is not sampled from the mesh, because the mesh is the wrong resolution to
+                // answer this question: the skull is one ellipsoid of eighteen by twelve rings, so
+                // consecutive skin vertices are 25-60 mm apart in height. A window tight enough to
+                // be honest about the curve (a millimetre or two) therefore contains a handful of
+                // vertices at best, and the first version of this test found three of them on the
+                // protagonist and then failed on its own "did this prove anything" guard.
+                //
+                // The surface is sampled analytically instead, with the same shell maths the factory
+                // places the marks with: the front of the skull and jaw ellipsoids at the mark's own
+                // height and distance to the side. That is a tighter test, not a looser one --- every
+                // mark is checked against the surface at its own coordinates instead of against
+                // whichever vertices happened to be nearby. tools/mesh_visibility_check.py remains
+                // the authority on the exact clearance; this is the in-editor guard that a later edit
+                // cannot quietly put the marks back on a plane.
                 int checkedVertices = 0;
                 foreach (Vector3 mark in marks)
                 {
-                    float surface = float.MinValue;
-                    foreach (Vector3 vertex in skin)
-                    {
-                        if (Mathf.Abs(vertex.y - mark.y) > 0.0015f) continue;
-                        if (Mathf.Abs(vertex.x - mark.x) > 0.004f) continue;
-                        surface = Mathf.Max(surface, vertex.z);
-                    }
-                    if (surface == float.MinValue) continue;   // no skin sample this close; not a verdict
+                    float surface = HeadSurfaceZ(proportions, mark.y, mark.x);
+                    if (float.IsNegativeInfinity(surface)) continue;   // off the head; not a verdict
 
                     checkedVertices++;
                     Assert.Greater(mark.z, surface - 0.0003f,
@@ -259,12 +273,43 @@ namespace PostSchool.Tests.EditMode
                 }
 
                 Assert.Greater(checkedVertices, 5,
-                    $"{role}: the sampling window found almost no skin to compare against, so this test proved nothing");
+                    $"{role}: the sampling found almost no skin to compare against, so this test proved nothing");
+                Assert.AreEqual(marks.Count, checkedVertices,
+                    $"{role}: {marks.Count - checkedVertices} face marks sit off the head shells entirely");
 
                 Object.DestroyImmediate(mesh);
                 Object.DestroyImmediate(_root);
                 _root = null;
             }
+        }
+
+        /// <summary>
+        /// The front-most point of skin at a height and a distance to the side, from the same two
+        /// ellipsoids the factory builds the head out of: the skull and the jaw hung forward and low.
+        /// Returns negative infinity when the point is off both shells.
+        /// </summary>
+        private static float HeadSurfaceZ(HumanoidProportions p, float y, float x)
+        {
+            float headY = p.RestPosition(HumanoidBones.Head).y;
+            Vector3 skullCenter = new Vector3(0f, headY + p.headLength * 0.52f, 0.004f);
+            Vector3 skullRadius = new Vector3(p.headRadius, p.headLength * 0.5f, p.headRadius * 1.02f);
+            Vector3 jawCenter = new Vector3(0f, headY + p.headLength * 0.2f, 0.024f);
+            Vector3 jawRadius = new Vector3(p.headRadius * 0.8f, p.headLength * 0.24f, p.headRadius * 0.84f);
+
+            float best = float.NegativeInfinity;
+            for (int shell = 0; shell < 2; shell++)
+            {
+                Vector3 centre = shell == 0 ? skullCenter : jawCenter;
+                Vector3 radius = shell == 0 ? skullRadius : jawRadius;
+                float u = (x - centre.x) / radius.x;
+                float v = (y - centre.y) / radius.y;
+                float inside = 1f - u * u - v * v;
+                if (inside <= 0f) continue;
+
+                best = Mathf.Max(best, centre.z + radius.z * Mathf.Sqrt(inside));
+            }
+
+            return best;
         }
 
         /// <summary>Largest movement of any vertex within a radius of a bind-pose point.</summary>

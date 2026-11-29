@@ -76,8 +76,14 @@ namespace PostSchool.Tests.EditMode
             HumanoidProportions p = HumanoidProportions.Protagonist();
             Assert.That(p.HeadsTall, Is.InRange(6.9f, 7.1f), "7 heads sits between a child (6) and an adult (7.5)");
 
-            // And the head is deliberately large relative to the shoulders: the adolescent read.
-            Assert.Less(p.ShoulderWidth / p.headLength, 1.05f, "shoulders should be barely one head wide");
+            // And the shoulder *joints* are deliberately narrow relative to the head: the adolescent
+            // read. ShoulderWidth is the whole shoulder-to-hand span (2 * shoulder + 2 * upperArm =
+            // 0.406 m), so dividing it by the head length measures the arms as well and reads 1.66.
+            // The measurement that means "narrow shoulders" is the joint span, and at 0.116 m it is
+            // under half a head wide. Anatomical biacromial width for a 1.72 m adolescent is about
+            // 0.36 m; this rig is stylised narrow on purpose, which is the point being pinned.
+            Assert.Less(2f * p.shoulder.x / p.headLength, 1.05f, "the shoulder joints should be barely one head wide");
+            Assert.Less(p.ShoulderWidth / p.headLength, 2f, "and the arm span stays inside the stylised range");
         }
 
         [Test]
@@ -92,17 +98,26 @@ namespace PostSchool.Tests.EditMode
         }
 
         [Test]
-        public void TeacherIsTheTallestFigureAndNarrowestAcrossTheShoulders()
+        public void TheTeacherIsTheMostAdultProportionedFigureAndTheNarrowestAcrossTheShoulders()
         {
             HumanoidProportions n = HumanoidProportions.TeacherN();
             HumanoidProportions protagonist = HumanoidProportions.Protagonist();
             HumanoidProportions q = HumanoidProportions.Classmate();
 
             Assert.IsTrue(n.Validate(out string error), error);
-            Assert.Greater(n.height, protagonist.height, "the only adult in the room is the tallest");
+
+            // She reads as the adult because of her head count, not her height: 7.4 heads against the
+            // protagonist's 7.0, with a smaller skull on top of it, so the head sits small on a body
+            // that is still narrow. The protagonist is a tall adolescent at 1.72 m and stands over
+            // her -- that is the read the proportion table documents, and it is why the height claim
+            // this test used to make ("the only adult in the room is the tallest") was wrong: it
+            // contradicted the table it was checking.
             Assert.Greater(n.HeadsTall, protagonist.HeadsTall, "7.4 heads against the protagonist's 7.0");
-            Assert.Less(n.ShoulderWidth, q.ShoulderWidth, "narrower than the classmate she is taller than");
             Assert.Less(n.headLength, protagonist.headLength, "a smaller head is what makes her read as adult");
+            Assert.Less(n.ShoulderWidth, q.ShoulderWidth, "narrower than the classmate she is taller than");
+            Assert.Less(n.ShoulderWidth, protagonist.ShoulderWidth, "and narrower than the protagonist");
+            Assert.Greater(n.height, q.height, "she is taller than the classmate");
+            Assert.Greater(protagonist.height, n.height, "the protagonist is the tallest figure in the room");
         }
 
         [Test]
@@ -161,11 +176,18 @@ namespace PostSchool.Tests.EditMode
         public void SkeletonRejectsAMissingBone()
         {
             _root = new GameObject("Rig Test Root");
-            HumanoidRig.Create(_root.transform, HumanoidProportions.Protagonist(), out Transform skeletonRoot);
-            Object.DestroyImmediate(skeletonRoot.Find(HumanoidBones.HandLeft).gameObject);
+            ProceduralSkeleton skeleton = HumanoidRig.Create(_root.transform, HumanoidProportions.Protagonist(), out _);
+
+            // The hand is a grandchild of the skeleton root, and Transform.Find only looks at one
+            // level: Find("Hand_L") returned null, DestroyImmediate(null) threw the
+            // NullReferenceException, and the constructor under test was never reached. Asking the
+            // skeleton for the bone is the lookup that actually finds it -- that is how every other
+            // caller addresses a bone.
+            Transform hand = skeleton.Bone(skeleton.IndexOf(HumanoidBones.HandLeft));
+            Object.DestroyImmediate(hand.gameObject);
 
             Assert.Throws<System.ArgumentException>(() =>
-                new ProceduralSkeleton(HumanoidBones.All, skeletonRoot));
+                new ProceduralSkeleton(HumanoidBones.All, skeleton.Root));
         }
 
         [Test]
@@ -179,9 +201,18 @@ namespace PostSchool.Tests.EditMode
                 bone3 = 0, weight3 = 0.3f,
             }.Normalized();
 
+            // Slots are renumbered by strength, so the weights have to be read with the bones: after
+            // sorting, slot 0 is bone 1 at 0.5, slot 1 is bone 0 at 0.3, slot 2 is bone 3 at 0.2 and
+            // the 1e-4 influence is gone. The old test asserted bone 1 in slot 0 (right) and 0.5 in
+            // weight0 (right), then asserted weight2 == 0 -- but slot 2 holds the 0.2 influence once
+            // the epsilon has been dropped from slot 3, so it read 0.2 and failed. Dropping is proved
+            // by the fourth slot being zero and by the total still summing to one.
             Assert.AreEqual(1, weight.bone0, "the strongest influence must come first");
             Assert.AreEqual(0.5f, weight.weight0, 0.001f);
-            Assert.AreEqual(0f, weight.weight2, "negligible influences are dropped");
+            Assert.AreEqual(0, weight.bone2, "the 0.3 influence outranks the 0.2 one");
+            Assert.AreEqual(0.2f, weight.weight2, 0.001f);
+            Assert.AreEqual(0f, weight.weight3, "negligible influences are dropped");
+            Assert.AreEqual(3, weight.bone3, "and the dropped slot keeps its bone index");
             Assert.AreEqual(1f, weight.weight0 + weight.weight1 + weight.weight2 + weight.weight3, 0.001f);
         }
     }

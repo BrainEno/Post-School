@@ -138,7 +138,11 @@ namespace PostSchool.Tests.EditMode
         [Test]
         public void ContrastHelperRejectsDuplicateColours()
         {
-            Assert.AreEqual(1f, Contrast(CharacterSheetPalette.Ink, CharacterSheetPalette.Ink), 0.0001f);
+            // Grey difference, not a WCAG ratio: identical colours differ by zero. The old assertion
+            // expected 1, which only holds for a ratio (L1+L2)/(L1-L2) or a normalised distance; this
+            // helper returns the plain difference the rest of the file thresholds against, so zero is
+            // both the correct value and the one that proves the helper is not off by a constant.
+            Assert.AreEqual(0f, Contrast(CharacterSheetPalette.Ink, CharacterSheetPalette.Ink), 0.0001f);
             Assert.Throws<System.ArgumentException>(() => CharacterSheetPalette.Hex("not-a-colour"));
             Assert.Throws<System.ArgumentException>(() => CharacterSheetPalette.Hex("12345"));
         }

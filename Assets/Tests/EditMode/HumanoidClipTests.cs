@@ -80,7 +80,17 @@ namespace PostSchool.Tests.EditMode
 
             Assert.Less(asleep.RootHeightOffset, -0.35f, "a sleeping figure is low to the desk");
             Assert.Greater(upright.RootHeightOffset, -0.05f, "a standing figure is at its full height");
-            Assert.Greater(Quaternion.Angle(asleep.RotationOf(HumanoidBones.Hips), upright.RotationOf(HumanoidBones.Hips)), 40f);
+
+            // The hips bone stays level in the asleep pose: the fold is at the spine and at the hip
+            // joint, which is why that pose's own note says the hips "stay back over the chair" and
+            // the torso is what goes forward onto the desk. The joint that actually unfolds is the
+            // hip, so that is what this measures -- eighty-eight degrees of flexion asleep, straight
+            // again standing. Measuring the hips bone itself read 2.8 degrees and said nothing about
+            // whether the figure had got up.
+            Assert.Greater(
+                Quaternion.Angle(asleep.RotationOf(HumanoidBones.ThighLeft), upright.RotationOf(HumanoidBones.ThighLeft)),
+                40f,
+                "the wake clip has to straighten the hip, not just lift the head");
         }
 
         [Test]
@@ -148,19 +158,34 @@ namespace PostSchool.Tests.EditMode
         {
             // The podium top is at 1.02 m. Arms hanging at her sides would put the hands at 0.72 m;
             // the whole read of "leaning on the podium" depends on the hands being forward and high.
-            HumanoidClip idle = HumanoidClips.TeacherAtPodiumIdle();
-            HumanoidPose pose = idle.Sample(0.7f);
-            pose.ApplyClean(_skeleton);
+            //
+            // This is the teacher's clip on the teacher's skeleton. Running it on the protagonist's
+            // (the SetUp rig, half a head taller with longer arms) put the same authored angles
+            // three and a half centimetres above the podium and failed the height assertion -- and
+            // the clip is never played on him, so that rig could only ever measure the wrong body.
+            GameObject teacherRoot = new GameObject("Teacher Clip Test Root");
+            try
+            {
+                ProceduralSkeleton teacher = HumanoidRig.Create(
+                    teacherRoot.transform, HumanoidProportions.TeacherN(), out _);
+                HumanoidClip idle = HumanoidClips.TeacherAtPodiumIdle();
+                HumanoidPose pose = idle.Sample(0.7f);
+                pose.ApplyClean(teacher);
 
-            Transform hand = _skeleton.Bone(_skeleton.IndexOf(HumanoidBones.HandRight));
-            Transform shoulder = _skeleton.Bone(_skeleton.IndexOf(HumanoidBones.UpperArmRight));
-            Assert.Greater(hand.position.y, shoulder.position.y - 0.34f, "the hand is not hanging");
-            Assert.Greater(hand.position.z, shoulder.position.z + 0.08f, "the hand reaches toward the podium");
+                Transform hand = teacher.Bone(teacher.IndexOf(HumanoidBones.HandRight));
+                Transform shoulder = teacher.Bone(teacher.IndexOf(HumanoidBones.UpperArmRight));
+                Assert.Greater(hand.position.y, shoulder.position.y - 0.34f, "the hand is not hanging");
+                Assert.Greater(hand.position.z, shoulder.position.z + 0.08f, "the hand reaches toward the podium");
 
-            // And it actually lands on the podium rather than an inch above it: the palm's underside has
-            // to be within 40 mm of the cap (podium height 1.02 m + the 0.07 m top slab). This is the
-            // assertion that fails if someone "tidies up" the arm angles.
-            Assert.That(hand.position.y - 0.072f, Is.InRange(1.02f, 1.10f), "the heel of the hand rests on the podium");
+                // And it actually lands on the podium rather than an inch above it: the palm's underside has
+                // to be within 40 mm of the cap (podium height 1.02 m + the 0.07 m top slab). This is the
+                // assertion that fails if someone "tidies up" the arm angles.
+                Assert.That(hand.position.y - 0.072f, Is.InRange(1.02f, 1.10f), "the heel of the hand rests on the podium");
+            }
+            finally
+            {
+                Object.DestroyImmediate(teacherRoot);
+            }
         }
 
         [Test]
@@ -169,16 +194,25 @@ namespace PostSchool.Tests.EditMode
             HumanoidClip walk = HumanoidClips.ClassmateWalk();
             Assert.IsTrue(walk.Validate(_skeleton, out string error), error);
 
-            // At the first contact the left leg is forward of the right; half a cycle later it is the
-            // other way round. That is the whole definition of a walk cycle.
+            // At the first contact the left leg is forward of the right; half a cycle later the two
+            // have swapped. That is the whole definition of a walk cycle.
+            //
+            // Every comparison below is between the two legs *at the same moment*. The authored thigh
+            // angles are not symmetric at the joints (the leading thigh is -22, the trailing one is
+            // +12, and each is carried by a different hip yaw), so the useful invariant is the
+            // difference between the legs: negative at contact, positive half a cycle later, and equal
+            // and opposite between the two contacts.
             string thigh = HumanoidBones.ThighLeft;
             string thighRight = HumanoidBones.ThighRight;
-            float leftForwardAtStart = walk.Sample(0f).RotationOf(thigh).eulerAngles.x;
-            float rightForwardAtStart = walk.Sample(0f).RotationOf(thighRight).eulerAngles.x;
-            float leftForwardAtHalf = walk.Sample(walk.Duration * 0.5f).RotationOf(thigh).eulerAngles.x;
+            float atContact = Normalise(walk.Sample(0f).RotationOf(thigh).eulerAngles.x)
+                              - Normalise(walk.Sample(0f).RotationOf(thighRight).eulerAngles.x);
+            float halfCycle = walk.Duration * 0.5f;
+            float atHalf = Normalise(walk.Sample(halfCycle).RotationOf(thigh).eulerAngles.x)
+                           - Normalise(walk.Sample(halfCycle).RotationOf(thighRight).eulerAngles.x);
 
-            Assert.Less(Normalise(leftForwardAtStart), Normalise(rightForwardAtStart), "left leg leads at contact");
-            Assert.Greater(Normalise(leftForwardAtHalf), Normalise(rightForwardAtStart), "and trails half a cycle later");
+            Assert.Less(atContact, -20f, "left leg leads at contact");
+            Assert.Greater(atHalf, 20f, "the legs swap over half a cycle, which is what a walk is");
+            Assert.AreEqual(-atContact, atHalf, 12f, "the two contacts are the same stride, mirrored");
 
             // Loops: the last key must be the first key.
             Assert.Less(Quaternion.Angle(walk.Sample(0f).RotationOf(thigh), walk.Sample(walk.Duration).RotationOf(thigh)), 0.5f);

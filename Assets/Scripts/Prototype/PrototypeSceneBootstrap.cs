@@ -68,8 +68,10 @@ namespace PostSchool.Prototype
         private HumanoidClip _qAwayClip;
         private HumanoidClip _qGlanceClip;
 
-        /// <summary>Where Q comes to a stop beside the protagonist's desk. One number, so the walk and
-        /// the beat that turns him to the set square cannot drift apart.</summary>
+        /// <summary>
+        /// Where Q comes to a stop beside the protagonist's desk. One number, so the walk and the beat
+        /// that turns him to the set square cannot drift apart.
+        /// </summary>
         private static readonly Vector3 QDestination = new Vector3(-1.9f, 0f, -0.1f);
 
         /// <summary>The set square on the podium, which one authored line tells Q to look at.</summary>

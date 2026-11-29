@@ -155,7 +155,12 @@ namespace PostSchool.World
         public float curtainTop = 3.42f;
         public float curtainBottom;
 
-        public float curtainWidth = 10.6f;
+        /// <summary>
+        /// The curtain spans the whole front wall. 12.0 m against a 12.4 m room leaves 0.2 m at each
+        /// corner; the old 10.6 m left 0.9 m of wall showing at one end, which ValidateFrontWall
+        /// rejects because the room would still read as walled.
+        /// </summary>
+        public float curtainWidth = 12.0f;
         public float curtainCenterAlong = 6.2f;
 
         /// <summary>Below this at the bottom, a curtain counts as a full drop ("幕布").</summary>

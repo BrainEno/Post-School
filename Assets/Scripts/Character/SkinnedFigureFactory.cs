@@ -1117,13 +1117,15 @@ namespace PostSchool.Character
     /// <summary>A built figure: bone hierarchy, skinned mesh and the renderer that poses it.</summary>
     public sealed class SkinnedFigure
     {
+        private Mesh _mesh;
+
         internal SkinnedFigure(Transform root, Transform skeletonRoot, ProceduralSkeleton skeleton, SkinnedMeshRenderer renderer, Mesh mesh, BoneWeight4[] weights, Vector3[] bindVertices)
         {
             Root = root;
             SkeletonRoot = skeletonRoot;
             Skeleton = skeleton;
             Renderer = renderer;
-            Mesh = mesh;
+            _mesh = mesh;
             Weights = weights;
             BindVertices = bindVertices;
         }
@@ -1132,7 +1134,17 @@ namespace PostSchool.Character
         public Transform SkeletonRoot { get; }
         public ProceduralSkeleton Skeleton { get; }
         public SkinnedMeshRenderer Renderer { get; }
-        public Mesh Mesh { get; }
+
+        /// <summary>
+        /// The mesh this figure was built with, or null once it has been destroyed.
+        ///
+        /// Unity destroys a renderer's mesh with the GameObject it sits on, and the dead reference
+        /// that remains compares equal to null without being null: any property read on it throws
+        /// MissingReferenceException. Returning a real null means a caller can ask whether the mesh
+        /// is still there and act on the answer, which is what a test that disposes one figure before
+        /// building the next needs.
+        /// </summary>
+        public Mesh Mesh => _mesh == null ? null : _mesh;
 
         /// <summary>Per-vertex bone weights, in the same order as the mesh vertices.</summary>
         public BoneWeight4[] Weights { get; }

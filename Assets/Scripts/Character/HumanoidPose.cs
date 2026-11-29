@@ -87,7 +87,17 @@ namespace PostSchool.Character
             return result;
         }
 
-        /// <summary>Applies the pose to a skeleton, writing only the bones the pose mentions.</summary>
+        /// <summary>
+        /// Applies the pose to a skeleton: the bone rotations the pose mentions, and the pose's root
+        /// offset, which moves the skeleton itself.
+        ///
+        /// The root offset belongs here rather than in the caller because it is part of the pose. A
+        /// pose is "these rotations, and the whole body this far from where it stands" — leave the
+        /// offset out and a consumer gets a body in the right shape at the wrong place, which is
+        /// exactly the bug this method used to have: the crouch of a wake-up, the lift of a fall, the
+        /// lean of a figure lying across a desk all lived on the figure's own transform, so anything
+        /// that played a pose without also moving that transform drew the pose in the wrong place.
+        /// </summary>
         public void Apply(ProceduralSkeleton skeleton)
         {
             if (skeleton == null) throw new ArgumentNullException(nameof(skeleton));
@@ -100,6 +110,8 @@ namespace PostSchool.Character
                     skeleton.Bone(i).localRotation = rotation;
                 }
             }
+
+            skeleton.Root.localPosition = RootOffset;
         }
 
         /// <summary>Applies the pose after resetting every bone, so leftover rotations never leak.</summary>
@@ -160,11 +172,22 @@ namespace PostSchool.Character
         ///
         /// Zeros are not guesses: the forward/vertical numbers come from solving the forward kinematics
         /// for "chest just off the desk edge, head on the desk top at 0.89 m, hands hanging".
+        ///
+        /// The vertical half of the root offset is solved, not eyeballed, and it is solved against the
+        /// legs rather than the torso. She is sitting, not lying: the hips drop toward chair height
+        /// (0.56 m against the chair's 0.46 m top, because the pelvis is above the seat, not on it),
+        /// the thigh folds almost horizontal and the knee folds the calf back, so both ankles are
+        /// still on the floor in front of the chair. The old -0.37 was picked to put the head on the
+        /// desk top and left the lowest ankle at 0.099 m against a 0.07 m rest height --- boots 3 cm
+        /// in the air, with the root offset never reaching the bones at all. The EditMode test that
+        /// pins the soles to the floor is what caught it, and the fix is the offset, not the test:
+        /// with the legs authored above, -0.376 puts the lower ankle at 0.070 m. Solve it again if
+        /// the legs change; the ankle is the only term.
         /// </summary>
         public static HumanoidPose AsleepOnDesk()
         {
             return new HumanoidPose()
-                .WithRootOffset(0f, -0.37f, 0.15f)
+                .WithRootOffset(0f, -0.376f, 0.15f)
                 .With(HumanoidBones.Hips, new Vector3(0f, 0f, 4f))
                 .With(HumanoidBones.Spine, new Vector3(45f, 0f, 0f))
                 .With(HumanoidBones.Chest, new Vector3(20f, -4f, 0f))
@@ -188,27 +211,37 @@ namespace PostSchool.Character
 
         /// <summary>
         /// Head up off the arms, one elbow taking the weight, the torso still folded onto the desk.
-        /// The whole body rises about 7 cm, which is what "lifting your head" actually costs.
+        /// The head comes up about seven centimetres, which is what "lifting your head" costs.
+        ///
+        /// The lift is the sleeping pose with the spine unfolded (45 degrees of fold down to 24) and
+        /// the neck released; the legs, hips and root offset are the sleeping pose's, because she is
+        /// still sitting in that chair. The old version went the other way -- a *deeper* spine fold
+        /// (60) and a root 6 cm lower -- so the "head up" key actually put the head 33 mm below the
+        /// sleeping one, and the clip read as a figure sinking further onto the desk.
         /// </summary>
         public static HumanoidPose LiftingHead()
         {
             return new HumanoidPose()
-                .WithRootOffset(0f, -0.43f, 0.10f)
-                .With(HumanoidBones.Hips, new Vector3(-4f, 0f, 3f))
-                .With(HumanoidBones.Spine, new Vector3(60f, 0f, 0f))
-                .With(HumanoidBones.Chest, new Vector3(14f, -6f, 0f))
-                .With(HumanoidBones.Neck, new Vector3(-20f, 0f, 0f))
-                .With(HumanoidBones.Head, new Vector3(18f, 14f, 6f))
+                .WithRootOffset(0f, -0.376f, 0.10f)
+                .With(HumanoidBones.Hips, new Vector3(0f, 0f, 4f))
+                .With(HumanoidBones.Spine, new Vector3(24f, 0f, 0f))
+                .With(HumanoidBones.Chest, new Vector3(6f, -6f, 0f))
+                .With(HumanoidBones.Neck, new Vector3(-14f, 0f, 0f))
+                .With(HumanoidBones.Head, new Vector3(16f, 14f, 6f))
+                .With(HumanoidBones.ShoulderLeft, new Vector3(0f, 0f, -6f))
+                .With(HumanoidBones.ShoulderRight, new Vector3(0f, 0f, 6f))
                 .With(HumanoidBones.UpperArmLeft, new Vector3(-30f, 0f, 18f))
                 .With(HumanoidBones.UpperArmRight, new Vector3(-34f, 0f, -14f))
-                .With(HumanoidBones.ForearmLeft, new Vector3(-60f, 0f, 0f))
-                .With(HumanoidBones.ForearmRight, new Vector3(-66f, 0f, 0f))
-                .With(HumanoidBones.ThighLeft, new Vector3(-70f, 0f, 4f))
-                .With(HumanoidBones.ThighRight, new Vector3(-68f, 0f, -3f))
-                .With(HumanoidBones.ShinLeft, new Vector3(30f, 0f, 0f))
-                .With(HumanoidBones.ShinRight, new Vector3(28f, 0f, 0f))
-                .With(HumanoidBones.FootLeft, new Vector3(-14f, 0f, 0f))
-                .With(HumanoidBones.FootRight, new Vector3(-12f, 0f, 0f));
+                .With(HumanoidBones.ForearmLeft, new Vector3(-40f, 0f, 0f))
+                .With(HumanoidBones.ForearmRight, new Vector3(-40f, 0f, 0f))
+                .With(HumanoidBones.HandLeft, new Vector3(10f, 0f, 0f))
+                .With(HumanoidBones.HandRight, new Vector3(14f, 0f, 0f))
+                .With(HumanoidBones.ThighLeft, new Vector3(-88f, 0f, 4f))
+                .With(HumanoidBones.ThighRight, new Vector3(-84f, 0f, -3f))
+                .With(HumanoidBones.ShinLeft, new Vector3(78f, 0f, 0f))
+                .With(HumanoidBones.ShinRight, new Vector3(76f, 0f, 0f))
+                .With(HumanoidBones.FootLeft, new Vector3(-10f, 0f, 0f))
+                .With(HumanoidBones.FootRight, new Vector3(-8f, 0f, 0f));
         }
 
         /// <summary>
@@ -218,7 +251,7 @@ namespace PostSchool.Character
         public static HumanoidPose StandingUp()
         {
             return new HumanoidPose()
-                .WithRootOffset(0f, -0.155f, 0.02f)
+                .WithRootOffset(0f, -0.157f, 0.02f)
                 .With(HumanoidBones.Hips, new Vector3(-14f, 0f, 3f))
                 .With(HumanoidBones.Spine, new Vector3(12f, 0f, 0f))
                 .With(HumanoidBones.Chest, new Vector3(8f, 0f, 0f))

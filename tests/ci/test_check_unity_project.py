@@ -326,6 +326,15 @@ class MissingFrontWallTests(unittest.TestCase):
         problems = checker.check_classroom_layout(layout_files(frontWall__curtainWidth=3.0))
         self.assertIn("too narrow", messages(problems))
 
+    def test_a_curtain_that_stops_short_of_a_corner_is_rejected(self) -> None:
+        # 10.6 m on a 12.4 m room clears the 70% rule and still hangs 0.9 m short of the east corner.
+        problems = checker.check_classroom_layout(layout_files(frontWall__curtainWidth=10.6))
+        self.assertIn("leaves a corner open", messages(problems))
+
+    def test_a_curtain_off_centre_is_rejected(self) -> None:
+        problems = checker.check_classroom_layout(layout_files(frontWall__curtainCenterAlong=3.0))
+        self.assertIn("leaves a corner open", messages(problems))
+
     def test_moving_the_exit_door_off_the_front_wall_is_rejected(self) -> None:
         problems = checker.check_classroom_layout(layout_files(doors__1__wall="east"))
         self.assertIn("exit door", messages(problems))

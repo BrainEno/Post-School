@@ -568,6 +568,15 @@ def _check_missing_front_wall(data: dict, fail) -> list[Problem]:
     if span < width * 0.7:
         fail(f"the front curtain ({span} m) is too narrow to close a {width} m room")
 
+    # The curtain has to reach both corners. Width alone does not prove it: a 10.6 m curtain on a
+    # 12.4 m room passed the 70% rule while hanging 0.9 m short of one corner, and the room still
+    # read as walled on that side --- the EditMode CurtainFall tests caught it, this checker did not.
+    centre = front.get("curtainCenterAlong", 0)
+    from_ = centre - span * 0.5
+    to = centre + span * 0.5
+    if from_ > 0.4 or to < width - 0.4:
+        fail(f"the front curtain spans {from_:.2f}-{to:.2f} m of a {width} m wall and leaves a corner open")
+
     doors = data.get("doors") or []
     exit_doors = [d for d in doors if isinstance(d, dict) and d.get("wall") == "front"]
     if not exit_doors:
