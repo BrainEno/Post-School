@@ -61,7 +61,6 @@ MARKS = {
     "N": [
         ("brow L", 0.145, -0.079 * 0.365, 0.079 * 0.20 * 0.95, 0.0026),
         ("brow R", 0.145, 0.079 * 0.365, 0.079 * 0.20 * 0.90, 0.0026),
-        ("eye L", 0.02, -0.079 * 0.365, 0.079 * 0.20, 0.224 * 0.019),
         ("eye lid", -0.031, -0.079 * 0.365, 0.079 * 0.20 * 0.92, 0.0014),
         ("nose", -0.185, 0.002, 0.079 * 0.115, 0.0022),
         ("mouth", -0.26, 0.0, 0.079 * 0.20, 0.0028),
@@ -90,15 +89,29 @@ def front_z(fig, dy, x):
     return best
 
 
-def placed(fig, dy_frac, x, half_height, lift=0.0004):
+def placed(fig, dy_frac, x, half_width, half_height, lift=0.0004):
+    """Where AddFaceMark puts the quad: the surface at the mark's centre, lifted by the most forward
+    point of either shell anywhere inside the mark's footprint, plus 0.4 mm. A mark off to one side
+    has its inner edge under the middle of the head, where the skin comes forward again, so the
+    footprint -- not just the top and bottom edges -- is what has to clear."""
     hl = fig["hl"]
+    (skull_c, skull_r), (jaw_c, jaw_r) = shells(fig)
+    y = skull_c[1] + dy_frac * hl
     centre = front_z(fig, dy_frac * hl, x)
     if centre is None:
         return None
+
+    x_min, x_max = x - half_width, x + half_width
+    y_min, y_max = y - half_height, y + half_height
     clearance = 0.0
-    for edge in (-half_height, half_height):
-        z = front_z(fig, dy_frac * hl + edge, x)
-        if z is not None:
+    for centre_pt, radius in ((skull_c, skull_r), (jaw_c, jaw_r)):
+        peak_x = min(max(centre_pt[0], x_min), x_max)
+        peak_y = min(max(centre_pt[1], y_min), y_max)
+        for cx, cy in ((peak_x, peak_y), (x_min, y_min), (x_max, y_min), (x_min, y_max), (x_max, y_max)):
+            t = ((cx - centre_pt[0]) / radius[0]) ** 2 + ((cy - centre_pt[1]) / radius[1]) ** 2
+            if t >= 1:
+                continue
+            z = centre_pt[2] + radius[2] * float(np.sqrt(1 - t))
             clearance = max(clearance, z - centre)
     return centre + clearance + lift
 
@@ -124,7 +137,7 @@ def draw_face(ax, name, fig, marks, side):
             z = face_z if label != "mouth" else face_z * 0.99
             buried = surface is not None and z < surface - 1e-6
         else:
-            z = placed(fig, dy_frac, x, hh)
+            z = placed(fig, dy_frac, x, hw, hh)
             buried = False
         if z is None:
             continue
@@ -186,7 +199,8 @@ def main() -> int:
                 buried_total += 1
     figure.text(0.03, 0.028,
                 f"{buried_total} of {sum(len(v) for v in MARKS.values())} marks were behind the skin "
-                f"at the old z. Every mark now clears it by 0.4 mm at its nearest edge.",
+                f"at the old z. Every mark now clears the skin by 0.4 mm at the most forward point "
+                f"under its own footprint.",
                 fontsize=9.0, color=MUTED)
 
     figure.subplots_adjust(left=0.03, right=0.98, top=0.82, bottom=0.075, wspace=0.06, hspace=0.20)
