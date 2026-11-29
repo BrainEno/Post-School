@@ -184,6 +184,10 @@ namespace PostSchool.Tools.VisualCalibration
                 "Protagonist_WakeMidpoint", parent, new Vector3(1.85f, 0f, 1.0f), 200f,
                 HumanoidProportions.Protagonist(), FigureRole.Protagonist, protagonistSkin);
             HumanoidClips.WakeFromDesk().Sample(1.6f).ApplyClean(waking.Skeleton);
+            // The calibration wants the bend, not the crouch. A pose carries its own root offset, so
+            // the wake pose would drop this figure through the floor; the sheet wants a figure that
+            // stands on the floor in a bent pose, so the offset is cleared and only the pose stays.
+            waking.SkeletonRoot.localPosition = Vector3.zero;
 
             // Supporting cut-paper pupils keep the collage language in the classroom background.
             // The center seats are left open so the original 3D figures read clearly in the authored shot.

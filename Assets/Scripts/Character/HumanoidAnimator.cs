@@ -13,6 +13,10 @@ namespace PostSchool.Character
     /// It deliberately does not use Unity's Animator/AnimatorOverrideController. These clips are a few
     /// kB of authored rotations; an Animator asset per character would add binary assets, an avatar
     /// and an import pipeline for no gain at this scale.
+    ///
+    /// One transform, one owner: the animator writes the bones and the pose's root offset (the latter
+    /// through the pose, onto the skeleton), and it never writes the figure's own transform. The scene
+    /// owns where a figure stands; the pose owns how the body sits inside it.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class HumanoidAnimator : MonoBehaviour
@@ -80,16 +84,6 @@ namespace PostSchool.Character
             if (!_baseHeightCaptured) CaptureBaseHeight();
 
             pose.ApplyClean(_figure.Skeleton);
-            ApplyRootOffset(pose);
-        }
-
-        /// <summary>
-        /// Moves the figure by the pose's root offset, measured from where it was placed. Poses may move
-        /// forward as well as up (lying on a desk), so the baseline position is a full vector, not a height.
-        /// </summary>
-        private void ApplyRootOffset(HumanoidPose pose)
-        {
-            _figure.Root.localPosition = BasePosition + pose.RootOffset;
         }
 
         /// <summary>The point the figure was placed at, before any pose offset is applied.</summary>
@@ -99,6 +93,11 @@ namespace PostSchool.Character
         /// <summary>
         /// Where the figure was placed before it was animated. Captured once from the transform, so a
         /// pose offset is always measured from the authored position and never accumulates.
+        ///
+        /// The figure's own transform is not written by the animator any more: a pose's root offset
+        /// rides on the skeleton, so the scene keeps sole ownership of where the figure stands. That
+        /// is what lets the prologue walk Q to his seat and N to the podium without the animator
+        /// pulling them back to the position they were built at.
         /// </summary>
         public void CaptureBaseHeight()
         {
@@ -106,14 +105,24 @@ namespace PostSchool.Character
             _baseHeightCaptured = true;
         }
 
-        /// <summary>The figure's authored position; poses offset from here.</summary>
+        /// <summary>The figure's authored position, in its parent's space; poses offset from here.</summary>
         public Vector3 BasePosition { get; private set; }
+
+        /// <summary>
+        /// Where the figure is in the world, right now. A caller that has to move the body through
+        /// the scene needs this and not <see cref="BasePosition"/>: the base position is in the
+        /// figure's parent's space, and mixing the two sends the body to the wrong side of the room.
+        /// </summary>
+        public Vector3 WorldPosition => _figure != null ? _figure.Root.position : Vector3.zero;
 
         /// <summary>
         /// Puts the figure at a world position and treats that as its new base, so the current pose keeps
         /// its offset. Used by the curtain fall, which moves the body through the air between keys: a
         /// caller that moved the transform instead would leave <see cref="BasePosition"/> behind and the
         /// pose would snap back on the next frame.
+        ///
+        /// The pose's own offset is not added here: it rides on the skeleton, so the body keeps its
+        /// crouch while the scene owns where the figure is.
         /// </summary>
         public void PlaceAt(Vector3 worldPosition)
         {
@@ -126,9 +135,7 @@ namespace PostSchool.Character
             BasePosition = local;
             _baseHeightCaptured = true;
 
-            // Re-apply the sampled offset so the body does not jump to the feet-on-floor pose mid-air.
-            HumanoidPose pose = _current != null ? _current.Sample(_currentTime, linear: false) : null;
-            _figure.Root.localPosition = local + (pose != null ? pose.RootOffset : Vector3.zero);
+            _figure.Root.localPosition = local;
         }
 
         private bool _baseHeightCaptured;
@@ -169,7 +176,6 @@ namespace PostSchool.Character
             }
 
             pose.ApplyClean(_figure.Skeleton);
-            ApplyRootOffset(pose);
         }
     }
 }
