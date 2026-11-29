@@ -155,7 +155,12 @@ namespace PostSchool.World
         public float curtainTop = 3.42f;
         public float curtainBottom;
 
-        public float curtainWidth = 10.6f;
+        /// <summary>
+        /// How wide the cloth is along the wall. It closes the wall from corner to corner: the rail above
+        /// spans the whole room, and cloth that stopped short left a strip of bare dusk at both ends,
+        /// which is what a full-height curtain is here to prevent.
+        /// </summary>
+        public float curtainWidth = 12.4f;
         public float curtainCenterAlong = 6.2f;
 
         /// <summary>Below this at the bottom, a curtain counts as a full drop ("幕布").</summary>

@@ -280,20 +280,42 @@ def panel_closed(ax, layout: dict):
     label(ax, door_x, 1.15, "出口", color=PAPER, size=7.6, rotate=90)
 
     folds = 26
+    # Mirrored off ClassroomBuilder.BuildFrontCurtain, down to the width clamp and the 6% overlap: the
+    # cloth is `curtainWidth` wide, centred on `curtainCenterAlong` from the room's left corner. This
+    # used to spread 26 folds across the whole room regardless of the two numbers, so the sheet drew a
+    # closed wall while the shipped data (10.6 m of cloth in a 12.4 m room) left 0.9 m of bare dusk at
+    # both corners -- which is the exact thing the layout validator rejects and the picture could
+    # never have shown. Anything that disagrees with production here is a bug in this file.
+    room_w = layout["room"]["width"]
+    span = min(front["curtainWidth"], room_w)
+    from_x = -half + front["curtainCenterAlong"] - span / 2
+    to_x = from_x + span
     for i in range(folds):
-        fx = -half + layout["room"]["width"] * (i + 0.5) / folds
-        fw = layout["room"]["width"] / folds + 0.02
+        fx = from_x + span * (i + 0.5) / folds
+        fw = span / folds * 1.06
         ax.add_patch(Rectangle((fx - fw / 2, front["curtainBottom"] + 0.14), fw,
                                front["curtainTop"] - front["curtainBottom"],
                                color=CURTAIN if i % 2 == 0 else FOLD, zorder=13))
+
+    # Where the cloth stops short, the wall is not closed: draw the dusk showing through, don't narrate
+    # it. The tolerance is the one ClassroomLayout.ValidateFrontWall uses (0.4 m) made visible: any gap
+    # at all is drawn, and the label quotes its width.
+    for left, gap in ((-half, from_x - (-half)), (to_x, half - to_x)):
+        if gap <= 0.001:
+            continue
+        ax.add_patch(Rectangle((left, 0.0), gap, layout["room"]["height"], color=DUSK_HIGH, zorder=12))
+        ax.add_patch(Rectangle((left, 0.0), gap, layout["room"]["height"], facecolor="none",
+                               edgecolor=DUSK_LOW, lw=1.5, ls=(0, (3, 2)), zorder=18))
+        label(ax, left + gap / 2, 2.7, f"这一角漏光\n{gap:.1f} m", box=PAPER, size=7.6)
+
     ax.plot([-half, half], [front["curtainTop"] + 0.03] * 2, color=METAL, lw=2.6, zorder=14)
-    ax.plot([-half, half], [front["curtainBottom"] + 0.16] * 2, color=FOLD, lw=1.6, zorder=14)
+    ax.plot([from_x, to_x], [front["curtainBottom"] + 0.16] * 2, color=FOLD, lw=1.6, zorder=14)
 
     # Floor and skirting in front of the cloth: the curtain has to meet the ground, not float.
     ax.add_patch(Rectangle((-half, 0), layout["room"]["width"], 0.16, color=FLOOR, zorder=15))
     ax.add_patch(Rectangle((-half, 0), layout["room"]["width"], 0.82, color=WAINSCOT, zorder=15, alpha=0.0))
 
-    label(ax, -2.2, 2.30, "整面墙就是这块布\n3.42 m，垂到地面", box=PAPER, size=8.2)
+    label(ax, -2.2, 2.30, f"整面墙就是这块布\n{span:.1f} m 宽，垂到地面", box=PAPER, size=8.2)
     label(ax, 4.3, 2.62, "布后面没有墙\n也没有窗", box=PAPER, size=8.2)
 
     # The bare window, edge-on, and the covered one: the two things a first-time viewer compares.

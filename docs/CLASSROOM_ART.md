@@ -26,7 +26,7 @@
 | 醒来桌 | (0, 0.5)，2.2 × 1.6 × 0.82，椅背朝后拖开并转过 34° |
 | 吊灯 | 4 盏；第 4 盏倾斜 4.5° 且降到 3.05 m |
 | 地面粉笔圆 | 圆心 (0, 0.5)，r = 1.45，16 段——与醒来桌同心，是刻意的梦境处理 |
-| 前墙 | **不存在**。`frontWall.exists = false`，整面由一幅 10.6 m 宽、3.42 m 高、垂到地面的幕布代替 |
+| 前墙 | **不存在**。`frontWall.exists = false`，整面由一幅 12.4 m 宽（正好等于房间面宽，两角不留天光缝）、3.42 m 高、垂到地面的幕布代替 |
 | 门外 | 街道在教室地面下 **4.2 m**；集装箱盖比教室地面低 **5.7 m**，蓝色，12 × 6 m，高 2.0 m |
 | 晾衣绳 | `lineY = 1.0`（世界高度），跨 x −9…9，8 件衣服，在集装箱上方 |
 
@@ -181,6 +181,8 @@ python3 tools/curtain_scene_proof.py           # → docs/images/curtain-scene-p
 六格：**A 幕布垂着 / B 掀开后 / C 平面 / D 裸窗 / E 被遮的窗 / F 规则清单**。和平面打样一样，它读 `classroom_layout.json`，颜色从 `ClassroomArtPalette` 抄一份（改色时两边一起改）。
 
 它存在的理由只有一个：这个沙箱没有 Unity，而"幕布是不是真的到地、门外是不是真的没墙、落差是不是真的六米"是**可以被数值验伪**的。第一次运行就证明了这一点——落差当时算成 0.9 m，图上的人物落在与教室地面几乎齐平的集装箱上，一眼就不对；`fall.roomFloorAboveStreet` 因此才被加进布局并写进 `Validate` / CI。
+
+**同一张图也撒过一次谎，值得记下来。** A 格原本把 26 折均摊在 `room.width` 上，压根没读 `frontWall.curtainWidth` 与 `curtainCenterAlong`——于是 `curtainWidth` 是 10.6 m（12.4 m 的房间两头各空 0.9 m）的那几轮，图上是满幅的布，Unity 里却是两条漏光的缝，而 `ClassroomLayout.ValidateFrontWall` 正为这件事抛异常（`CurtainFallTests` 两项在 Unity 里红，静态检查却全绿，因为它只查 `curtainWidth >= 0.7 × width`）。现在 A 格的褶皱按 `Mathf.Min(curtainWidth, room.width)` 与 `MinX + curtainCenterAlong − span/2` 摆，与 `ClassroomBuilder.BuildFrontCurtain` 一一对应；布不够宽时**把缺口本身画成天光并标出米数**，而不是写在标题里。`tools/check_unity_project.py` 也补上同一条"两端必须盖到角"的规则（`tests/ci/test_check_unity_project.py::test_a_wide_curtain_pulled_off_one_corner_is_rejected`），因为"够宽"和"盖住"是两件事：9 m 是 12.4 m 的 73%，能过宽窄规则，两头仍然各漏 1.7 m。
 
 **它仍然不是截图。** 图里没有 Unity 的光照、没有字体解析、没有摄像机、不能证明任何一行 C# 能编译。要判断"好不好看"，只能在 Editor 里看。
 
