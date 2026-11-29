@@ -143,6 +143,11 @@ namespace PostSchool.Character
         /// <summary>
         /// A 6 s loop: breath, a head that turns to look at something off to one side, and a weight
         /// shift that never resolves. Loops seamlessly because the first and last poses match.
+        ///
+        /// The turn is timed to land in the middle of the loop rather than straight after it starts:
+        /// a head that has already come back to rest by the time the loop is half over reads as a
+        /// still figure for a second and a half, and the loop is the one animation the player watches
+        /// for minutes at a time.
         /// </summary>
         public static HumanoidClip StandingIdle()
         {
@@ -153,9 +158,9 @@ namespace PostSchool.Character
 
             return new HumanoidClip(IdleName, loops: true)
                 .Add(0f, a)
-                .Add(1.6f, b)
-                .Add(3.1f, d)
-                .Add(4.4f, c)
+                .Add(2.2f, b)
+                .Add(3.4f, d)
+                .Add(4.6f, c)
                 .Add(5.5f, a.Clone())
                 .Add(6f, a);
         }
@@ -163,12 +168,16 @@ namespace PostSchool.Character
         /// <summary>
         /// Q's loop is much smaller than the protagonist's: the head turns in steps, not in a sweep,
         /// and the body does not breathe. Shorter cycle, so the stillness is noticeable.
+        ///
+        /// The size is the point, so the numbers are small on purpose: twelve degrees of head and
+        /// three of neck, against the protagonist's twenty-one. A wider turn here made Q the livelier
+        /// of the two, which is the exact opposite of who he is.
         /// </summary>
         public static HumanoidClip ClassmateIdle()
         {
             HumanoidPose rest = HumanoidPoses.ClassmateStill();
-            HumanoidPose turned = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, 22f, 0f)).With(HumanoidBones.Neck, new Vector3(0f, 5f, 0f));
-            HumanoidPose other = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, -24f, 0f));
+            HumanoidPose turned = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, 12f, 0f)).With(HumanoidBones.Neck, new Vector3(0f, 3f, 0f));
+            HumanoidPose other = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, -13f, 0f));
 
             return new HumanoidClip(QIdleName, loops: true)
                 .Add(0f, rest)
