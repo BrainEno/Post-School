@@ -175,23 +175,59 @@ namespace PostSchool.Tests.EditMode
         {
             SkinnedFigure n = Build(HumanoidProportions.TeacherN(), FigureRole.TeacherN, out _);
 
-            // The hem is the lowest piece of coat geometry; the knee is the Shin bone. A cardigan ends
-            // between them — a coat reaches further, a shirt not at all. This pins that decision.
-            float lowestCoat = float.MaxValue;
+            // The hem is the lowest edge of the coat panel on her body, and the knee is the Shin bone.
+            // A cardigan ends between them — a coat reaches further, a shirt not at all. This pins that
+            // decision. It cannot be read off the Coat submesh as a whole, because one submesh carries
+            // every piece of her cloth: her trousers run in the same surface down to her ankles, and
+            // grading all of it measured her boot cuff (7 cm) and called it a cardigan. What separates
+            // the panel from the legs is the skinning, so that is what the test reads: a vertex belongs
+            // to the body of the garment when its strongest influence is her hips or her spine.
             Mesh mesh = n.Mesh;
             int coatSurface = (int)CharacterSurface.Coat;
+            int hipsBone = n.Skeleton.IndexOf(HumanoidBones.Hips);
+            int spineBone = n.Skeleton.IndexOf(HumanoidBones.Spine);
+            Assert.GreaterOrEqual(hipsBone, 0, "the rig needs a hips bone for this to mean anything");
+            Assert.GreaterOrEqual(spineBone, 0, "the rig needs a spine bone for this to mean anything");
 
-            // In the bind pose the mesh sits on its own origin, so the knees are at their rest height.
-            float knee = HumanoidProportions.TeacherN().RestPosition(HumanoidBones.ShinLeft).y;
+            HumanoidProportions p = HumanoidProportions.TeacherN();
+            float hips = p.RestPosition(HumanoidBones.Hips).y;
+            float knee = p.RestPosition(HumanoidBones.ShinLeft).y;
+
+            int hemVertices = 0;
+            float hem = float.MaxValue;
             foreach (int index in mesh.GetTriangles(coatSurface))
             {
-                lowestCoat = Mathf.Min(lowestCoat, n.BindVertices[index].y);
+                if (!HeldByTorso(n.Weights[index], hipsBone, spineBone)) continue;
+                hemVertices++;
+                hem = Mathf.Min(hem, n.BindVertices[index].y);
             }
 
-            Assert.Less(lowestCoat, 0.885f, "the cardigan must hang below the hips");
-            Assert.Greater(lowestCoat, knee - 0.02f, "and it must not reach the knee");
+            Assert.Greater(hemVertices, 0, "the cardigan's hem has to be skinned to her torso");
+            Assert.Greater(hips - hem, 0.08f, "the cardigan must hang below the hips, and by enough to read as a hem");
+            Assert.Greater(hem, knee - 0.02f, "and it must not reach the knee");
 
             Object.DestroyImmediate(mesh);
+        }
+
+        /// <summary>
+        /// True when the vertex's strongest influence is one of the two torso bones. The garment's body
+        /// and its sleeves and legs are only distinguishable by what they are skinned to; the surface
+        /// index is shared on purpose, so the material stays one colour.
+        /// </summary>
+        private static bool HeldByTorso(BoneWeight4 weight, int hipsBone, int spineBone)
+        {
+            int dominant = weight.bone0;
+            float strongest = weight.weight0;
+            for (int slot = 1; slot < 4; slot++)
+            {
+                if (weight.Weight(slot) > strongest)
+                {
+                    strongest = weight.Weight(slot);
+                    dominant = weight.Bone(slot);
+                }
+            }
+
+            return dominant == hipsBone || dominant == spineBone;
         }
 
         [Test]
