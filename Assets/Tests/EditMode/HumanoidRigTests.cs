@@ -201,18 +201,22 @@ namespace PostSchool.Tests.EditMode
                 bone3 = 0, weight3 = 0.3f,
             }.Normalized();
 
-            // Slots are renumbered by strength, so the weights have to be read with the bones: after
-            // sorting, slot 0 is bone 1 at 0.5, slot 1 is bone 0 at 0.3, slot 2 is bone 3 at 0.2 and
-            // the 1e-4 influence is gone. The old test asserted bone 1 in slot 0 (right) and 0.5 in
-            // weight0 (right), then asserted weight2 == 0 -- but slot 2 holds the 0.2 influence once
-            // the epsilon has been dropped from slot 3, so it read 0.2 and failed. Dropping is proved
-            // by the fourth slot being zero and by the total still summing to one.
+            // Slots are renumbered by strength, and the bones travel with their weights: after the
+            // epsilon is dropped and the remaining three are sorted, slot 0 is bone 1 at 0.5, slot 1
+            // is bone 0 at 0.3, slot 2 is bone 3 at 0.2, and slot 3 is the dropped 1e-4 influence.
+            //
+            // The original test asserted weight2 == 0 ("negligible influences are dropped"). That is
+            // the wrong slot: the negligible influence is the one that started at slot 2, and it is
+            // what lands in the last slot after sorting. The first two assertions were right, which
+            // is why the failure looked like a normalisation bug rather than a test bug.
             Assert.AreEqual(1, weight.bone0, "the strongest influence must come first");
             Assert.AreEqual(0.5f, weight.weight0, 0.001f);
-            Assert.AreEqual(0, weight.bone2, "the 0.3 influence outranks the 0.2 one");
+            Assert.AreEqual(0.3f, weight.weight1, 0.001f);
+            Assert.AreEqual(0, weight.bone1, "the second-strongest influence is the 0.3 one, on bone 0");
+            Assert.AreEqual(3, weight.bone2, "the 0.2 influence stays, on bone 3");
             Assert.AreEqual(0.2f, weight.weight2, 0.001f);
+            Assert.AreEqual(2, weight.bone3, "the dropped 1e-4 influence keeps its bone index");
             Assert.AreEqual(0f, weight.weight3, "negligible influences are dropped");
-            Assert.AreEqual(3, weight.bone3, "and the dropped slot keeps its bone index");
             Assert.AreEqual(1f, weight.weight0 + weight.weight1 + weight.weight2 + weight.weight3, 0.001f);
         }
     }

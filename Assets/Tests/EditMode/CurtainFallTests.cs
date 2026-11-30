@@ -138,12 +138,35 @@ namespace PostSchool.Tests.EditMode
                 "a body that faints mid-step still falls onto the lid, just badly");
         }
 
-        [Test]
-        public void TheDropIsMeasuredFromTheRoomToTheContainerLid()
+        /// <summary>
+        /// Loads the shipped layout and fails with the validator's own message if it is rejected.
+        ///
+        /// ClassroomLayout.FromJson throws ArgumentException for every validation failure, not only the
+        /// one a test cares about. When the curtain width was wrong, these two drop tests reported it as
+        /// "the front curtain leaves a gap at a corner" from inside a loader call --- which read as if the
+        /// drop arithmetic were broken. Naming the step makes the next failure point at the right thing.
+        /// </summary>
+        private static ClassroomLayout LoadLayoutForTheDropTests()
         {
             TextAsset asset = Resources.Load<TextAsset>("World/classroom_layout");
             Assert.IsNotNull(asset, "the classroom layout must be a Resources asset");
-            ClassroomLayout layout = ClassroomLayout.FromJson(asset.text, "test");
+
+            try
+            {
+                return ClassroomLayout.FromJson(asset.text, "test");
+            }
+            catch (System.ArgumentException error)
+            {
+                Assert.Fail("The shipped classroom layout no longer validates, so the drop cannot be " +
+                            "measured. This is a layout-data failure, not a fall-arithmetic one: " + error.Message);
+                return null;
+            }
+        }
+
+        [Test]
+        public void TheDropIsMeasuredFromTheRoomToTheContainerLid()
+        {
+            ClassroomLayout layout = LoadLayoutForTheDropTests();
 
             float drop = CurtainFallRules.DropMetres(layout);
             Assert.That(drop, Is.InRange(1f, 12f), "a fall has to be long enough to hurt and short enough to survive");
@@ -153,8 +176,7 @@ namespace PostSchool.Tests.EditMode
         [Test]
         public void TheContainerIsOutsideTheRoomAndBelowTheDoor()
         {
-            TextAsset asset = Resources.Load<TextAsset>("World/classroom_layout");
-            ClassroomLayout layout = ClassroomLayout.FromJson(asset.text, "test");
+            ClassroomLayout layout = LoadLayoutForTheDropTests();
 
             Assert.Less(layout.fall.containerCenterZ, layout.room.MinZ, "the container must be beyond the missing wall");
             Assert.Less(layout.fall.ContainerTopY, layout.room.height, "the lid must be below the room, or it is not a fall");

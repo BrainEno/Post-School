@@ -10,7 +10,8 @@
    offset is buried inside the head and renders as nothing. That failure is silent -- it
    compiles, it passes every skeleton test, and the face simply comes out blank. This part
    replicates SkinnedFigureFactory.AddFaceMark (surface at the mark's centre, plus the worst
-   clearance at its top and bottom edges, plus a 0.4 mm lift) and checks every mark.
+   clearance over the quad's whole footprint -- both edges of both axes, because a wide mark
+   curves away sideways as well as up -- plus a 0.4 mm lift) and checks every corner.
 
 Both checks are geometry, run against numbers copied from the C#. They are the offline half of
 "this has never been opened in the Editor".
@@ -223,63 +224,66 @@ def front_z(fig: dict, dy_metres: float, x: float):
 
 
 # Each mark: label, vertical offset in head-lengths from the skull centre, lateral x in metres,
-# and halfHeight in metres (a tall mark reaches further up the curve than a hairline does).
+# halfWidth and halfHeight in metres. Width matters as much as height: a point 22 mm to the side
+# of the skull centre is ~4.9 mm further forward, which is enough to bury the outer end of an eye.
+# (label, dy/hl, x, halfWidth, halfHeight)
 MARKS = {
     "protagonist": [
-        ("eye slit", 0.06 / 0.245, -0.032, 0.004),
-        ("eye hollow", 0.06 / 0.245, 0.034, 0.012),
-        ("seam", -0.02, 0.004, 0.245 * 0.33),
-        ("seam 2", -0.17, 0.021, 0.245 * 0.13),
-        ("mouth", -0.24, 0.002, 0.003),
+        ("eye slit", 0.06 / 0.245, -0.032, 0.022, 0.004),
+        ("seam", -0.02, 0.004, 0.0035, 0.245 * 0.33),
+        ("seam 2", -0.17, 0.021, 0.0028, 0.245 * 0.13),
+        ("mouth", -0.24, 0.002, 0.019, 0.003),
     ],
     "Q": [
-        ("eye L", 0.06 / 0.235, -0.03, 0.003),
-        ("eye R", 0.06 / 0.235, 0.03, 0.003),
-        ("mouth", -0.20, 0.0, 0.0025),
+        ("eye L", 0.06 / 0.235, -0.03, 0.018, 0.003),
+        ("eye R", 0.06 / 0.235, 0.03, 0.018, 0.003),
+        ("mouth", -0.20, 0.0, 0.017, 0.0025),
     ],
     "N": [
-        ("brow L", 0.145, -0.079 * 0.365, 0.0026),
-        ("brow R", 0.145, 0.079 * 0.365, 0.0026),
-        ("eye L", 0.02, -0.079 * 0.365, 0.224 * 0.019),
-        ("eye lid", -0.031, -0.079 * 0.365, 0.0014),
-        ("nose", -0.185, 0.002, 0.0022),
-        ("mouth", -0.26, 0.0, 0.0028),
-        ("corner", -0.268, 0.079 * 0.20, 0.0045),
-        ("crease L", -0.225, -0.079 * 0.22, 0.224 * 0.055),
+        ("brow L", 0.145, -0.079 * 0.365, 0.079 * 0.20 * 0.95, 0.0026),
+        ("brow R", 0.145, 0.079 * 0.365, 0.079 * 0.20 * 0.9, 0.0026),
+        ("eye L", 0.02, -0.079 * 0.365, 0.079 * 0.20 * 0.92, 0.0014),
+        ("eye lid", -0.031, -0.079 * 0.365, 0.079 * 0.20 * 0.92, 0.0014),
+        ("nose", -0.185, 0.002, 0.079 * 0.115, 0.0022),
+        ("mouth", -0.26, 0.0, 0.079 * 0.20, 0.0028),
+        ("corner", -0.268, 0.079 * 0.20, 0.0022, 0.0045),
+        ("crease L", -0.225, -0.079 * 0.22, 0.0012, 0.224 * 0.055),
+        ("crease R", -0.225, 0.079 * 0.22, 0.0012, 0.224 * 0.055),
     ],
     # B's flat marks. Her nose and spectacles are volumes, not quads, and are checked separately by
     # `b_protrusion_report` below --- a quad placed where a nose goes would have been flattened into the
     # face, which is the mistake this file exists to catch.
     "B": [
-        ("brow L", 0.125, -0.076 * 0.34, 0.0018),
-        ("brow R", 0.125, 0.076 * 0.34, 0.0018),
-        ("eye L", 0.03, -0.076 * 0.30, 0.0022),
-        ("eye lid L", 0.03 - 0.026, -0.076 * 0.30, 0.0012),
-        ("eye R", 0.03, 0.076 * 0.30, 0.0022),
-        ("eye lid R", 0.03 - 0.026, 0.076 * 0.30, 0.0012),
-        ("mouth", -0.265, 0.0, 0.0024),
-        ("corner L", -0.276, -0.076 * 0.155, 0.0038),
-        ("corner R", -0.276, 0.076 * 0.155, 0.0038),
-        ("crease L", -0.205, -0.076 * 0.30, 0.222 * 0.075),
-        ("crease R", -0.205, 0.076 * 0.30, 0.222 * 0.075),
+        ("eye L", 0.02, -0.076 * 0.34, 0.076 * 0.155, 0.0022),
+        ("eye R", 0.02, 0.076 * 0.34, 0.076 * 0.155, 0.0022),
+        ("eye lid L", -0.006, -0.076 * 0.34, 0.076 * 0.145, 0.0012),
+        ("eye lid R", -0.006, 0.076 * 0.34, 0.076 * 0.145, 0.0012),
+        ("mouth", -0.265, 0.0, 0.076 * 0.155, 0.0024),
+        ("corner L", -0.276, -0.076 * 0.155, 0.0018, 0.0038),
+        ("corner R", -0.276, 0.076 * 0.155, 0.0018, 0.0038),
     ],
 }
 
 
-def placed_mark_z(fig: dict, dy_frac: float, x: float, half_height: float, lift: float = 0.0004):
-    """Where AddFaceMark puts a quad, replicating it: surface at the centre, plus the worst edge
-    clearance, plus the lift. Returns (placed_z, worst_skin_z)."""
+def placed_mark_z(fig: dict, dy_frac: float, x: float, half_width: float, half_height: float,
+                  lift: float = 0.0004):
+    """Where AddFaceMark puts a quad, replicating it: surface at the centre, plus the worst
+    clearance anywhere in the quad's footprint, plus the lift. Returns (placed_z, worst_skin_z).
+
+    The footprint is both axes. Sampling only top and bottom is what let a wide mark keep an end
+    inside the skull: the skull bulges toward the camera sideways as well as upward."""
     hl = fig["hl"]
     centre = front_z(fig, dy_frac * hl, x)
     if centre is None:
         return None
     clearance = 0.0
     worst = centre
-    for edge in (-half_height, half_height):
-        z = front_z(fig, dy_frac * hl + edge, x)
-        if z is not None:
-            clearance = max(clearance, z - centre)
-            worst = max(worst, z)
+    for sx in (-1, 0, 1):
+        for sy in (-1, 0, 1):
+            z = front_z(fig, dy_frac * hl + sy * half_height, x + sx * half_width)
+            if z is not None:
+                clearance = max(clearance, z - centre)
+                worst = max(worst, z)
     return centre + clearance + lift, worst
 
 
@@ -288,16 +292,18 @@ def check_face_marks() -> bool:
     ok = True
     for name, fig in FIGURES.items():
         print(f"   {name}")
-        for label, dy_frac, x, half_height in MARKS[name]:
-            placed = placed_mark_z(fig, dy_frac, x, half_height)
+        for label, dy_frac, x, half_width, half_height in MARKS[name]:
+            placed = placed_mark_z(fig, dy_frac, x, half_width, half_height)
             if placed is None:
                 print(f"      {label:10s} sits off the head entirely")
                 continue
             mark_z, worst_skin = placed
             gap_mm = (worst_skin - mark_z) * 1000
+            lift_mm = (mark_z - front_z(fig, dy_frac * fig["hl"], x)) * 1000
             verdict = ("BURIED %.1f mm behind the skin" % gap_mm if gap_mm > 0
                        else "clear %.1f mm" % -gap_mm)
-            print(f"      {label:10s} mark at {mark_z * 1000:6.1f} mm  {verdict}")
+            print(f"      {label:10s} mark at {mark_z * 1000:6.1f} mm  {verdict}"
+                  f"  (lifted {lift_mm:.1f} mm over the centre)")
             ok = ok and gap_mm <= 0
     print()
     return ok

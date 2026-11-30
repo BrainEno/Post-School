@@ -77,10 +77,16 @@ namespace PostSchool.Character
         /// <summary>
         /// A flat mark stuck to the face at (x, y), clear of the skin by <paramref name="lift"/> metres.
         ///
-        /// The quad keeps its own half-extents and is pushed to the skin's z at its centre, then lifted.
-        /// A tall mark (the protagonist's seam runs a third of a head-length) also has to clear the skin
-        /// at its own top edge, because the head curves toward the camera as it rises; that extra lift
-        /// is measured rather than guessed.
+        /// The quad keeps its own half-extents and is pushed to the skin's z at its centre, then lifted
+        /// by however much the skin curves forward inside the quad's own footprint. A mark is a flat
+        /// plane against a curved ellipsoid, so every part of it has to clear the skin, not just the
+        /// centre: a point 22 mm to the side of the head is 4.9 mm further forward than the centre,
+        /// which is enough to bury that end of the mark completely.
+        ///
+        /// The first version measured only the top and bottom edges. That is the axis the protagonist's
+        /// seam runs along, so it looked right, but the wide marks --- both of Q's eyes and four of N's
+        /// --- curve away sideways and were left with an end inside the skull. Sampling both axes at
+        /// the quad's corners costs four extra evaluations at build time and closes the whole class.
         /// </summary>
         private static void AddFaceMark(SkinnedMeshBuilder builder, HumanoidProportions p, float x, float dy,
                                         float halfWidth, float halfHeight, BoneWeight4 weight, float lift = 0.0004f)
@@ -90,12 +96,14 @@ namespace PostSchool.Character
 
             if (!TryFaceSurface(p, y, x, out Vector3 surface)) return;
 
-            // Clear the curve at the top and bottom edges of the quad, not only at its centre.
             float clearance = 0f;
-            for (int edge = -1; edge <= 1; edge += 2)
+            for (int sx = -1; sx <= 1; sx++)
             {
-                if (!TryFaceSurface(p, y + edge * halfHeight, x, out Vector3 edgeSurface)) continue;
-                clearance = Mathf.Max(clearance, edgeSurface.z - surface.z);
+                for (int sy = -1; sy <= 1; sy++)
+                {
+                    if (!TryFaceSurface(p, y + sy * halfHeight, x + sx * halfWidth, out Vector3 corner)) continue;
+                    clearance = Mathf.Max(clearance, corner.z - surface.z);
+                }
             }
 
             Vector3 centre = new Vector3(x, y, surface.z + clearance + lift);
