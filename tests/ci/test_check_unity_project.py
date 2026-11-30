@@ -273,9 +273,19 @@ class TeacherBlockingTests(unittest.TestCase):
         self.assertEqual("", self.problems_for(json.loads(json.dumps(LAYOUT))))
 
     def test_a_path_through_the_seating_grid_fails(self) -> None:
-        layout = self.layout_with(entryPath=[{"x": -4.9, "z": 10.9}, {"x": -4.9, "z": 2.0}])
+        layout = self.layout_with(entryPath=[{"x": -4.9, "y": 10.9}, {"x": -4.9, "y": 2.0}])
         text = self.problems_for(layout)
         self.assertIn("walks through the desk", text)
+
+    def test_a_point_written_with_z_fails_because_unity_drops_it(self) -> None:
+        # entryPath is a Vector2[], and JsonUtility fills a Vector2 by field name: a "z" key is not
+        # read at all, so the point lands on z = 0. The walk-in then crosses the seating grid while the
+        # plan, the docs and every tool that reads "z" keep drawing the lane that was meant to be there.
+        text = self.problems_for(self.layout_with(entryPath=[{"x": -4.5, "z": 10.95}, {"x": -2.0, "z": 10.86}]))
+        self.assertIn("Unity ignores a 'z' key", text)
+
+    def test_a_mark_written_with_z_fails_too(self) -> None:
+        self.assertIn("needs x and z", self.problems_for(self.layout_with(stand={"x": 0.0, "z": 10.74})))
 
     def test_a_mark_inside_the_podium_fails(self) -> None:
         self.assertIn("inside the podium", self.problems_for(self.layout_with(stand={"x": 0, "y": 9.9})))
@@ -294,7 +304,7 @@ class TeacherBlockingTests(unittest.TestCase):
         self.assertIn("entrySeconds", self.problems_for(self.layout_with(entrySeconds=30)))
 
     def test_a_one_point_path_fails(self) -> None:
-        self.assertIn("at least two points", self.problems_for(self.layout_with(entryPath=[{"x": -4.5, "z": 10.9}])))
+        self.assertIn("at least two points", self.problems_for(self.layout_with(entryPath=[{"x": -4.5, "y": 10.9}])))
 
     def test_a_layout_without_a_teacher_fails(self) -> None:
         layout = json.loads(json.dumps(LAYOUT))

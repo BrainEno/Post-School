@@ -846,7 +846,10 @@ def main() -> int:
                              lw=0.9, zorder=3))
     ax_e.annotate("podium", (0, podium["positionZ"] - 0.4), fontsize=5.8, color="#3A362F",
                   ha="center", xytext=(0, -10), textcoords="offset points")
-    path = [(p["x"], p["z"]) for p in layout["teacher"]["entryPath"]]
+    # Her lane, read the way the Editor reads it: entryPath is a Vector2[], so world z lives in "y".
+    # An older copy of the layout wrote "z", which JsonUtility drops without a word -- the sheet kept
+    # drawing the intended lane while N walked in along z = 0, through the middle of the seating grid.
+    path = [(p["x"], p["y"]) for p in layout["teacher"]["entryPath"]]
     ax_e.plot([p[0] for p in path], [p[1] for p in path], color="#8E5A54", lw=1.8, ls=(0, (4, 2)), zorder=6)
     for point in path:
         ax_e.plot([point[0]], [point[1]], "o", ms=3.0, color="#8E5A54", zorder=7)

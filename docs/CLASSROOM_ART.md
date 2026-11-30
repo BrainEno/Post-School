@@ -12,6 +12,7 @@
 
 - `+z` 指向黑板墙，`-z` 指向出口墙；`+x` 为东，`y` 向上；单位米。
 - 房间 `12.4 × 16.0 × 3.5`，`centerZ 3.5`（所以 z 从 −4.5 到 11.5），墙厚 0.26。
+- 只有两个键、写成 `{ "x": …, "y": … }` 的对象是 C# 的 `Vector2`（`teacher.entryPath`、`teacher.stand`）：那里的 `y` **就是世界 z**。`JsonUtility` 按字段名填结构体，一个 `z` 键不会被读、也不会报错——点会默默落在 z = 0 上，平面图照样画对，只有 Editor 里的验证会说她在教室里横穿。`tools/check_unity_project.py` 因此拒绝写 `z` 的点，`tools/teacher_n_proof.py` 与 Unity 读同一个键。
 - 门窗用**沿墙距离** `centerAlong` 表示：前/后墙从 `minX` 起往 `+x` 量；西/东墙从 `minZ` 起往 `+z` 量。这条约定只写在 `ClassroomLayout.WallAlongOrigin` 一处。
 
 硬性清单（CI 会逐条查）：
