@@ -277,6 +277,24 @@ class TeacherBlockingTests(unittest.TestCase):
         text = self.problems_for(layout)
         self.assertIn("walks through the desk", text)
 
+    def test_a_path_may_enter_through_the_open_front_edge(self) -> None:
+        # The exit side has no wall, so a walk-in may start on the floor line there. The rear staff
+        # door is the only entrance the old rule allowed, and it rejected this one as "outside".
+        # One point only: this is a test about where a path may begin, not about routing around
+        # furniture, and a two-leg path here would cross the podium and fail for a different reason.
+        # Three points stepping in through the opening onto the clear floor between the front wall
+        # and the first desk row. The first sits 0.2 m outside the floor line, which the old rule
+        # rejected even though there is no wall there to walk into.
+        front = LAYOUT["room"]["centerZ"] - LAYOUT["room"]["depth"] / 2 - 0.2
+        path = [{"x": 2.2, "z": front}, {"x": 2.2, "z": -2.5}, {"x": 2.2, "z": -4.0}]
+        self.assertEqual("", self.problems_for(self.layout_with(entryPath=path)))
+
+    def test_a_path_through_a_side_wall_is_still_rejected(self) -> None:
+        half = LAYOUT["room"]["width"] / 2
+        text = self.problems_for(self.layout_with(entryPath=[
+            {"x": half + 0.5, "z": 0.0}, {"x": 0.0, "z": 10.74}]))
+        self.assertIn("outside the room", text)
+
     def test_a_mark_inside_the_podium_fails(self) -> None:
         self.assertIn("inside the podium", self.problems_for(self.layout_with(stand={"x": 0, "y": 9.9})))
 

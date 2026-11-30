@@ -467,7 +467,13 @@ def _check_teacher_blocking(data: dict, fail, min_x: float, max_x: float, min_z:
         if pz is None:
             problems.append(Problem(CLASSROOM_LAYOUT_FILE, f"teacher path point {index} has no z"))
             continue
-        if not (min_x + 0.35 <= px <= max_x - 0.35 and min_z + 0.35 <= pz <= max_z - 0.35):
+        # The front edge is open while the front wall is a curtain: there is no wall there to keep
+        # 0.35 m clear of, so a point may sit on the floor line or just outside it, under the cloth.
+        front = data.get("frontWall") or {}
+        front_is_open = not front.get("exists", True)
+        inside = min_x + 0.35 <= px <= max_x - 0.35 and min_z + 0.35 <= pz <= max_z - 0.35
+        on_the_open_side = front_is_open and pz < min_z + 0.35
+        if not (inside or on_the_open_side):
             problems.append(Problem(CLASSROOM_LAYOUT_FILE, f"teacher path point {index} is outside the room"))
 
     for index in range(1, len(path)):

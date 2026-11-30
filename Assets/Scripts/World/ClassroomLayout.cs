@@ -504,9 +504,13 @@ namespace PostSchool.World
                 }
             }
 
+            // The exit side is open: a point may sit on the floor line under the curtain, because
+            // there is no wall there to keep clear of. Every other edge keeps the full inset. Without
+            // this distinction a path that enters through the missing wall is rejected as "outside the
+            // room" -- the rear staff door is the only entrance the old rule allowed.
             for (int i = 0; i < teacher.entryPath.Length; i++)
             {
-                if (!PointIsInRoom(teacher.entryPath[i], 0.35f))
+                if (!PointIsInRoomOrOnTheOpenSide(teacher.entryPath[i], 0.35f))
                 {
                     error = $"Teacher path point {i} is outside the room.";
                     return false;
@@ -603,6 +607,23 @@ namespace PostSchool.World
         {
             return point.x >= room.MinX + inset && point.x <= room.MaxX - inset
                 && point.y >= room.MinZ + inset && point.y <= room.MaxZ - inset;
+        }
+
+        /// <summary>
+        /// Like <see cref="PointIsInRoom"/>, but the front edge is open while the front wall is a
+        /// curtain: the floor line there is the room's own edge, and the cloth hangs past it.
+        /// </summary>
+        private bool PointIsInRoomOrOnTheOpenSide(Vector2 point, float inset)
+        {
+            if (point.x < room.MinX + inset || point.x > room.MaxX - inset)
+            {
+                return false;
+            }
+
+            if (point.y >= room.MinZ + inset && point.y <= room.MaxZ - inset) return true;
+
+            bool frontIsOpen = frontWall != null && !frontWall.exists;
+            return frontIsOpen && point.y < room.MinZ + inset;
         }
 
         /// <summary>
