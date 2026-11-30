@@ -6,11 +6,13 @@
    Every primitive in SkinnedMeshBuilder is replicated on a synthetic shape and checked.
 
 2. Face marks. The faces are drawn, not sculpted: each mark is a flat quad laid over an
-   ellipsoid skull and jaw. A mark whose z is behind the skin at its own height and lateral
-   offset is buried inside the head and renders as nothing. That failure is silent -- it
+   ellipsoid skull and jaw. A mark whose z is behind the skin anywhere under its own rectangle is
+   buried inside the head and renders as nothing. That failure is silent -- it
    compiles, it passes every skeleton test, and the face simply comes out blank. This part
-   replicates SkinnedFigureFactory.AddFaceMark (surface at the mark's centre, plus the worst
-   clearance at its top and bottom edges, plus a 0.4 mm lift) and checks every mark.
+   replicates SkinnedFigureFactory.AddFaceMark -- surface at the mark's centre, lifted by the most
+   forward point of either shell anywhere under the mark's footprint, plus a 0.4 mm lift -- and
+   checks every mark. The clearance it computes is re-measured on a dense grid over the same
+   footprint, so the shortcut the C# uses is checked against brute force and not against itself.
 
 Both checks are geometry, run against numbers copied from the C#. They are the offline half of
 "this has never been opened in the Editor".
@@ -224,14 +226,16 @@ def front_z(fig: dict, dy_metres: float, x: float):
     return best
 
 
-# Each drawn mark, in the order SkinnedFigureFactory writes the AddFaceMark calls, with the same
-# arithmetic. The two volumes that share the face are deliberately absent: the protagonist's eye socket
-# and N's lens are AddEllipsoid bulges measured off the surface normal, not flat marks with a footprint,
-# so running them through the mark rule would report a clearance they were never placed against.
-# Each mark:
-# label, the mark's height above the skull centre in metres, its x in metres, its half-width and its
-# half-height in metres. Half-width is not decoration: a mark off to one side of the face buries its
-# inner edge in the bulge at the middle of the head, which is the failure this part exists to catch.
+# Every drawn mark, in the order SkinnedFigureFactory writes the AddFaceMark calls, with the same
+# arithmetic. One row per mark: label, its height above the skull centre in metres, its x in metres,
+# its half-width and its half-height. Half-width is not decoration -- a mark off to one side of the
+# face buries its inner edge in the bulge at the middle of the head, and that is exactly the failure
+# this part exists to catch.
+#
+# The two volumes that share the face are deliberately absent: the protagonist's eye socket and N's
+# lens are AddEllipsoid bulges measured along the surface normal, not flat quads with a footprint, and
+# the socket is sunk into the skin on purpose so it reads as depth. Grading them by a mark's clearance
+# rule would report a promise the C# never makes.
 MARKS = {
     "protagonist": [
         ("eye slit", 0.245 * 0.06, -0.032, 0.022, 0.004),

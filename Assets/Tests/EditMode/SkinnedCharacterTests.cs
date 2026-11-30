@@ -254,8 +254,10 @@ namespace PostSchool.Tests.EditMode
                         corners++;
 
                         // 0.3 mm absorbs the difference between the tessellated surface and the smooth shell
-                        // the mark was measured against. The burial this exists for was 3 to 11 mm, and at
-                        // the worst it was half a mark, so the margin is not a judgement call.
+                        // the mark was measured against. The burials this guard exists for were 1 to 11 mm
+                        // (a mark levelled on a plane) and up to 5.2 mm (a mark cleared only at its own
+                        // column, which is how the eye slits vanished) -- two orders of magnitude above the
+                        // 0.3 mm it tolerates, so that number is not a judgement call.
                         Assert.Greater(mark.z, surfaceZ - 0.0003f,
                             $"{role}: a drawn mark at ({mark.x:0.000}, {mark.y:0.000}) is {(surfaceZ - mark.z) * 1000f:0.0} mm behind the skin at z={surfaceZ:0.000} and would be hidden");
                     }
