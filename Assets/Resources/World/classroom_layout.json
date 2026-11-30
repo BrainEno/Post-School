@@ -28,15 +28,15 @@
     "entryPath": [
       {
         "x": -4.5,
-        "z": 10.95
+        "y": 10.95
       },
       {
         "x": -2.0,
-        "z": 10.86
+        "y": 10.86
       },
       {
         "x": 0.0,
-        "z": 10.74
+        "y": 10.74
       }
     ],
     "stand": {
@@ -152,7 +152,7 @@
     "treatment": "curtain",
     "curtainTop": 3.42,
     "curtainBottom": 0.0,
-    "curtainWidth": 10.6,
+    "curtainWidth": 12.4,
     "curtainCenterAlong": 6.2,
     "fullHeightThreshold": 0.05
   },

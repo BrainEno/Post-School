@@ -116,6 +116,7 @@ namespace PostSchool.Character
         private readonly string[] _boneNames;
         private readonly Transform[] _bones;
         private readonly Matrix4x4[] _bindInverses;
+        private readonly Transform _root;
         private bool _bound;
 
         public ProceduralSkeleton(IReadOnlyList<string> boneNames, Transform root)
@@ -127,6 +128,7 @@ namespace PostSchool.Character
 
             if (root == null) throw new ArgumentNullException(nameof(root));
 
+            _root = root;
             _boneNames = new string[boneNames.Count];
             _bones = new Transform[boneNames.Count];
             _bindInverses = new Matrix4x4[boneNames.Count];
@@ -145,6 +147,13 @@ namespace PostSchool.Character
         }
 
         public int BoneCount => _bones.Length;
+
+        /// <summary>
+        /// The transform the whole skeleton hangs off. A pose's root offset moves this, so the body
+        /// moves inside the figure instead of the figure moving inside the scene: the character
+        /// controller, the collider and the layout all keep owning the figure's place in the room.
+        /// </summary>
+        public Transform Root => _root;
 
         public IReadOnlyList<Transform> Bones => _bones;
 

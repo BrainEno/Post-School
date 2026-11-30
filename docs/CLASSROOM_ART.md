@@ -12,6 +12,7 @@
 
 - `+z` 指向黑板墙，`-z` 指向出口墙；`+x` 为东，`y` 向上；单位米。
 - 房间 `12.4 × 16.0 × 3.5`，`centerZ 3.5`（所以 z 从 −4.5 到 11.5），墙厚 0.26。
+- 只有两个键、写成 `{ "x": …, "y": … }` 的对象是 C# 的 `Vector2`（`teacher.entryPath`、`teacher.stand`）：那里的 `y` **就是世界 z**。`JsonUtility` 按字段名填结构体，一个 `z` 键不会被读、也不会报错——点会默默落在 z = 0 上，平面图照样画对，只有 Editor 里的验证会说她在教室里横穿。`tools/check_unity_project.py` 因此拒绝写 `z` 的点，`tools/teacher_n_proof.py` 与 Unity 读同一个键。
 - 门窗用**沿墙距离** `centerAlong` 表示：前/后墙从 `minX` 起往 `+x` 量；西/东墙从 `minZ` 起往 `+z` 量。这条约定只写在 `ClassroomLayout.WallAlongOrigin` 一处。
 
 硬性清单（CI 会逐条查）：
@@ -26,7 +27,7 @@
 | 醒来桌 | (0, 0.5)，2.2 × 1.6 × 0.82，椅背朝后拖开并转过 34° |
 | 吊灯 | 4 盏；第 4 盏倾斜 4.5° 且降到 3.05 m |
 | 地面粉笔圆 | 圆心 (0, 0.5)，r = 1.45，16 段——与醒来桌同心，是刻意的梦境处理 |
-| 前墙 | **不存在**。`frontWall.exists = false`，整面由一幅 10.6 m 宽、3.42 m 高、垂到地面的幕布代替 |
+| 前墙 | **不存在**。`frontWall.exists = false`，整面由一幅 12.4 m 宽（正好等于房间面宽，两角不留天光缝）、3.42 m 高、垂到地面的幕布代替 |
 | 门外 | 街道在教室地面下 **4.2 m**；集装箱盖比教室地面低 **5.7 m**，蓝色，12 × 6 m，高 2.0 m |
 | 晾衣绳 | `lineY = 1.0`（世界高度），跨 x −9…9，8 件衣服，在集装箱上方 |
 
@@ -182,6 +183,8 @@ python3 tools/curtain_scene_proof.py           # → docs/images/curtain-scene-p
 
 它存在的理由只有一个：这个沙箱没有 Unity，而"幕布是不是真的到地、门外是不是真的没墙、落差是不是真的六米"是**可以被数值验伪**的。第一次运行就证明了这一点——落差当时算成 0.9 m，图上的人物落在与教室地面几乎齐平的集装箱上，一眼就不对；`fall.roomFloorAboveStreet` 因此才被加进布局并写进 `Validate` / CI。
 
+**同一张图也撒过一次谎，值得记下来。** A 格原本把 26 折均摊在 `room.width` 上，压根没读 `frontWall.curtainWidth` 与 `curtainCenterAlong`——于是 `curtainWidth` 是 10.6 m（12.4 m 的房间两头各空 0.9 m）的那几轮，图上是满幅的布，Unity 里却是两条漏光的缝，而 `ClassroomLayout.ValidateFrontWall` 正为这件事抛异常（`CurtainFallTests` 两项在 Unity 里红，静态检查却全绿，因为它只查 `curtainWidth >= 0.7 × width`）。现在 A 格的褶皱按 `Mathf.Min(curtainWidth, room.width)` 与 `MinX + curtainCenterAlong − span/2` 摆，与 `ClassroomBuilder.BuildFrontCurtain` 一一对应；布不够宽时**把缺口本身画成天光并标出米数**，而不是写在标题里。`tools/check_unity_project.py` 也补上同一条"两端必须盖到角"的规则（`tests/ci/test_check_unity_project.py::test_a_wide_curtain_pulled_off_one_corner_is_rejected`），因为"够宽"和"盖住"是两件事：9 m 是 12.4 m 的 73%，能过宽窄规则，两头仍然各漏 1.7 m。
+
 **它仍然不是截图。** 图里没有 Unity 的光照、没有字体解析、没有摄像机、不能证明任何一行 C# 能编译。要判断"好不好看"，只能在 Editor 里看。
 
 ## 七、N：代课老师
@@ -295,7 +298,7 @@ python3 tools/teacher_n_proof.py docs/images/teacher-n-proof.png
 - `HumanoidAnimator.PlaceAt` 是新增 API，父空间换算与 `BasePosition` 的语义只在纸面上推过。
 - N 的接线同样从未运行：`AnimateTeacherEntry()` 的三段路径插值、0.45 s 转身 Slerp、`CaptureBaseHeight()` 的时机、`Inspectable` 触发体与玩家胶囊的重合。
 - **本轮新增的面部几何与演出层同样没编译过。** 具体是：`AddFaceMark` / `TryFaceSurface` / `HeadShells` 三个 helper 与 17 处调用点；`AddCap(..., rimFirst)` 与 `AddBoxFans()` 的绕序修正；`ClassmateTurnsToYou` / `ClassmateTurnsAway` / `ClassmateGlance` 三个姿势与三个一次性片段；`DialoguePresenter.NodeShown` 事件与 `AnnounceNode()`；`PrototypeSceneBootstrap` 的节拍表、`SetSquareYawFromQ()`、`HandleQBeatFinished`。全部只经过人工核对、离线几何复算（`tools/mesh_visibility_check.py`）与静态检查。五官贴面与绕序有**离线数值证据**（见第六节），演出层**没有任何证据**——它只能靠 Editor 里按 Play。
-- 新增的 EditMode 断言 `EveryDrawnFaceMarkSitsInFrontOfTheSkinItIsDrawnOn` 与 `PrologueStagingTests`（4 项）也从未执行。前者用 ±1.5 mm / ±4 mm 的取样窗比对同一高度上的皮肤 z；最紧的一处间隙只有 0.46 mm（N 的眼皮），所以这个窗口是按"最小间隙"选的，不是随手写的——但它仍然只是**离线复算过的假设**，不是跑过的结论。
+- 新增的 EditMode 断言 `EveryDrawnFaceMarkSitsInFrontOfTheSkinItIsDrawnOn` 与 `PrologueStagingTests`（4 项）也从未执行。前者最初的版本用 ±1.5 mm / ±4 mm 的**取样窗**去比对同一高度上的皮肤 z——那是拿皮肤网格线与贴片网格线两套不相干的采样对撞：主角只有 3 个采样点、Q 一个都没有、N 有 47 个，断言于是"谁排在列表最前谁就输"，与几何对不对无关。现在它按 `AddQuad` 的三角形签名把标记本身找出来（四边形、四角共面），再用覆盖该角的那块皮肤三角形插值出**正后方**的 z，逐角判定，不再取样。离线复算（`tools/mesh_visibility_check.py` + 一套镜像 `SkinnedMeshBuilder` 的临时脚本）给出四张脸 4 / 3 / 9 / 11 处标记、每个角都被覆盖、最紧的一处余量 +0.60 mm（N 的下眼皮）；它仍然是**离线复算过的结论**，不是 Editor 里跑过的结论。
 - **`VisualCalibrationSceneBuilder` 没有加 N。** 标定场景里只有主角、Q 和趴桌姿态的主角；N 的造型只在游戏场景里出现。这是有意的（标定场景是为了对照"手工角色 vs 纸片学生"，加第三个人会糊掉这个对照），但如果要审她的造型，需要在 Editor 里手动 `SkinnedCharacterBuilder.Create(..., FigureRole.TeacherN, ...)` 或临时加一行。
 - 第一次在 Editor 里按 Play 时最可能出问题的地方，按风险排序：① 幕布触发体的尺寸/位置与玩家胶囊不重合，交互拾取不到；② 坠落协程把角色控制器关掉后，落地时重新启用导致 `CharacterController` 弹开；③ 抬幕布是整体上移 `Curtain` 组，门缝黑片会跟着上去，视觉上像"门也升起来了"。这三处都需要在 Editor 里实际看一眼再定。
 

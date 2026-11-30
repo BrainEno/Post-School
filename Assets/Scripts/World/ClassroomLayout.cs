@@ -155,7 +155,12 @@ namespace PostSchool.World
         public float curtainTop = 3.42f;
         public float curtainBottom;
 
-        public float curtainWidth = 10.6f;
+        /// <summary>
+        /// How wide the cloth is along the wall. It closes the wall from corner to corner: the rail above
+        /// spans the whole room, and cloth that stopped short left a strip of bare dusk at both ends,
+        /// which is what a full-height curtain is here to prevent.
+        /// </summary>
+        public float curtainWidth = 12.4f;
         public float curtainCenterAlong = 6.2f;
 
         /// <summary>Below this at the bottom, a curtain counts as a full drop ("幕布").</summary>
@@ -249,9 +254,9 @@ namespace PostSchool.World
             {
                 layout = JsonUtility.FromJson<ClassroomLayout>(json);
             }
-            catch (ArgumentException error)
+            catch (ArgumentException jsonError)
             {
-                throw new ArgumentException($"Classroom layout '{sourceName}' is not valid JSON: {error.Message}", nameof(json), error);
+                throw new ArgumentException($"Classroom layout '{sourceName}' is not valid JSON: {jsonError.Message}", nameof(json), jsonError);
             }
 
             if (layout == null)
@@ -259,9 +264,9 @@ namespace PostSchool.World
                 throw new ArgumentException($"Classroom layout '{sourceName}' parsed into nothing.", nameof(json));
             }
 
-            if (!layout.Validate(out string error))
+            if (!layout.Validate(out string validationError))
             {
-                throw new ArgumentException($"Classroom layout '{sourceName}' is unusable: {error}", nameof(json));
+                throw new ArgumentException($"Classroom layout '{sourceName}' is unusable: {validationError}", nameof(json));
             }
 
             return layout;

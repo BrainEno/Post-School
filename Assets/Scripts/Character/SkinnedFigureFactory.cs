@@ -57,12 +57,8 @@ namespace PostSchool.Character
             {
                 Vector3 centre = shell == 0 ? skullCenter : jawCenter;
                 Vector3 radius = shell == 0 ? skullRadius : jawRadius;
-                float u = (x - centre.x) / radius.x;
-                float v = (y - centre.y) / radius.y;
-                float inside = 1f - u * u - v * v;
-                if (inside <= 0f) continue;
+                if (!TryShellZ(centre, radius, y, x, out float z)) continue;
 
-                float z = centre.z + radius.z * Mathf.Sqrt(inside);
                 if (!found || z > best)
                 {
                     best = z;
@@ -75,12 +71,36 @@ namespace PostSchool.Character
         }
 
         /// <summary>
+        /// The front of one head shell at a height and a side offset. False when that point is off the
+        /// shell altogether, which the callers treat as "nothing to compare against" rather than zero.
+        /// </summary>
+        private static bool TryShellZ(Vector3 centre, Vector3 radius, float y, float x, out float z)
+        {
+            float u = (x - centre.x) / radius.x;
+            float v = (y - centre.y) / radius.y;
+            float inside = 1f - u * u - v * v;
+            if (inside <= 0f)
+            {
+                z = 0f;
+                return false;
+            }
+
+            z = centre.z + radius.z * Mathf.Sqrt(inside);
+            return true;
+        }
+
+        /// <summary>
         /// A flat mark stuck to the face at (x, y), clear of the skin by <paramref name="lift"/> metres.
         ///
-        /// The quad keeps its own half-extents and is pushed to the skin's z at its centre, then lifted.
-        /// A tall mark (the protagonist's seam runs a third of a head-length) also has to clear the skin
-        /// at its own top edge, because the head curves toward the camera as it rises; that extra lift
-        /// is measured rather than guessed.
+        /// The quad keeps its own half-extents and is pushed clear of the skin by the most forward point
+        /// of the surface anywhere under it, then lifted. "Under it" means the whole footprint, not the
+        /// centre column: a mark off to one side of the face has its inner edge over a part of the head
+        /// that bulges further forward, and clearing only the top and bottom edges left the protagonist's
+        /// and Q's eye slits buried by 5 mm on that inner edge -- half a mark, silently culled. The front
+        /// of each shell peaks at the shell's own centre, so the candidates are that centre when the
+        /// footprint reaches it, plus the four corners; <see cref="TryFrontZAcrossFace"/> does that.
+        /// A tall mark (the protagonist's seam runs a third of a head-length) is covered by the same
+        /// rule, which is where the old edge-only version did earn its keep.
         /// </summary>
         private static void AddFaceMark(SkinnedMeshBuilder builder, HumanoidProportions p, float x, float dy,
                                         float halfWidth, float halfHeight, BoneWeight4 weight, float lift = 0.0004f)
@@ -90,16 +110,63 @@ namespace PostSchool.Character
 
             if (!TryFaceSurface(p, y, x, out Vector3 surface)) return;
 
-            // Clear the curve at the top and bottom edges of the quad, not only at its centre.
             float clearance = 0f;
-            for (int edge = -1; edge <= 1; edge += 2)
+            if (TryFrontZAcrossFace(p, x - halfWidth, x + halfWidth, y - halfHeight, y + halfHeight, out float frontZ))
             {
-                if (!TryFaceSurface(p, y + edge * halfHeight, x, out Vector3 edgeSurface)) continue;
-                clearance = Mathf.Max(clearance, edgeSurface.z - surface.z);
+                clearance = Mathf.Max(0f, frontZ - surface.z);
             }
 
             Vector3 centre = new Vector3(x, y, surface.z + clearance + lift);
             builder.AddQuad(centre, Vector3.right, Vector3.up, halfWidth, halfHeight, weight);
+        }
+
+        /// <summary>
+        /// The front-most point of the skin anywhere inside a rectangle on the face, in the frame the
+        /// marks are drawn in. Returns false when no part of either shell stands behind the rectangle.
+        /// </summary>
+        private static bool TryFrontZAcrossFace(HumanoidProportions p, float xMin, float xMax, float yMin, float yMax, out float frontZ)
+        {
+            HeadShells(p, out Vector3 skullCenter, out Vector3 skullRadius, out Vector3 jawCenter, out Vector3 jawRadius);
+
+            bool found = false;
+            float best = 0f;
+            for (int shell = 0; shell < 2; shell++)
+            {
+                Vector3 center = shell == 0 ? skullCenter : jawCenter;
+                Vector3 radius = shell == 0 ? skullRadius : jawRadius;
+
+                // The peak of this shell, clamped into the footprint: if the mark covers the middle of
+                // the face this is the front-most point of all; if not, it is the edge nearest to it.
+                float peakX = Mathf.Clamp(center.x, xMin, xMax);
+                float peakY = Mathf.Clamp(center.y, yMin, yMax);
+                for (int candidate = 0; candidate < 5; candidate++)
+                {
+                    float x = candidate == 0 ? peakX : CandidateX(candidate, xMin, xMax);
+                    float y = candidate == 0 ? peakY : CandidateY(candidate, yMin, yMax);
+                    if (!TryShellZ(center, radius, y, x, out float z)) continue;
+
+                    if (!found || z > best)
+                    {
+                        best = z;
+                        found = true;
+                    }
+                }
+            }
+
+            frontZ = best;
+            return found;
+        }
+
+        /// <summary>Corner 1 and 3 are the low-x pair, 2 and 4 the high-x pair.</summary>
+        private static float CandidateX(int corner, float xMin, float xMax)
+        {
+            return corner == 1 || corner == 3 ? xMin : xMax;
+        }
+
+        /// <summary>Corner 1 and 2 are the low-y pair, 3 and 4 the high-y pair.</summary>
+        private static float CandidateY(int corner, float yMin, float yMax)
+        {
+            return corner == 1 || corner == 2 ? yMin : yMax;
         }
 
 

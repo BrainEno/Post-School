@@ -138,7 +138,16 @@ namespace PostSchool.Tests.EditMode
         [Test]
         public void ContrastHelperRejectsDuplicateColours()
         {
-            Assert.AreEqual(1f, Contrast(CharacterSheetPalette.Ink, CharacterSheetPalette.Ink), 0.0001f);
+            // The helper is a difference of Rec. 601 greys, not a WCAG ratio: what it reports is how far
+            // apart two colours sit on the sheet's own grey scale, so a colour against ITSELF is zero,
+            // and zero is exactly what a duplicate looks like to the checks above. The 1.0 this used to
+            // expect is the floor of a ratio metric the palette does not compute; the assertion failed
+            // while the helper was doing what every test in this file uses it for.
+            Assert.AreEqual(0f, Contrast(CharacterSheetPalette.Ink, CharacterSheetPalette.Ink), 0.0001f,
+                "a colour has no separation from itself, which is how a duplicate is caught");
+            Assert.Greater(Contrast(CharacterSheetPalette.Ink, CharacterSheetPalette.Paper), MinimumTextContrast,
+                "and the measure is not simply always zero");
+
             Assert.Throws<System.ArgumentException>(() => CharacterSheetPalette.Hex("not-a-colour"));
             Assert.Throws<System.ArgumentException>(() => CharacterSheetPalette.Hex("12345"));
         }

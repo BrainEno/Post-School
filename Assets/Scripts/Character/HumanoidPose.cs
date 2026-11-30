@@ -87,7 +87,17 @@ namespace PostSchool.Character
             return result;
         }
 
-        /// <summary>Applies the pose to a skeleton, writing only the bones the pose mentions.</summary>
+        /// <summary>
+        /// Applies the pose to a skeleton: the bone rotations the pose mentions, and the pose's root
+        /// offset, which moves the skeleton itself.
+        ///
+        /// The root offset belongs here rather than in the caller because it is part of the pose. A
+        /// pose is "these rotations, and the whole body this far from where it stands" — leave the
+        /// offset out and a consumer gets a body in the right shape at the wrong place, which is
+        /// exactly the bug this method used to have: the crouch of a wake-up, the lift of a fall, the
+        /// lean of a figure lying across a desk all lived on the figure's own transform, so anything
+        /// that played a pose without also moving that transform drew the pose in the wrong place.
+        /// </summary>
         public void Apply(ProceduralSkeleton skeleton)
         {
             if (skeleton == null) throw new ArgumentNullException(nameof(skeleton));
@@ -100,6 +110,8 @@ namespace PostSchool.Character
                     skeleton.Bone(i).localRotation = rotation;
                 }
             }
+
+            skeleton.Root.localPosition = RootOffset;
         }
 
         /// <summary>Applies the pose after resetting every bone, so leftover rotations never leak.</summary>
