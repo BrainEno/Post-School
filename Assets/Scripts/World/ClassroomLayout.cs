@@ -222,6 +222,83 @@ namespace PostSchool.World
     /// Classroom composition data. Kept in a JSON resource so the layout can be re-authored without
     /// touching C#, and so the offline plan proof can draw the same numbers. See docs/CLASSROOM_ART.md.
     /// </summary>
+    /// <summary>
+    /// The dialogue portrait (docs/VISUAL_FIDELITY_PLAN.md stage 1). One authored framing, hard-cut to
+    /// for as long as a panel is open, and back to the follow camera when it closes.
+    ///
+    /// The distance is never typed. It comes out of the promise: the speaker's head must reach
+    /// <see cref="headPixels"/> in a frame <see cref="frameHeight"/> tall, which fixes how much of the
+    /// world the frame shows, and the field of view turns that into a distance. That ordering is the
+    /// point -- a hand edit that makes the head unreadable fails validation here, and
+    /// tools/portrait_framing_check.py pins headMetres to the figure rig so the promise cannot drift
+    /// away from the head the characters actually have.
+    /// </summary>
+    [Serializable]
+    public sealed class DialogueShot
+    {
+        /// <summary>Vertical field of view while framed, in degrees.</summary>
+        public float fov = 34f;
+
+        /// <summary>Crown to chin, skull shell to jaw shell, in metres. Q's value; see the check tool.</summary>
+        public float headMetres = 0.25f;
+
+        /// <summary>The promise: how tall the head has to be, in pixels.</summary>
+        public float headPixels = 340f;
+
+        /// <summary>Height of the frame the promise is measured in, in pixels.</summary>
+        public float frameHeight = 1080f;
+
+        /// <summary>How far the camera stands off the line between the two figures, in metres.</summary>
+        public float lateral = 0.42f;
+
+        /// <summary>Raise above the head bone, so the shot looks slightly down into the face.</summary>
+        public float raise = 0.06f;
+
+        /// <summary>How much of the world the frame shows, vertically, in metres.</summary>
+        public float FrameMetres
+        {
+            get { return headMetres * frameHeight / Mathf.Max(headPixels, 1f); }
+        }
+
+        /// <summary>The distance that shows that much frame at this field of view.</summary>
+        public float Distance
+        {
+            get { return FrameMetres / (2f * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad)); }
+        }
+
+        public bool Validate(out string error)
+        {
+            if (!(fov > 12f && fov <= 60f))
+            {
+                error = $"field of view {fov:0.#} deg is outside the 12-60 deg band a portrait is shot in.";
+                return false;
+            }
+
+            if (headMetres <= 0f || frameHeight <= 0f || headPixels <= 0f)
+            {
+                error = $"head {headMetres:0.###} m, frame {frameHeight:0} px, head target {headPixels:0} px: all three must be positive.";
+                return false;
+            }
+
+            // The near plane of the prototype camera is 0.30 m. A shot closer than that renders the face
+            // clipped away, and the failure looks like a bug in the character, not in the data.
+            if (Distance < 0.45f)
+            {
+                error = $"portrait sits {Distance:0.00} m from the head; the camera near plane is 0.30 m. Open the field of view or lower the head target.";
+                return false;
+            }
+
+            if (lateral < 0f || Mathf.Abs(raise) > 1f)
+            {
+                error = $"lateral {lateral:0.###} m and raise {raise:0.###} m must keep the camera on the same floor as the figures.";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+    }
+
     [Serializable]
     public sealed class ClassroomLayout
     {
@@ -240,6 +317,7 @@ namespace PostSchool.World
         public ChalkCircle chalkCircle = new ChalkCircle();
         public CurtainWall frontWall = new CurtainWall();
         public FallZone fall = new FallZone();
+        public DialogueShot dialogueShot = new DialogueShot();
         public LaundryLine laundry = new LaundryLine();
 
         public static ClassroomLayout FromJson(string json, string sourceName)
@@ -287,6 +365,24 @@ namespace PostSchool.World
             if (room == null || room.width < 6f || room.depth < 8f || room.height < 2.6f || room.wallThickness <= 0f)
             {
                 error = "Room is missing or too small to hold a 24-seat classroom (needs >= 6 x 8 x 2.6 m).";
+                return false;
+            }
+
+            // No `||` between the null test and Validate: an out variable has to be assigned on every
+            // path that reads it, which is the same trap the clip checks in the bootstrap document.
+            string shotError;
+            bool shotOk = dialogueShot != null && dialogueShot.Validate(out shotError);
+            if (!shotOk)
+            {
+                error = "Dialogue shot is unusable: " + (dialogueShot == null ? "the block is missing." : shotError);
+                return false;
+            }
+
+            // A portrait camera that ends up outside the building is a data error, not a shot choice.
+            float reach = dialogueShot.Distance + Mathf.Abs(dialogueShot.lateral);
+            if (reach > Mathf.Min(room.width, room.depth) * 0.5f)
+            {
+                error = $"dialogue portrait reaches {reach:0.00} m from the head; the room is {Mathf.Min(room.width, room.depth):0.0} m across, so the camera would sit in a wall.";
                 return false;
             }
 
