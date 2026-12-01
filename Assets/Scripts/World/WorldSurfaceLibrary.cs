@@ -8,11 +8,20 @@ namespace PostSchool.World
     /// <summary>
     /// Owns every runtime material for the prototype classroom and its figures, so nothing in the scene
     /// calls Shader.Find or invents a colour by index. One material per role, created on demand and
-    /// destroyed by the owner. No texture, no imported asset; see docs/CLASSROOM_ART.md.
+    /// destroyed by the owner.
+    ///
+    /// A role wears either flat palette colour -- which is what the art direction asks of walls, and the
+    /// default here -- or flat palette colour multiplied by a sheet forged by tools/texture_forge.py
+    /// (docs/VISUAL_FIDELITY_PLAN.md stage 2). Multiplication is the whole arrangement: the palette
+    /// keeps ownership of hue, the sheet owns value and detail, and the colour gates keep checking a
+    /// colour the player actually sees. See docs/CLASSROOM_ART.md.
     /// </summary>
     public sealed class WorldSurfaceLibrary : IClassroomSurfaceProvider, IDisposable
     {
         private readonly Dictionary<SurfaceRole, Material> _surfaces = new Dictionary<SurfaceRole, Material>();
+
+        /// <summary>Where the forged sheets live: Assets/Resources/Art, one PNG per sheet.</summary>
+        private const string ArtFolder = "Art";
 
         // Glows are cached by role so the street's windows share a material instead of making one each;
         // the strength recorded is the brightest that has been asked for, because a glow is not dimmed
@@ -75,6 +84,7 @@ namespace PostSchool.World
             }
 
             Material material = Create("Surface " + role, color, smoothness, 0f);
+            TryBindSheet(material, role);
             _surfaces[role] = material;
             return material;
         }
@@ -122,6 +132,57 @@ namespace PostSchool.World
                 Create(role + " Coat", palette.Coat, 0.05f, 0f),
                 Create(role + " Shirt", palette.Shirt, 0.04f, 0f),
                 Create(role + " Accent", palette.Accent, 0.12f, 0f));
+        }
+
+        /// <summary>
+        /// The forged sheet a role wears, or null to stay flat colour. tools/texture_forge.py owns the
+        /// other copy of this mapping and its --audit fails when the two disagree, because a role bound
+        /// on one side only is art that silently never arrives.
+        /// </summary>
+        private static string SheetResource(SurfaceRole role)
+        {
+            switch (role)
+            {
+                case SurfaceRole.Paper: return "grid_paper";      // \u65b9\u683c\u7d19 on books and loose sheets
+                case SurfaceRole.Wainscot: return "hatch_ramp";   // \u5899\u6839\u6392\u7dda: the crevice band at the wall base
+                case SurfaceRole.Curtain: return "hatch_ramp";    // folds are the same pencil act
+                case SurfaceRole.Blackboard: return "slate_board"; // eraser sweeps left at full colour
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// Binds a sheet to whichever base-colour slot the active shader exposes. No sheet, no texture
+        /// asset, no slot: the surface keeps its flat palette colour and the room still builds, because
+        /// a prototype must not need an art file to be present in order to run.
+        ///
+        /// A sheet covers exactly one face (tile scale stays 1,1) rather than repeating. Tiling would
+        /// hold a pattern's physical size, but tiling is a property of the material and one material
+        /// serves faces of several sizes at once -- five sizes of paper, in this room -- so an authored
+        /// sheet per face is both the honest scale and the fewer moving parts. A wall or the floor would
+        /// need the other arrangement, and that is a stage-4 decision, not a free change here.
+        /// </summary>
+        private bool TryBindSheet(Material material, SurfaceRole role)
+        {
+            string resource = SheetResource(role);
+            if (string.IsNullOrEmpty(resource)) return false;
+
+            Texture2D texture = Resources.Load<Texture2D>(ArtFolder + "/" + resource);
+            if (texture == null) return false;
+
+            if (material.HasProperty("_BaseMap"))
+            {
+                material.SetTexture("_BaseMap", texture);
+                return true;
+            }
+
+            if (material.HasProperty("_MainTex"))
+            {
+                material.mainTexture = texture;
+                return true;
+            }
+
+            return false;
         }
 
         private Material Create(string name, Color color, float smoothness, float emission)
