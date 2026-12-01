@@ -368,9 +368,11 @@ namespace PostSchool.World
                 return false;
             }
 
-            // No `||` between the null test and Validate: an out variable has to be assigned on every
-            // path that reads it, which is the same trap the clip checks in the bootstrap document.
-            string shotError;
+            // `shotError` is initialised because the `&&` short circuit can skip the call that assigns it:
+            // C# refuses to read an out variable a skipped call would have written (CS0165), and the
+            // bootstrap's clip-validation comment exists for exactly this reason. Writing the guard as
+            // `dialogueShot != null && ...Validate(out shotError)` without the `= null` does not compile.
+            string shotError = null;
             bool shotOk = dialogueShot != null && dialogueShot.Validate(out shotError);
             if (!shotOk)
             {
