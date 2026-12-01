@@ -143,8 +143,8 @@ namespace PostSchool.World
         {
             switch (role)
             {
-                case SurfaceRole.Paper: return "grid_paper";      // \u65b9\u683c\u7d19 on books and loose sheets
-                case SurfaceRole.Wainscot: return "hatch_ramp";   // \u5899\u6839\u6392\u7dda: the crevice band at the wall base
+                case SurfaceRole.Paper: return "grid_paper";       // 方格紙 on books and loose sheets
+                case SurfaceRole.Wainscot: return "hatch_ramp";    // 牆根排線: the crevice band at the wall base
                 case SurfaceRole.Curtain: return "hatch_ramp";    // folds are the same pencil act
                 case SurfaceRole.Blackboard: return "slate_board"; // eraser sweeps left at full colour
                 default: return null;
