@@ -421,3 +421,45 @@ python3 tools/teacher_n_proof.py docs/images/teacher-n-proof.png
 1. `Carve()` 的 `Rectangle` 合并与浮点比较——离线镜像用的是同一套容差（1e-4），但 C# 侧没跑过。
 2. `new Material(material)` 复制 + `_BaseColor`：若 URP/Lit 属性名不符，外壳会全灰（不会污染教室材质，因为复制的是副本）。
 3. 网格线仍是几十根 0.06 m 的细 Cube，加上 60 片翼片，Draw call 数量偏多。
+
+## 九、纸面贴图与肖像机位（精细度计划 Stage 1–2，2026-11-29）
+
+业主把画面精细度这一轮定成"垂直切片 + 本仓库离线自绘 + 接受肖像机位"。文档在 `docs/VISUAL_FIDELITY_PLAN.md`，这里只记教室里真的变了什么。
+
+### 贴图：四张纸面，不是四层脏旧
+
+`tools/texture_forge.py` 从 `ClassroomArtPalette` 的十六进制值出发，用整数/有理数运算画 PNG（没有 PRNG、没有超越函数、没有外部素材），产物落在 `Assets/Resources/Art/`：
+
+| 贴图 | 贴在哪个 `SurfaceRole` | 画的是什么 |
+|---|---|---|
+| `grid_paper.png` | `Paper` | 方格纸：16 格一张，每两格一道重线 |
+| `hatch_ramp.png` | `Wainscot`、`Curtain` | 排线明暗阶：顶部白纸，底部交叉排线，八档硬阶 |
+| `slate_board.png` | `Blackboard` | 板面整体压暗，橡皮扫过的三道留在原色；顶部一道框影 |
+| `cut_paper.png` | （Stage 4 的拼贴平面用） | 硬边剪下来的纸，剪切边在 alpha 里，里面一条 1 px 墨线 |
+
+三条约束是被 CI 检查的性质，不是口味说明：
+
+1. **贴图只能乘、不能染色**。材质上的 `_BaseColor` 仍是色板色，贴图是 0–1 的明暗图，通道均值被卡在 `[mean_min, mean_max]` 里；合成结果相对色板的 ΔE ≤ 8、彩度偏移 ≤ 3。所以"这面墙是什么颜色"仍然只有 `ClassroomArtPalette.cs` 一处答案，EditMode 的色板门继续量到玩家真的看到的颜色。
+2. **硬边**。一张纸的色层数被限制在少数几个平色级（`levels ≤ 24`，前 8 级覆盖 ≥ 85% 像素）。喷枪式渐变、磨旧与"程序噪声脏迹"会被这条直接判失败——`docs/VISUAL_CALIBRATION.md` 的纸面化规则明写「拼贴式、硬边色块」，而 `ART_DIRECTION_EXPERIMENT.md` 的 guardrail 反对把磨损当质量代理。
+3. **一贴一面，不平铺**。Unity 基元的每面 UV 是 0–1，而平铺倍数 `ST` 是**材质**属性；同一张 `Paper` 材质要贴 0.28 m 的本子和 0.30 m 的纸，一平铺就有的过大有的过小。所以每张图正好铺满一面，尺度跟着物件呼吸。代价写在这儿：将来给墙或地面贴图时必须改成按米平铺 + 逐尺寸材质（或世界投影 UV），那时这条决定要重开。
+
+重画对照图（左列一张贴图，右列它 2×2 铺开的样子，都乘上各自色板的颜色）：
+
+```bash
+python3 tools/texture_forge.py --paint     # 重写 Assets/Resources/Art/*.png
+python3 tools/texture_forge.py --audit     # CI 的门
+python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png
+```
+
+### 镜头：对白期切肖像，其余照旧
+
+`classroom_layout.json` 多了一个 `dialogueShot` 块：`fov / headMetres / headPixels / frameHeight / lateral / raise`。**机位距离不是填出来的**——先定"头在 1080 高的画面里要占 340 px"，再由 `DialogueShot.FrameMetres`（画面竖直通到 0.794 m）与 `fov 34°` 反算出 1.30 m。这条链由 `tools/portrait_framing_check.py` 量：它用 `HumanoidProportions.Classmate()` 的 `headLength` 加 `SkinnedFigureFactory.HeadShells` 的同一套椭球公式算出"骨架真的建出来的头"有多大，再验它落在屏幕上是不是还有 300 px、1 px 是不是还 ≤ 1 mm、机位加侧移是不是还在房间里。
+
+`Assets/Scripts/Core/DialogueShotCamera.cs` 只做两次写：面板打开时把相机摆到肖像位、把 `fov` 换掉，并**关掉 `FollowCamera`**；面板关闭时原样交还。没有补间，因为 `PauseWorldForDialogue` 把 `Time.timeScale` 设成 0，`FollowCamera.LateUpdate` 的阻尼会停但 `LookAt` 不会停——只把它的优先级压低而不禁用，下一帧构图就被拽回去了。肖像只拍 Q：纸面化规则写着「主角不做正脸特写」，所以机位由"看谁的头"定义，而不是由"谁在说话"定义。
+
+### 仍然没验证
+
+- **Unity 一次都没跑过**（沙箱里没有 Editor / dotnet / mono）。`TryBindSheet` 的 URP `_BaseMap` 绑定、`Standard` 回退的 `_MainTex` 路径、`DialogueShotCamera` 的实际构图、`Assets/Resources/Art/*.png.meta`（手写的稀疏 TextureImporter 元数据，Editor 可能会按默认值重写它们——重写后要核对 GUID 没变）全部只经过人工读码。
+- 贴图在 3D 光线下的观感未审：`--preview` 那张对照图是**平面合成**，不是渲染图；它只回答"色层对不对、尺度对不对"，不回答"在墙上好不好看"。
+- 法线/凹凸贴图刻意没做：仓库没有可核验的 importer 语义，UE 里 `_BumpMap` 需要贴图被标成 normal map 才能正确解码，这一步无法离线证明，等业主在 Editor 里确认过导入设置再说。
+- 每张图 512²、2–4 KB（纯色层压得动）；mipmap 由 importer 默认给（`enableMipMap: 1`），各向异性没在代码里改（那是导入设置，运行期改会脏到共享资产），要调就在 Editor 里改 `.meta`。

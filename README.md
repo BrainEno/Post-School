@@ -65,6 +65,9 @@
 ```bash
 python3 tools/check_unity_project.py --check
 python3 tests/ci/test_check_unity_project.py -q
+python3 tools/texture_forge.py --audit
+python3 tools/portrait_framing_check.py --height 1080
+python3 tools/detail_legibility_check.py --height 1080
 ```
 
 Windows 上如果 `python3` 命令不存在，可尝试：
@@ -72,9 +75,12 @@ Windows 上如果 `python3` 命令不存在，可尝试：
 ```powershell
 py -3 tools/check_unity_project.py --check
 py -3 tests/ci/test_check_unity_project.py -q
+py -3 tools/texture_forge.py --audit
+py -3 tools/portrait_framing_check.py --height 1080
+py -3 tools/detail_legibility_check.py --height 1080
 ```
 
-第一条检查 Unity 项目文件/资源结构，第二条测试这个检查器本身。看到退出状态为成功且测试输出 `OK`，只表示上述检查通过，**不等于** Unity 已经成功编译或运行。
+第一条检查 Unity 项目文件/资源结构，第二条测试这个检查器本身，第三条审计 `Assets/Resources/Art/` 里的纸面贴图是否仍在美术约束内（硬边、不改变色相、确实有墨），第四条算对白肖像机位是否兑现"头 ≥ 300 px"的承诺，第五条算"教室里手写的标记在真实镜头下有几个像素"（低于 1 px 直接失败；1–3 px 会被列为噪声带待办）。看到退出状态为成功且五行都通过，只表示上述检查通过，**不等于** Unity 已经成功编译或运行，更**不等于**画面观感被接受。贴图与镜头的观感必须由业主在 Editor 里看：`python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png` 可以重画那张对照图。
 
 ### B. 在 Unity 里人工试玩（验证画面和真实操作）
 
@@ -155,6 +161,7 @@ Unity 版本：6000.3.29f1 / 其他（请填写）
 - [docs/UNITY_CI.md](docs/UNITY_CI.md) — CI 与自动化测试说明。
 - [docs/CLASSROOM_ART.md](docs/CLASSROOM_ART.md) — 开场教室、幕布与角色（主角 / Q / N）的美术与技术说明，含离线证明图的读法。
 - [docs/VISUAL_CALIBRATION.md](docs/VISUAL_CALIBRATION.md) — 单独的视觉校准场景及尚未完成的视觉验收。
+- [docs/VISUAL_FIDELITY_PLAN.md](docs/VISUAL_FIDELITY_PLAN.md) — 人物/环境精细度与清晰度的分阶段推进计划（含细节像素预算门、自绘贴图路线与业主已拍板事项）。
 - [docs/ASSET_PROVENANCE.md](docs/ASSET_PROVENANCE.md) — 美术、代码和对白来源/授权记录。
 - [docs/PROJECT_RELATIONSHIP.md](docs/PROJECT_RELATIONSHIP.md)、[docs/PORTING_MATRIX.md](docs/PORTING_MATRIX.md) — 与 Godot 原项目的关系及哪些内容可复用。
 - [AGENTS.md](AGENTS.md) — 项目约束与开发流程；[docs/AGENT_PROTOCOL.md](docs/AGENT_PROTOCOL.md) — 协作和 PR 报告规则。
