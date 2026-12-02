@@ -52,11 +52,73 @@ CLASSROOM_BUILDER_FILE = ROOT / "Assets/Scripts/World/ClassroomBuilder.cs"
 # measurement.
 LAYOUT_CODE_FILE = ROOT / "Assets/Scripts/World/ClassroomLayout.cs"
 
-# Group transforms that ClassroomBuilder creates without touching their localPosition: their children's
-# local coordinates are world coordinates, so those boxes can be measured from where they really are.
-UNOFFSET_GROUPS = {"root", "shell", "wall", "marks", "grid", "ceiling"}
+# Which group transforms a mark can be measured through.
+#
+# A box under `Transform group = new GameObject("Podium").transform;` sits at its own localPosition *in the
+# world* -- but only if that group is never moved or rotated, and only if its parent is itself one of those.
+# Decided from the source, per method, because the hand-maintained list this replaces named six groups and
+# had forgotten the podium's `group`: every mark on the podium was then measured from the nearest corner of
+# the room, and a bound wearing a measurement's clothes is what this file exists to avoid. The rule is
+# exactly the one the old comment described, applied instead of remembered.
 
-# A mark one pixel tall is the physical floor. 1.0 px is not "readable" -- it is "not invisible".
+def method_body(source: str, index: int) -> str:
+    """The brace-balanced body of the C# method containing `index`, or "" if it is not inside one.
+
+    Scope matters here: `group` is a world-space holder in BuildPodium and a moved one in BuildCeiling's
+    light loop, and a file-wide answer to "is `group.localPosition` ever assigned" is wrong for both.
+    """
+    heads = [m.start() for m in re.finditer(r"private static [\w<>\[\]?]+ \w+\(", source)]
+    start = max((head for head in heads if head < index), default=None)
+    if start is None:
+        return ""
+    open_brace = source.find("{", start)
+    if open_brace < 0:
+        return ""
+    depth = 0
+    for position in range(open_brace, len(source)):
+        if source[position] == "{":
+            depth += 1
+        elif source[position] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[open_brace:position]
+    return source[open_brace:]
+
+
+def unoffset_groups(source: str) -> set[str]:
+    """Group transform variables whose children's local coordinates are world coordinates."""
+    world: set[str] = set()
+    candidates: dict[str, str | None] = {}  # variable -> its parent variable, None if it cannot be read
+    for match in re.finditer(r"Transform (\w+) = new GameObject", source):
+        name = match.group(1)
+        method = method_body(source, match.start())
+        moved = re.search(rf"{name}\s*\.\s*(localPosition|localRotation|rotation|position)\s*=", method)
+        if moved is not None:
+            continue
+        parent = re.search(rf"{name}\.SetParent\((\w+),", method)
+        candidates[name] = parent.group(1) if parent else None
+
+    # A chain of unmoved groups is still world-space, so this needs a fixed point rather than one pass.
+    for _pass in range(len(candidates) + 1):
+        added = False
+        for name, parent in candidates.items():
+            if name in world:
+                continue
+            if parent == "root" or (parent is not None and parent in world):
+                world.add(name)
+                added = True
+        if not added:
+            break
+
+    if not world:
+        raise SystemExit(
+            "ClassroomBuilder.cs has no group transform this tool can treat as world-space, so every mark "
+            "under a group is being measured from the room's nearest corner; fix the group scan before "
+            "trusting a single position here"
+        )
+    return world
+
+
 MIN_PIXELS = 1.0
 
 # Three pixels is where a drawn mark starts to read as a deliberate line rather than as noise, and it
@@ -338,7 +400,7 @@ def read_boxes(layout: dict) -> tuple[list[Box], list[str]]:
             if position_chunk is not None
             else []
         )
-        exact = parent in UNOFFSET_GROUPS and len(position) == 3 and all(value is not None for value in position)
+        exact = parent in unoffset_groups(source) and len(position) == 3 and all(value is not None for value in position)
         boxes.append(
             Box(
                 name=label,

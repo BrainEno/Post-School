@@ -234,6 +234,12 @@
         "why": "A whole stick of chalk is about 22 mm across and 160 mm long, and the shot reads it at 6.9 px. It lies on the tray, which is only legible from the board shot; making it fatter to please the play camera would put a rolling pin on the ledge."
       },
       {
+        "name": "Register Ribbon",
+        "sizeMillimetres": 16.0,
+        "shot": "podium_register",
+        "why": "A ribbon marker is 10-16 mm wide in life, and podium_register measures it at 19 px against 2.0 px on the play camera. That pair is the whole argument: the fix for a 2 px ribbon is not a 2 cm ribbon, it is the shot that already exists. (The number was 4.7 px until the gate learned to resolve the podium group, which is what a measured bound is worth.)"
+      },
+      {
         "name": "Chalk Stick B",
         "sizeMillimetres": 20.0,
         "shot": "board_and_podium",
