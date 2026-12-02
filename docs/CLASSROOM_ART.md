@@ -463,3 +463,37 @@ python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png
 - 贴图在 3D 光线下的观感未审：`--preview` 那张对照图是**平面合成**，不是渲染图；它只回答"色层对不对、尺度对不对"，不回答"在墙上好不好看"。
 - 法线/凹凸贴图刻意没做：仓库没有可核验的 importer 语义，UE 里 `_BumpMap` 需要贴图被标成 normal map 才能正确解码，这一步无法离线证明，等业主在 Editor 里确认过导入设置再说。
 - 每张图 512²、2–4 KB（纯色层压得动）；mipmap 由 importer 默认给（`enableMipMap: 1`），各向异性没在代码里改（那是导入设置，运行期改会脏到共享资产），要调就在 Editor 里改 `.meta`。
+
+## 十、探索期的四支固定镜头（精细度计划 Stage 1 的剩下那一半，2026-12-03）
+
+Stage 1 的前一半把相机推到人脸前 1.30 m；这一半把它推到**房间**前。跟随机位在黑板墙那条视线上是 **19.48 m**，18 mm 的粉笔线在那儿是 1 px——贴图与标记上一轮已经画了，缺的从来是能把它们看清的距离。所以 `classroom_layout.json` 末尾多了一个 `shots` 数组：每支镜头写 `id / subject / fov / camera{x,y,z} / volume{minX,maxX,minZ,maxZ} / note`，`volume` 是"玩家踩到这块地板上，房间就归这个机位看"的地面矩形。
+
+| 镜头 | 机位 (x, y, z) | 到被拍面 | `fov` | 1 px | 10 mm 标记 | 跟随机位下同一处 |
+|---|---|---|---|---|---|---|
+| `board_and_podium` | (0.00, 1.62, 8.20) | 3.30 m | 45° | 2.53 mm | **4.0 px** | 0.5 px（×8.2） |
+| `podium_register` | (1.45, 1.42, 10.35) | 1.57 m | 40° | 1.06 mm | **9.4 px** | 0.5 px（×18.3） |
+| `window_bay` | (−2.60, 1.50, 1.20) | 3.97 m | 45° | 3.05 mm | **3.3 px** | 0.8 px（×4.4） |
+| `curtain_drop` | (0.00, 2.35, −1.90) | 2.68 m | 46° | 2.10 mm | **4.8 px** | 1.8 px（×2.7） |
+
+四支镜头各自拍的东西：黑板墙（含擦痕与粉笔槽）、讲台桌面（点名册是这支存在的理由）、西面那扇挂帘的窗与墙裙的斜线带、以及那面没有墙的前墙（幕布绳结）。四块触发地面分别是 6.0 / 3.0 / 2.88 / 3.6 m²，都落在课桌列之间的过道上（最紧的一块离椅子后沿 5 cm），一块都不与另一块重叠。
+
+三条规矩让它不至于退化成装饰：
+
+1. **机位不写上对象的坐标。** `subject` 只能是 `blackboard / podium / wakeDesk / curtain / window:<id>`，锚点由 `ClassroomLayout.TryGetSubjectAnchor` 从**同一份 JSON** 里读回来（窗户走 `ClassroomBuilder.WallPlane`——所以瞄的是窗真被建出来的那面墙，比房间内表面还外半个墙厚，2026-12-03 之前 `main` 上的 `entryPath` 教过我们：同一件事写两遍，第一次重测就废）。黑板挪 20 cm，拍它的镜头自己跟过去。
+2. **`note` 必填且不少于 40 字符**，门的原话是"没人能为一支镜头说出理由，下一个觉得它别扭的人就会删掉它"。
+3. **不赚像素的镜头不许存在。** `tools/fixed_shot_check.py` 把每支镜头在它拍的平面上量到的像素，与跟随机位在**同一处**量到的像素对比；等于或少于就 FAIL。"重新构图"是摄影主张，离线证不了；"更近"是算术。
+
+剩下的都是摆放算术（同一支门里）：机位要在房间内并留 0.40 m 墙距、要在 0.90–2.90 m 这个手持高度带里、不能站进任何课桌/椅子/讲台的 footprint（留 0.15 m）、与其他机位至少隔 0.30 m；地面矩形要 1–14 m²、不出墙、不与家具或其他镜头抢同一块，也**不得盖住主角那张桌**（否则开场动画的第一帧就被没人选的机位接管）；机位若落在自己的触发区里，就必须抬到 1.90 m 以上，不然它就是插在玩家的胶囊里——`curtain_drop` 是四条里唯一这样处理的，抬高写进它的 `note`。`python3 tools/fixed_shot_check.py --map` 会把平面图直接打在终端上（`#` 课桌椅、`W` 主角桌、`P` 讲台、小写字母是镜头的地面、大写是机位）。
+
+运行时是 `Assets/Scripts/Core/FixedShotDirector.cs`，与 `DialogueShotCamera` 同一套交接：切进来时存下 `fov`、摆好位置与朝向、**关掉 `FollowCamera`**，切出去时原样还回去。四个决定值得记下：
+
+- **不做补间**，硬切（`docs/VISUAL_CALIBRATION.md` 纸面化规则：硬切）。同一支相机被两个组件同时写是这层最容易出的 bug，"只写两次"是这两个组件共同的自保方式。
+- **谁存的 `fov` 谁来还。** `PauseWorldForDialogue` 里先 `_fixedShots.End()` 再 `_shotCamera.Begin(...)`；顺序反过来，肖像打开的是 34°，而固定镜头交还时会把 45° 盖回去——脸上那片"糊"就是这么来的。
+- **切镜用位置包含轮询，不用 `OnTriggerEnter`。** `PlayerInteractor` 早就是轮询 `Physics.OverlapSphere` 的路子，而 trigger 回调要不要配 Rigidbody 这件事在沙箱里没法验，就不把镜头押在它上面。退出留 0.35 m 余量，否则贴着边界走一步就是一帧一切。
+- **`AllowCuts` 由世界的所有者开关**：开场序列、属性面板、对白面板、幕布坠落期间一律为假（坠落那段特别要紧——是动画在搬玩家的身体，机位不该跟着那趟漂移）。
+
+### 这一轮仍然没验证
+
+- **Unity 照旧一次都没跑过**（沙箱没有 Editor / dotnet / mono）。`FixedShotDirector` 的编译、`ClassroomLayout.CameraShot`/`ShotRect` 被 `JsonUtility` 读成什么、切换时机位是否真的没和 `FollowCamera` 抢帧，只有 PR 上的 EditMode 作业（`Assets/Tests/EditMode/ExplorationShotTests.cs` 八条）能验——那条作业在上一轮排队 24 小时后超时，仍然没跑过。
+- 四支镜头的**角度本身没有被任何人看过**：门只保证它们比跟随机位近、拍得到东西。构图、俯仰是不是别扭、切进去会不会挡住交互提示，全部要业主在 Editor 里走一遍才知道。
+- 镜头切换与 `docs/VISUAL_TECHNICAL_DIRECTION.md` 2.5 那条红线（"固定镜头不得牺牲导航可读性"）的关系未审：四块地面都没有压在门或落点上，但"玩家会不会觉得自己被相机困住"不是能算的东西。

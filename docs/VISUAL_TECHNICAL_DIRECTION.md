@@ -76,6 +76,14 @@ Not every scene needs every family. A scene should use a limited combination and
 - Use negative space and off-centre placement deliberately. Avoid filling every empty area with collage fragments.
 - Match framing and visual hierarchy across scenes so that stylistic variation does not feel like separate games.
 
+Status (2026-12-03): four authored exploration shots are in `Assets/Resources/World/classroom_layout.json`
+under `shots`, cut to by `Assets/Scripts/Core/FixedShotDirector.cs` when the player stands on the floor a shot
+claims, and gated by `tools/fixed_shot_check.py`; the dialogue portrait is a separate authored shot
+(`dialogueShot`, `DialogueShotCamera`). What the gate proves is the third bullet's cheap half — that a shot buys
+distance instead of costing navigation, and that it shows its subject larger than the follow camera does — and
+nothing yet proves the first half: no one has looked at these four angles in a running build. Numbers and rules
+are in `docs/CLASSROOM_ART.md` §十.
+
 ### 2.6 Lighting and shadow
 
 - Use lighting to reveal the material system: paper layers need readable thickness, concrete needs form and surface response, and painted planes need controlled value separation.

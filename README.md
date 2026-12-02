@@ -8,9 +8,9 @@
 
 - **引擎：** Unity Editor `6000.3.29f1`（revision `96d2fe17529c`），使用 Universal Render Pipeline（URP）。请不要自行升级 Unity 版本。
 - **当前可运行入口：** `Assets/Scenes/PostSchool_Prototype.unity`。该场景已列入项目的构建场景设置；本指南先带你在 Editor 里直接运行，不要求先生成独立游戏安装包。
-- **目前能体验：** 教室原型、主角从课桌醒来的程序化动作、Q 走近主角、序章对白（面板打开时会**硬切到 Q 的肖像机位**，头约占画面 1/3）、五项属性分配、教室内移动与简单互动，以及原型存档/读取。`Paper/Wainscot/Curtain/Blackboard` 四面已乘上本仓库自绘的纸面贴图（`Assets/Resources/Art/`，由 `tools/texture_forge.py` 生成），其余面仍是色板纯色——这是美术方向要的空，不是漏做。
+- **目前能体验：** 教室原型、主角从课桌醒来的程序化动作、Q 走近主角、序章对白（面板打开时会**硬切到 Q 的肖像机位**，头约占画面 1/3）、教室内移动与简单互动（走到黑板前、讲台边、西窗与幕布下时会**硬切到四个作者机位**之一）、五项属性分配，以及原型存档/读取。`Paper/Wainscot/Curtain/Blackboard` 四面已乘上本仓库自绘的纸面贴图（`Assets/Resources/Art/`，由 `tools/texture_forge.py` 生成），其余面仍是色板纯色——这是美术方向要的空，不是漏做。
 - **阶段定性：** 2026-11-29 业主把项目从"第一个原型"改判为**垂直切片**（见 `docs/VISUAL_FIDELITY_PLAN.md` §四），因此贴图与镜头这类"最终美术方向上的东西"允许推进；但**人物与教室仍是程序化生成的**，不是成品美术，也不是完整游戏。序章中只有已获作者授权的 `q_wake` 摘录是作者原文，其余未完成对白或物件说明可能是明确标记的占位文案。
-- **验证边界：** 自动化静态检查、Python 检查器测试、三条画面门（`--audit` 贴图审计 / `portrait_framing_check` 肖像承诺 / `detail_legibility_check` 像素预算，都是**离线算出来的性质**，不看观感）与 Unity Editor 中的实际游玩是不同层级。报告结果时请说明具体跑了哪一种；没有打开 Unity 实测时，不要说 Unity 编译或游戏运行已通过，也不要说画面观感被接受。
+- **验证边界：** 自动化静态检查、Python 检查器测试、四条画面门（`--audit` 贴图审计 / `portrait_framing_check` 肖像承诺 / `fixed_shot_check` 镜头有没有挣到像素 / `detail_legibility_check` 像素预算，都是**离线算出来的性质**，不看观感）与 Unity Editor 中的实际游玩是不同层级。报告结果时请说明具体跑了哪一种；没有打开 Unity 实测时，不要说 Unity 编译或游戏运行已通过，也不要说画面观感被接受。
 
 ## 第一次打开并运行（推荐）
 
@@ -67,6 +67,7 @@ python3 tools/check_unity_project.py --check
 python3 tests/ci/test_check_unity_project.py -q
 python3 tools/texture_forge.py --audit
 python3 tools/portrait_framing_check.py --height 1080
+python3 tools/fixed_shot_check.py --height 1080
 python3 tools/detail_legibility_check.py --height 1080
 ```
 
@@ -77,10 +78,11 @@ py -3 tools/check_unity_project.py --check
 py -3 tests/ci/test_check_unity_project.py -q
 py -3 tools/texture_forge.py --audit
 py -3 tools/portrait_framing_check.py --height 1080
+py -3 tools/fixed_shot_check.py --height 1080
 py -3 tools/detail_legibility_check.py --height 1080
 ```
 
-第一条检查 Unity 项目文件/资源结构，第二条测试这个检查器本身，第三条审计 `Assets/Resources/Art/` 里的纸面贴图是否仍在美术约束内（硬边、不改变色相、确实有墨），第四条算对白肖像机位是否兑现"头 ≥ 300 px"的承诺，第五条算"教室里手写的标记在真实镜头下有几个像素"（低于 1 px 直接失败；1–3 px 会被列为噪声带待办）。看到退出状态为成功且五行都通过，只表示上述检查通过，**不等于** Unity 已经成功编译或运行，更**不等于**画面观感被接受。贴图与镜头的观感必须由业主在 Editor 里看：`python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png` 可以重画那张对照图。
+第一条检查 Unity 项目文件/资源结构，第二条测试这个检查器本身，第三条审计 `Assets/Resources/Art/` 里的纸面贴图是否仍在美术约束内（硬边、不改变色相、确实有墨），第四条算对白肖像机位是否兑现"头 ≥ 300 px"的承诺，第五条查 `classroom_layout.json` 里那四支探索期固定镜头——机位摆得下、地板踩得到、而且**比跟随机位多拍到像素**（`--map` 会把平面图打在终端上），第六条算"教室里手写的标记在真实镜头下有几个像素"（低于 1 px 直接失败；1–3 px 会被列为噪声带待办）。看到退出状态为成功且六行都通过，只表示上述检查通过，**不等于** Unity 已经成功编译或运行，更**不等于**画面观感被接受。贴图与镜头的观感必须由业主在 Editor 里看：`python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png` 可以重画那张对照图。
 
 ### B. 在 Unity 里人工试玩（验证画面和真实操作）
 
