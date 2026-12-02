@@ -176,6 +176,14 @@
     ],
     "roomFloorAboveStreet": 4.2
   },
+  "dialogueShot": {
+    "fov": 34.0,
+    "headMetres": 0.25,
+    "headPixels": 340.0,
+    "frameHeight": 1080.0,
+    "lateral": 0.42,
+    "raise": 0.06
+  },
   "laundry": {
     "lineZ": -14.4,
     "lineY": 1.0,

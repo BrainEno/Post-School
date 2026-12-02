@@ -58,6 +58,9 @@ namespace PostSchool.Prototype
         private SkinnedFigure _protagonist;
         private HumanoidAnimator _protagonistAnimator;
         private SkinnedFigure _qFigure;
+
+        /// <summary>The dialogue portrait, cut to while a panel is open (docs/VISUAL_FIDELITY_PLAN.md stage 1).</summary>
+        private DialogueShotCamera _shotCamera;
         private HumanoidAnimator _qAnimator;
         private SkinnedFigure _teacherFigure;
         private HumanoidAnimator _teacherAnimator;
@@ -794,6 +797,12 @@ namespace PostSchool.Prototype
             FollowCamera followCamera = prototypeCamera.GetComponent<FollowCamera>();
             if (followCamera == null) followCamera = prototypeCamera.gameObject.AddComponent<FollowCamera>();
             followCamera.SetTarget(player.transform);
+
+            // The portrait camera lives on the same object and owns it only while a panel is open, so
+            // the follow camera keeps being the thing that decides where the player is looking.
+            _shotCamera = prototypeCamera.GetComponent<DialogueShotCamera>();
+            if (_shotCamera == null) _shotCamera = prototypeCamera.gameObject.AddComponent<DialogueShotCamera>();
+            _shotCamera.Configure(followCamera);
         }
 
         private void CreateInspectable(string id, string displayName, string description, PrimitiveType primitiveType, Vector3 position, Vector3 scale, Material material)
@@ -1184,6 +1193,15 @@ namespace PostSchool.Prototype
             Time.timeScale = 0f;
             _playerMovement.InputEnabled = false;
             _playerInteractor.enabled = false;
+
+            // Framing is part of the pause, not a separate beat: the panel and the shot appear on the
+            // same frame, so the player never reads the room's usual distance and then the close-up.
+            // A failure to frame leaves the wide shot, which is the old behaviour rather than a bug.
+            if (_shotCamera != null)
+            {
+                _shotCamera.Begin(_qFigure, _protagonist != null ? _protagonist.Root : null,
+                    _layout != null ? _layout.dialogueShot : null);
+            }
         }
 
         private void ResumeWorldAfterDialogue()
@@ -1212,6 +1230,10 @@ namespace PostSchool.Prototype
             if (!_worldPaused) return;
             Time.timeScale = _previousTimeScale;
             _worldPaused = false;
+
+            // Every un-pause path goes through here, which is the only reason the shot is guaranteed to
+            // be handed back; End() is idempotent, so the curtain scene can call it too without harm.
+            if (_shotCamera != null) _shotCamera.End();
         }
 
         private void CreateInteractionPrompt(Transform canvas)

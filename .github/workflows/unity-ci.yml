@@ -38,6 +38,28 @@ jobs:
         # not collected by discover. tests/ci/test_ci_ran_everything.py guards that.
         run: python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 
+      - name: Check the paper-world sheets the room wears
+        # Assets/Resources/Art/*.png are not downloaded and not hand-drawn in an external editor: they are
+        # painted by this script from ClassroomArtPalette, and the audit re-reads the committed bytes. It
+        # checks the properties the art direction cares about -- hard edges, a tint-neutral mean so the
+        # palette stays the source of truth for hue, ink that actually reads -- and that the binding in
+        # WorldSurfaceLibrary.SheetResource is the binding the forge reasons about. Byte-for-byte
+        # reproducibility is deliberately not gated: numpy's float64 rounding is not something a hosted
+        # runner and a sandbox should be argued over in CI.
+        run: python3 tools/texture_forge.py --audit
+
+      - name: Check the dialogue portrait keeps its promise
+        # The portrait shot is data plus arithmetic, so the head being framed is measured against the head
+        # the rig builds, at the release target, before anyone opens Unity. Stdlib only.
+        run: python3 tools/portrait_framing_check.py --height 1080
+
+      - name: Check that authored detail survives the play camera
+        # Every Box(...)/Part(...) size in ClassroomBuilder.cs projected through the camera the game
+        # actually plays with, at the release target. A mark under one pixel is not detail, and no C#
+        # test can notice: the failure is about framing and target size, not about geometry. Stdlib
+        # only, so it needs nothing installed.
+        run: python3 tools/detail_legibility_check.py --height 1080
+
   editmode-tests:
     name: EditMode tests (local Windows Unity 6000.3.29f1)
     env:
