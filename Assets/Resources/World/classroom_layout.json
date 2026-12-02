@@ -199,5 +199,75 @@
       "dress",
       "towel"
     ]
-  }
+  },
+  "shots": [
+    {
+      "id": "board_and_podium",
+      "subject": "blackboard",
+      "fov": 45.0,
+      "note": "The room's authority end: the board, its chalk lines and the erase ghosting, from three metres in front of it. The free camera never comes this far forward, so on the follow camera every mark on this wall is at most one pixel wide.",
+      "camera": {
+        "x": 0.0,
+        "y": 1.62,
+        "z": 8.2
+      },
+      "volume": {
+        "minX": -1.5,
+        "maxX": 1.5,
+        "minZ": 5.0,
+        "maxZ": 7.0
+      }
+    },
+    {
+      "id": "podium_register",
+      "subject": "podium",
+      "fov": 40.0,
+      "note": "The podium top from the teacher's own side, at 1.6 m: the register is the object the scene is about, and it is 10 mm details on a wood top.",
+      "camera": {
+        "x": 1.45,
+        "y": 1.42,
+        "z": 10.35
+      },
+      "volume": {
+        "minX": -1.5,
+        "maxX": 1.5,
+        "minZ": 7.6,
+        "maxZ": 8.6
+      }
+    },
+    {
+      "id": "window_bay",
+      "subject": "window:window_west_south",
+      "fov": 45.0,
+      "note": "The dusk bay: the curtained window and the wall's hatch band, from the floor between the last desk column and the protagonist's desk.",
+      "camera": {
+        "x": -2.6,
+        "y": 1.5,
+        "z": 1.2
+      },
+      "volume": {
+        "minX": 1.6,
+        "maxX": 3.2,
+        "minZ": 0.2,
+        "maxZ": 2.0
+      }
+    },
+    {
+      "id": "curtain_drop",
+      "subject": "curtain",
+      "fov": 46.0,
+      "note": "The missing wall. Raised over the player on purpose: a low camera inside this volume would be inside the player's own capsule, and the fold cords are only readable from in front of them.",
+      "camera": {
+        "x": 0.0,
+        "y": 2.35,
+        "z": -1.9
+      },
+      "volume": {
+        "minX": -1.5,
+        "maxX": 1.5,
+        "minZ": -2.6,
+        "maxZ": -1.4
+      }
+    }
+  ]
 }
