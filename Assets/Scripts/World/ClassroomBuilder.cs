@@ -505,6 +505,10 @@ namespace PostSchool.World
             float halfW = board.width * 0.5f;
             float halfH = board.height * 0.5f;
             float face = z - 0.045f;
+            // Left at 18 mm on purpose. The board is the one wall an authored shot walks up to:
+            // board_and_podium frames it at 3.30 m, where 1 px is 2.53 mm, so these four lines are 7.1 px
+            // of chalk in the framing that matters. The detail_legibility gate quotes the follow camera's
+            // 2.3 px for them, and that is the distance nobody is ever at while looking at the board.
             Box("Chalk Line Bottom", wall, new Vector3(0f, centerY - halfH + 0.02f, face), new Vector3(board.width, 0.018f, 0.005f), chalk);
             Box("Chalk Line Top", wall, new Vector3(0f, centerY + halfH - 0.02f, face), new Vector3(board.width, 0.018f, 0.005f), chalk);
             Box("Chalk Line Left", wall, new Vector3(-halfW + 0.02f, centerY, face), new Vector3(0.018f, board.height, 0.005f), chalk);
@@ -538,7 +542,10 @@ namespace PostSchool.World
                 new Vector3(0.46f, 0.03f, 0.46f), surfaces.Surface(SurfaceRole.Ink), new Vector3(90f, 0f, 0f));
             Part(wall, "Clock Face", PrimitiveType.Cylinder, new Vector3(3.3f, 2.4f, z - 0.05f),
                 new Vector3(0.4f, 0.02f, 0.4f), surfaces.Surface(SurfaceRole.Paper), new Vector3(90f, 0f, 0f));
-            Box("Clock Hand", wall, new Vector3(3.3f, 2.47f, z - 0.06f), new Vector3(0.018f, 0.15f, 0.005f),
+            // 26 mm: the clock is 2.47 m up on the back wall, above the shot that frames the board, and
+            // its hand is the one mark on it a player reads the time from. 18 mm was 2.3 px, which reads
+            // as a smudge at any distance and as a mistake at none.
+            Box("Clock Hand", wall, new Vector3(3.3f, 2.47f, z - 0.06f), new Vector3(0.026f, 0.15f, 0.005f),
                 surfaces.Surface(SurfaceRole.Ink), Quaternion.Euler(0f, 0f, -28f));
         }
 
@@ -748,8 +755,11 @@ namespace PostSchool.World
                     surfaces.Surface(SurfaceRole.Chalk));
                 Part(group, "Glow", PrimitiveType.Cube, new Vector3(0f, -0.045f, 0f),
                     new Vector3(0.28f, 0.02f, light.length + 0.24f), surfaces.Glow());
+                // 26 mm, not 12: the ceiling is the one surface no authored shot frames, so the follow
+                // camera is all a cord ever gets, and at its closest point in the room 1 px is 7.8 mm.
+                // At 12 mm this was 1.5 px -- drawn, and then thrown away by the framing.
                 Part(group, "Cord", PrimitiveType.Cylinder, new Vector3(0f, (layout.room.height - light.height) * 0.5f + 0.03f, 0f),
-                    new Vector3(0.012f, (layout.room.height - light.height) * 0.5f, 0.012f), surfaces.Surface(SurfaceRole.Ink));
+                    new Vector3(0.026f, (layout.room.height - light.height) * 0.5f, 0.026f), surfaces.Surface(SurfaceRole.Ink));
             }
 
             // Two cords that end before they reach anything: a drawn gesture rather than a fixture.
@@ -757,7 +767,7 @@ namespace PostSchool.World
             {
                 Part(ceiling, "Hanging Cord " + i, PrimitiveType.Cylinder,
                     new Vector3(-1.7f + i * 3.5f, layout.room.height - 0.55f, 4.9f + i * 1.3f),
-                    new Vector3(0.012f, 0.55f, 0.012f), surfaces.Surface(SurfaceRole.Ink));
+                    new Vector3(0.026f, 0.55f, 0.026f), surfaces.Surface(SurfaceRole.Ink));
             }
         }
 
@@ -787,9 +797,13 @@ namespace PostSchool.World
             // Writing on the east wall made of thin marks, not a texture: three unreadable lines.
             for (int i = 0; i < 7; i++)
             {
+                // 26 mm against the wall rather than 8: these three lines are on the east wall, and the
+                // only shot that looks east is window_bay, which is aimed at the west window. So the
+                // follow camera decides what they are, and at 7.8 mm per pixel an 8 mm line was one pixel
+                // of chalk and a half of nothing.
                 Box("Wall Mark " + i, marks,
                     new Vector3(layout.room.MaxX - 0.06f, 1.4f + (i % 3) * 0.085f, 5.3f + i * 0.2f),
-                    new Vector3(0.008f, 0.01f, 0.32f + (i % 2) * 0.16f), chalk);
+                    new Vector3(0.026f, 0.026f, 0.32f + (i % 2) * 0.16f), chalk);
             }
         }
 

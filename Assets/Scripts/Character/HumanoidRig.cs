@@ -113,6 +113,17 @@ namespace PostSchool.Character
         /// <summary>Knee to ankle. The foot bone is the ankle joint; the sole hangs ankleHeight below it.</summary>
         public Vector3 foot = new Vector3(0f, -0.39f, 0f);
 
+        /// <summary>
+        /// Hip joint to ankle with the leg straight: the two segment offsets that hang below the thigh
+        /// bone. A gait's stride, its step length and the pelvis dip that keeps the planted foot on the
+        /// floor are all derived from this, so a figure with shorter legs takes shorter steps at the same
+        /// authored angles instead of floating or sliding.
+        /// </summary>
+        public float LegLength => Mathf.Abs(shin.y) + Mathf.Abs(foot.y);
+
+        /// <summary>Shoulder to wrist. The arm swing a gait authors is measured in pixels with this.</summary>
+        public float ArmLength => Mathf.Abs(forearm.y) + Mathf.Abs(hand.y);
+
         /// <summary>Chin-to-crown length. This is the unit a "7 heads tall" figure is measured in.</summary>
         public float headLength = 0.245f;
 
