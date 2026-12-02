@@ -53,6 +53,14 @@ jobs:
         # the rig builds, at the release target, before anyone opens Unity. Stdlib only.
         run: python3 tools/portrait_framing_check.py --height 1080
 
+      - name: Check the authored exploration shots
+        # Stage 1's other half: four fixed cameras in classroom_layout.json. A fixed shot is the only thing
+        # in this project that buys the painted detail back some distance to be seen in, so each one is
+        # measured against the follow camera it replaces -- and a shot that shows its subject at the same
+        # size or smaller is refused, because "composed" is not a claim a sandbox can check and "closer" is.
+        # Placement, trigger floors and the JSON-vs-C# field table are checked in the same pass. Stdlib only.
+        run: python3 tools/fixed_shot_check.py --height 1080
+
       - name: Check that authored detail survives the play camera
         # Every Box(...)/Part(...) size in ClassroomBuilder.cs projected through the camera the game
         # actually plays with, at the release target. A mark under one pixel is not detail, and no C#
