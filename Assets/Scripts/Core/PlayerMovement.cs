@@ -11,7 +11,13 @@ namespace PostSchool.Core
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerMovement : MonoBehaviour
     {
-        [SerializeField, Min(0f)] private float _moveSpeed = 3f;
+        /// <summary>
+        /// The fallback walk speed. The prototype sets this from the protagonist's authored gait
+        /// (<see cref="PostSchool.Character.HumanoidGait"/>, via the bootstrap) so that the tempo of the
+        /// walk and the speed of the body cannot drift apart and leave the feet sliding; this number is
+        /// what stands if nothing configures it.
+        /// </summary>
+        [SerializeField, Min(0f)] private float _moveSpeed = 1.2f;
         [SerializeField, Min(0f)] private float _turnSpeedDegrees = 720f;
         [SerializeField] private float _gravity = -18f;
         [SerializeField] private Transform _cameraAnchor;
@@ -21,6 +27,23 @@ namespace PostSchool.Core
 
         /// <summary>Set to false while dialogue or another system owns the player.</summary>
         public bool InputEnabled { get; set; } = true;
+
+        /// <summary>
+        /// How fast the body is crossing the floor this frame, horizontal only, in metres per second. A
+        /// gait's tempo is set from this rather than from the input value, so the walk stays honest about
+        /// the one thing a walk has to be: the feet have to arrive where the body is going.
+        /// </summary>
+        public float GroundSpeed { get; private set; }
+
+        /// <summary>The authored walking speed, for anything that has to match it.</summary>
+        public float MoveSpeed => _moveSpeed;
+
+        /// <summary>Sets the walking speed, which is the gait's business rather than this component's.</summary>
+        public void ConfigureSpeed(float metresPerSecond)
+        {
+            if (metresPerSecond <= 0f) throw new System.ArgumentOutOfRangeException(nameof(metresPerSecond));
+            _moveSpeed = metresPerSecond;
+        }
 
         private void Awake()
         {
@@ -54,6 +77,7 @@ namespace PostSchool.Core
 
             Vector3 velocity = move * _moveSpeed + Vector3.up * _verticalVelocity;
             _controller.Move(velocity * Time.deltaTime);
+            GroundSpeed = move.magnitude * _moveSpeed;
 
             if (move.sqrMagnitude > 0.0001f)
             {

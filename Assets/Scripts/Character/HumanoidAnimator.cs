@@ -32,6 +32,17 @@ namespace PostSchool.Character
         private HumanoidPose _previousPose;
         private float _blendElapsed;
 
+        /// <summary>
+        /// Multiplies clip time. One plays a clip at its authored tempo; a walk uses the speed the body is
+        /// measured at over the speed the gait was authored for, which is what keeps the planted foot
+        /// planted while the character crosses real floor. <c>GaitPlayer</c> owns this number.
+        ///
+        /// It is deliberately not applied to the cross-fade: a blend that speeds up with the tempo makes a
+        /// walk start look different at every speed, and the blend is the one thing here that should still
+        /// take the quarter second it was authored to take.
+        /// </summary>
+        public float TimeScale { get; set; } = 1f;
+
         /// <summary>Raised once when a non-looping clip finishes.</summary>
         public event Action<HumanoidClip> ClipFinished;
 
@@ -145,7 +156,7 @@ namespace PostSchool.Character
             if (!_playing || _current == null || _figure == null) return;
 
             if (!_baseHeightCaptured) CaptureBaseHeight();
-            _currentTime += Time.unscaledDeltaTime;
+            _currentTime += Time.unscaledDeltaTime * Mathf.Max(0f, TimeScale);
             if (_blendElapsed < _blendSeconds) _blendElapsed += Time.unscaledDeltaTime;
 
             if (!_current.Loops && _currentTime >= _current.Duration)

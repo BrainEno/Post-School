@@ -61,6 +61,14 @@ jobs:
         # Placement, trigger floors and the JSON-vs-C# field table are checked in the same pass. Stdlib only.
         run: python3 tools/fixed_shot_check.py --height 1080
 
+      - name: Check the authored gaits
+        # One walk per character, and the walk has to carry its own speed: stride over cadence against the
+        # rig's leg length is the ground speed the feet actually cover, and any difference from the claimed
+        # speed is the distance they slide. Also checks the cast's walks differ in pixels at the follow
+        # camera's distance, that the protagonist's arm swing stays under the brief's cap, and that the
+        # planted sole is on the floor. Stdlib only.
+        run: python3 tools/gait_check.py
+
       - name: Check that authored detail survives the play camera
         # Every Box(...)/Part(...) size in ClassroomBuilder.cs projected through the camera the game
         # actually plays with, at the release target. A mark under one pixel is not detail, and no C#

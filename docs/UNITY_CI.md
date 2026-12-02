@@ -1,6 +1,6 @@
 # Unity CI
 
-工作流：`.github/workflows/unity-ci.yml`。项目结构规则由 `tools/check_unity_project.py` 检查，规则自身的回归测试位于 `tests/ci/`。画面有四条独立的门，都不需要 Unity：`tools/detail_legibility_check.py` 把教室里每处 `Box(...)/Part(...)` 标记的真实尺寸，按 `FollowCamera` 的默认机位与 `PostSchool_Prototype.unity` 的视场投到目标分辨率上，低于 1 px 判失败——细节白画是这一类问题里唯一能被离线算出来的；`tools/texture_forge.py --audit` 重新读回 `Assets/Resources/Art/*.png` 的像素，检查贴图仍是硬边色块、仍是"只乘不染色"（色相仍归 `ClassroomArtPalette` 管），并核对 `WorldSurfaceLibrary.SheetResource` 与生成器两边的绑定表一致；`tools/portrait_framing_check.py` 用 `HumanoidRig` 里 Q 真实的头骨尺寸去验对白肖像机位的承诺（头 ≥ 300 px、1 px ≤ 1 mm、机位不出墙）；`tools/fixed_shot_check.py` 查 `classroom_layout.json` 的 `shots`（探索期固定镜头）：机位在房间内并留墙距、不站进课桌、地面触发区玩家踩得到且不与别的镜头或家具抢同一块、`subject` 能从同一份 JSON 解出锚点、JSON 的键在 C# 里真是字段，最后是这支镜头在它拍的平面上**是否比跟随机位多拍到像素**。
+工作流：`.github/workflows/unity-ci.yml`。项目结构规则由 `tools/check_unity_project.py` 检查，规则自身的回归测试位于 `tests/ci/`。画面有五条独立的门，都不需要 Unity：`tools/detail_legibility_check.py` 把教室里每处 `Box(...)/Part(...)` 标记的真实尺寸，按 `FollowCamera` 的默认机位与 `PostSchool_Prototype.unity` 的视场投到目标分辨率上，低于 1 px 判失败——细节白画是这一类问题里唯一能被离线算出来的；`tools/texture_forge.py --audit` 重新读回 `Assets/Resources/Art/*.png` 的像素，检查贴图仍是硬边色块、仍是"只乘不染色"（色相仍归 `ClassroomArtPalette` 管），并核对 `WorldSurfaceLibrary.SheetResource` 与生成器两边的绑定表一致；`tools/portrait_framing_check.py` 用 `HumanoidRig` 里 Q 真实的头骨尺寸去验对白肖像机位的承诺（头 ≥ 300 px、1 px ≤ 1 mm、机位不出墙）；`tools/fixed_shot_check.py` 查 `classroom_layout.json` 的 `shots`（探索期固定镜头）：机位在房间内并留墙距、不站进课桌、地面触发区玩家踩得到且不与别的镜头或家具抢同一块、`subject` 能从同一份 JSON 解出锚点、JSON 的键在 C# 里真是字段，最后是这支镜头在它拍的平面上**是否比跟随机位多拍到像素**；`tools/gait_check.py` 读 `HumanoidGait.cs` 的走法表，用 `HumanoidRig` 里各人真实的腿长与臂长反算步幅、步频与地面速度——三者不一致就是脚底打滑，直接失败，另外它还查支撑脚落地、三个人的走法在像素上分得开、以及主角手臂摆幅是否仍锁在业主给的契约里。
 
 ## 两层检查
 
@@ -35,6 +35,7 @@ python3 tools/texture_forge.py --audit
 python3 tools/portrait_framing_check.py --height 1080
 python3 tools/fixed_shot_check.py --height 1080
 python3 tools/detail_legibility_check.py --height 1080
+python3 tools/gait_check.py
 ```
 
 Windows PowerShell 可使用：
@@ -46,6 +47,7 @@ py -3 tools/texture_forge.py --audit
 py -3 tools/portrait_framing_check.py --height 1080
 py -3 tools/fixed_shot_check.py --height 1080
 py -3 tools/detail_legibility_check.py --height 1080
+py -3 tools/gait_check.py
 ```
 
 贴图门的读法：`PASS` 只说明committed 的 PNG 满足约束、且绑定表两边一致；它**不**判断"这张贴图好不好看"。要重看画面，跑 `python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png`（左列是一张贴图，右列是它 2×2 铺开后的样子），Unity 里的实际观感仍必须业主在 Editor 里判。

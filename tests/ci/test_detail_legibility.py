@@ -137,9 +137,18 @@ class ShippedVerdict(unittest.TestCase):
         # exactly that view -- the detail is in the tree, the target size is what ate it.
         result = run_tool("--height", "360")
         self.assertEqual(1, result.returncode, result.stdout)
-        self.assertIn("noise, not drawing", result.stdout)
+        # "sits in the band" and "nothing pays for it" are the same sentence at 1080p and different ones
+        # here: at a quarter of the target the exemptions stop rescuing the chalk lines too, because the
+        # board shot halves with everything else. The wording has to keep that visible rather than report a
+        # pass that is only true at the size nobody renders.
+        self.assertIn("with nothing paying for them", result.stdout)
         self.assertIn("FAIL:", result.stdout)
         self.assertRegex(result.stdout, r"Chalk Line \w+")
+        self.assertIn("legibility problem(s)", result.stdout)
+        # Sub-pixel is worse than thin, so a mark under 1 px must not ALSO be reported as a stale
+        # exemption: the ledger entry for Chalk Line Bottom is correct at 1080p and the failure at 360 is
+        # the mark, not the entry.
+        self.assertNotIn("Chalk Line Bottom: an exemption", result.stdout)
 
     def test_json_output_carries_the_same_counts_as_the_report(self) -> None:
         payload = json.loads(run_tool("--height", "1080", "--json").stdout)

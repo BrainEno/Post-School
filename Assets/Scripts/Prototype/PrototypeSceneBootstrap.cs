@@ -92,6 +92,14 @@ namespace PostSchool.Prototype
         /// </summary>
         private static readonly Vector3 ProtagonistStandingPosition = new Vector3(0f, 1f, -0.75f);
         private HumanoidClip _teacherIdleClip;
+
+        /// <summary>The three walks, one per figure, each built from that figure's own gait profile and
+        /// its own limb lengths (docs/VISUAL_FIDELITY_PLAN.md stage 3). Built once, at scene build, so a
+        /// profile that does not fit a skeleton fails at load rather than on the first step.</summary>
+        private HumanoidClip _protagonistWalkClip;
+        private HumanoidClip _qWalkClip;
+        private HumanoidClip _teacherWalkClip;
+        private GaitPlayer _playerGait;
         private Transform _qStudentRoot;
         private Transform _teacherRoot;
         private Inspectable _teacherTarget;
@@ -411,6 +419,14 @@ namespace PostSchool.Prototype
             _teacherAnimator = _teacherRoot.gameObject.AddComponent<HumanoidAnimator>();
             _teacherAnimator.Initialize(_teacherFigure);
             _teacherIdleClip = HumanoidClips.TeacherAtPodiumIdle();
+            _teacherWalkClip = HumanoidClips.Walk(HumanoidGaits.Teacher(), HumanoidProportions.TeacherN());
+
+            // Same rule as her idle: a gait that does not fit this skeleton is a data error, and it is
+            // caught here rather than three seconds into the opening.
+            if (!_teacherWalkClip.Validate(_teacherFigure.Skeleton, out string teacherWalkError))
+            {
+                throw new InvalidOperationException("Teacher walk does not fit the skeleton: " + teacherWalkError);
+            }
             if (!_teacherIdleClip.Validate(_teacherFigure.Skeleton, out string teacherClipError))
             {
                 throw new InvalidOperationException("N's podium clip does not fit her skeleton: " + teacherClipError);
@@ -749,12 +765,18 @@ namespace PostSchool.Prototype
             _qTurnClip = HumanoidClips.ClassmateTurnBeat();
             _qAwayClip = HumanoidClips.ClassmateAwayBeat();
             _qGlanceClip = HumanoidClips.ClassmateGlanceBeat(SetSquareYawFromQ());
+            _qWalkClip = HumanoidClips.Walk(HumanoidGaits.Classmate(), HumanoidProportions.Classmate());
+
+            // The protagonist's own walk, from his own gait. Until now he had none: the body moved and the
+            // figure stayed on StandingIdle, which is the single reason the room felt like a prop being
+            // dragged rather than a person crossing it.
+            _protagonistWalkClip = HumanoidClips.Walk(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
 
             // Every clip is checked, not the first one that fails: the `||` chain this replaced left
             // the later out-parameters unassigned, and C# refuses to read an out variable a short
             // circuit skipped (CS0165). One loop over the clips, and the error names the clip that
             // broke, which is what you want when a bone name is wrong.
-            HumanoidClip[] clips = { _wakeClip, _idleClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip };
+            HumanoidClip[] clips = { _wakeClip, _idleClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip, _qWalkClip, _protagonistWalkClip };
             foreach (HumanoidClip clip in clips)
             {
                 if (clip == null)
@@ -790,6 +812,18 @@ namespace PostSchool.Prototype
             }
             _playerMovement = player.AddComponent<PlayerMovement>();
             _playerMovement.InputEnabled = false;
+
+            // One place decides how fast the protagonist crosses the room, and it is the gait: the walk
+            // clip's tempo is measured against the same number, so stride, cadence and speed cannot drift
+            // apart and leave the feet sliding. tools/gait_check.py is what keeps that true.
+            HumanoidGait protagonistGait = HumanoidGaits.Protagonist();
+            _playerMovement.ConfigureSpeed(protagonistGait.speedMetresPerSecond);
+
+            // The walk rides on the measured ground speed, so a slower walk up to the podium and a quicker
+            // one across the room both plant their feet. Idle is the fallback clip when the body stops.
+            _playerGait = player.AddComponent<GaitPlayer>();
+            _playerGait.Configure(_protagonistAnimator, _playerMovement, _protagonistWalkClip, _idleClip,
+                protagonistGait.GroundSpeed(HumanoidProportions.Protagonist().LegLength));
             _playerInteractor = player.AddComponent<PlayerInteractor>();
             _playerInteractor.enabled = false;
 
@@ -902,7 +936,8 @@ namespace PostSchool.Prototype
             if (_teacherRoot == null || _layout == null || _layout.teacher == null) yield break;
 
             TeacherPlacement blocking = _layout.teacher;
-            HumanoidClip walk = HumanoidClips.ClassmateWalk();
+            HumanoidGait teacherGait = HumanoidGaits.Teacher();
+            HumanoidClip walk = _teacherWalkClip;
             if (_teacherAnimator != null) _teacherAnimator.Play(walk, 0f);
 
             Vector2[] path = blocking.entryPath;
@@ -934,11 +969,18 @@ namespace PostSchool.Prototype
                     _teacherRoot.rotation = target;
                 }
 
+                // Her legs are driven by the walk's own tempo for this leg of the path: the coroutine owns
+                // the ground covered, so the clip has to be told how fast that ground is going by.
+                float legSpeed = legLength / Mathf.Max(0.001f, legSeconds);
                 float legElapsed = 0f;
                 while (legElapsed < legSeconds)
                 {
                     float t = Mathf.Clamp01(legElapsed / legSeconds);
                     _teacherRoot.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t));
+                    if (_teacherAnimator != null)
+                    {
+                        _teacherAnimator.TimeScale = Mathf.Clamp(legSpeed / teacherGait.GroundSpeed(HumanoidProportions.TeacherN().LegLength), 0.5f, 2f);
+                    }
                     legElapsed += Time.unscaledDeltaTime;
                     yield return null;
                 }
@@ -961,6 +1003,7 @@ namespace PostSchool.Prototype
             _teacherRoot.SetPositionAndRotation(_teacherMark, facing);
             if (_teacherAnimator != null)
             {
+                _teacherAnimator.TimeScale = 1f;
                 _teacherAnimator.Play(_teacherIdleClip);
                 // The podium pose lifts her hips 12 mm; capture the mark as her base so the offset is
                 // measured from the floor, not from the middle of the walk.
@@ -995,7 +1038,18 @@ namespace PostSchool.Prototype
             Quaternion startRotation = q.rotation;
             Quaternion endRotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
 
-            if (_qAnimator != null) _qAnimator.Play(HumanoidClips.ClassmateWalk(), 0.15f);
+            if (_qAnimator != null) _qAnimator.Play(_qWalkClip, 0.15f);
+
+            // The path is eased, so the speed is not constant, and neither is the tempo: this is a coarse
+            // average over the whole approach rather than a per-frame measurement, which is enough at the
+            // distance the opening is watched from and cheaper than wiring an animator to a derivative.
+            float approachSpeed = Vector3.Distance(startPosition, endPosition) / Mathf.Max(0.001f, duration);
+            if (_qAnimator != null)
+            {
+                _qAnimator.TimeScale = Mathf.Clamp(
+                    approachSpeed / HumanoidGaits.Classmate().GroundSpeed(HumanoidProportions.Classmate().LegLength),
+                    0.5f, 2f);
+            }
 
             float elapsed = 0f;
             while (elapsed < duration)
@@ -1010,7 +1064,11 @@ namespace PostSchool.Prototype
             }
 
             q.SetPositionAndRotation(endPosition, endRotation);
-            if (_qAnimator != null) _qAnimator.Play(_qIdleClip);
+            if (_qAnimator != null)
+            {
+                _qAnimator.TimeScale = 1f;
+                _qAnimator.Play(_qIdleClip);
+            }
         }
 
         /// <summary>
