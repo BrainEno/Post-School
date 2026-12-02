@@ -535,7 +535,7 @@ Stage 1 的前一半把相机推到人脸前 1.30 m；这一半把它推到**房
 
 ### 仍然没验证
 
-- **Unity 依然一次都没跑过**（沙箱没有 Editor / dotnet / mono）。`HumanoidGait.cs`、`GaitPlayer.cs`、`ClassroomBuilder` 的新增段落是否编译，只有 PR 上的作业能验；`Assets/Tests/EditMode/GaitProfileTests.cs`（8 条）与 `ClassroomInstitutionalObjectsTests.cs`（6 条）写好了，`EditMode` 作业从 #28 起就没人认领，照旧是排队超时的状态。
+- **Unity 依然一次都没跑过**（沙箱没有 Editor / dotnet / mono）。`HumanoidGait.cs`、`GaitPlayer.cs`、`ClassroomBuilder` 的新增段落是否编译，只有 PR 上的作业能验；`Assets/Tests/EditMode/GaitProfileTests.cs`（10 条）与 `ClassroomInstitutionalObjectsTests.cs`（5 条）写好了，`EditMode` 作业从 #28 起就没人认领，照旧是排队超时的状态。
 - **没有任何一条门能说"这看起来像拘束"**。门量的是算术：步幅×步频与自称速度差多少毫米、支撑脚离地几毫米、两个人的手在像素上差多少。走法读不读得出性格，必须业主在 Play Mode 里三个距离各看一遍（对白 2.2 m、房间 4.5 m、走位 8 m），另外还得看 `GaitPlayer` 在原地半速走时脚有没有滑。
 - 性能照旧没有结论：椅子从一块变四块、桌子加两根横撑，物件数上升了约 150 个 Cube；场景本来极小，但**我没测过帧时间**，不声称"没有代价"。
 - 光影是"一块白的四边形"，不是渐晕。加了真实投影机的光斑会不会显成一张贴纸，是审美判断，本轮不替业主判。
