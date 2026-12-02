@@ -388,8 +388,12 @@ namespace PostSchool.World
             // A school door's tall vision panel, with the corridor beyond it lit flat white.
             Part(group, "Vision Panel", PrimitiveType.Cube, new Vector3(0f, door.height - 0.62f, 0.02f),
                 new Vector3(door.width * 0.42f, 0.62f, 0.03f), glass);
+            // 30 mm of glow, not 10. The panel is the corridor's light seen through the door, and a slab
+            // this thin sampled at MSAA 1x flickers as the camera drifts -- worse than not drawing it. The
+            // measurement was also honest-but-useless: with door.width only knowable at runtime the gate
+            // could bound this box at 10 px-pixels, so the mark sat in the noise band no one could fix.
             Part(group, "Vision Panel Light", PrimitiveType.Cube, new Vector3(0f, door.height - 0.62f, 0.05f),
-                new Vector3(door.width * 0.34f, 0.54f, 0.01f), surfaces.Glow());
+                new Vector3(door.width * 0.34f, 0.54f, 0.03f), surfaces.Glow());
             Part(group, "Handle", PrimitiveType.Cylinder, new Vector3(door.width * 0.33f, 1.02f, 0.12f),
                 new Vector3(0.03f, 0.09f, 0.03f), ink, new Vector3(90f, 0f, 0f));
         }
@@ -505,10 +509,12 @@ namespace PostSchool.World
             float halfW = board.width * 0.5f;
             float halfH = board.height * 0.5f;
             float face = z - 0.045f;
-            // Left at 18 mm on purpose. The board is the one wall an authored shot walks up to:
-            // board_and_podium frames it at 3.30 m, where 1 px is 2.53 mm, so these four lines are 7.1 px
-            // of chalk in the framing that matters. The detail_legibility gate quotes the follow camera's
-            // 2.3 px for them, and that is the distance nobody is ever at while looking at the board.
+            // Left at 18 mm on purpose, and written down as an exemption in classroom_layout.json's
+            // `legibility` ledger. The board is the one wall an authored shot walks up to: board_and_podium
+            // frames these horizontals at 5.9 px and the verticals at 4.5 px, because 1 px there is 3.1 mm.
+            // The follow camera's 2.3 px is the number the gate would otherwise quote, and it is the distance
+            // nobody is at while looking at the board. The side lines are also the reason that shot's fov is 54
+            // and not 45: an exemption has to be inside the frame it cites, and at 45 they were outside it.
             Box("Chalk Line Bottom", wall, new Vector3(0f, centerY - halfH + 0.02f, face), new Vector3(board.width, 0.018f, 0.005f), chalk);
             Box("Chalk Line Top", wall, new Vector3(0f, centerY + halfH - 0.02f, face), new Vector3(board.width, 0.018f, 0.005f), chalk);
             Box("Chalk Line Left", wall, new Vector3(-halfW + 0.02f, centerY, face), new Vector3(0.018f, board.height, 0.005f), chalk);

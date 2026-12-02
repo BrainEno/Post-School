@@ -46,6 +46,11 @@ LAYOUT_FILE = ROOT / "Assets/Resources/World/classroom_layout.json"
 SCENE_FILE = ROOT / "Assets/Scenes/PostSchool_Prototype.unity"
 FOLLOW_CAMERA_FILE = ROOT / "Assets/Scripts/Core/FollowCamera.cs"
 CLASSROOM_BUILDER_FILE = ROOT / "Assets/Scripts/World/ClassroomBuilder.cs"
+# The room's envelope is four derived properties on RoomDimensions, and this tool mirrors them (see
+# environment). The mirror is checked against this file, so the properties cannot be redefined in C# while
+# the Python keeps measuring against the old formula -- which is how a bound would start looking like a
+# measurement.
+LAYOUT_CODE_FILE = ROOT / "Assets/Scripts/World/ClassroomLayout.cs"
 
 # Group transforms that ClassroomBuilder creates without touching their localPosition: their children's
 # local coordinates are world coordinates, so those boxes can be measured from where they really are.
@@ -89,6 +94,9 @@ class Verdict:
     metres: float
     px_at_closest: float
     px_at_playback: float
+    # px through each authored fixed shot, by shot id. Empty when the room has no shots. A thin mark earns
+    # its keep by being big in one of these, and that has to be measured, not asserted.
+    px_at_shots: tuple = ()
 
     @property
     def note(self) -> str:
@@ -130,6 +138,55 @@ def environment(layout: dict, source: str) -> dict[str, float]:
         for key, value in list(env.items()):
             if key.startswith(prefix):
                 env.setdefault(alias_prefix + key[len(prefix):], value)
+
+    # Per-record fields, but only where the array agrees. `CeilingLightPlacement light =
+    # layout.ceilingLights[i];` inside a for loop means every `light.length` in that loop is the length of
+    # whichever record is on screen, so it is resolvable offline exactly when all records carry the same
+    # number -- which is a fact about the data, checked here rather than assumed. Where they differ
+    # (`light.height`, `light.tiltDegrees`), nothing is invented and the box keeps its old "only Unity can
+    # resolve it" note. That is how a size stops being unmeasurable without the tool lying about it.
+    # `room.MaxZ` and its three siblings are C# properties on RoomDimensions, not JSON keys -- and until
+    # they were mirrored here every mark placed as `layout.room.MaxZ - 0.09f` had an unresolvable position,
+    # so the tool measured it from the closest corner in the room instead of from where it is. The four
+    # expressions are read out of the source below and refused if they no longer match, because a mirrored
+    # formula that drifts is worse than no formula: it makes a bound look like a measurement.
+    envelope_source = LAYOUT_CODE_FILE.read_text(encoding="utf-8")
+    found = dict(re.findall(r"public float (MinX|MaxX|MinZ|MaxZ) => ([^;]+);", envelope_source))
+    if set(found) != {"MinX", "MaxX", "MinZ", "MaxZ"}:
+        raise SystemExit(
+            f"{LAYOUT_CODE_FILE.name}: this tool expects RoomDimensions to define exactly MinX/MaxX/MinZ/MaxZ "
+            f"as expression-bodied properties and found {sorted(found) or 'none'}; either update the mirror or "
+            "the four marks that depend on it are being measured against a formula nobody wrote"
+        )
+    for property_name, expression in found.items():
+        if expression.replace(" ", "") not in ("-width*0.5f", "width*0.5f", "centerZ-depth*0.5f", "centerZ+depth*0.5f"):
+            raise SystemExit(
+                f"ClassroomLayout.cs: RoomDimensions.{property_name} is now `{expression.strip()}`. This tool "
+                "mirrors the four envelope properties by hand, so update the mirror before trusting a measurement."
+            )
+    room = layout["room"]
+    for prefix in ("room", "layout.room"):
+        env.setdefault(f"{prefix}.MinX", -room["width"] * 0.5)
+        env.setdefault(f"{prefix}.MaxX", room["width"] * 0.5)
+        env.setdefault(f"{prefix}.MinZ", room["centerZ"] - room["depth"] * 0.5)
+        env.setdefault(f"{prefix}.MaxZ", room["centerZ"] + room["depth"] * 0.5)
+
+    for _type, alias, target, _index in re.findall(
+        r"(\w+) (\w+) = layout\.(\w+)\[(\w+)\];", source
+    ):
+        records = layout.get(target)
+        if not isinstance(records, list) or not records:
+            continue
+        fields = set()
+        for record in records:
+            if not isinstance(record, dict):
+                fields = set()
+                break
+            fields.update(key for key, value in record.items() if isinstance(value, (int, float)) and not isinstance(value, bool))
+        for field in fields:
+            values = {float(record[field]) for record in records}
+            if len(values) == 1:
+                env.setdefault(f"{alias}.{field}", values.pop())
     return env
 
 
@@ -312,6 +369,118 @@ def split_args(text: str) -> list[str]:
     return [part for part in parts if part]
 
 
+# --------------------------------------------------------------------------- exemptions
+
+# A mark between 1 px and 3 px at the play camera is noise, and the honest fix is either to thicken it or
+# to author a closer shot that pays for it. This project has both, so the band is a gate rather than a list:
+# a mark may stay thin only if it is *exempted*, and an exemption is checked, not trusted --
+#
+#   * it must name a shot that exists in classroom_layout.json's `shots`;
+#   * the mark must actually read >= LEGIBLE_PIXELS through that shot's camera, at the same render height
+#     (so at --height 360 the exemption stops rescuing anything, which is the point: the shot is only worth
+#     what the target can show);
+#   * its declared size must still match the authored box, so an exemption cannot outlive the mark it
+#     excuses;
+#   * and it must say why, at >= MIN_WHY characters, in the data file next to the geometry.
+#
+# An exemption for a mark that has since been thickened is a failure too. The ledger is only worth keeping
+# if it stays short.
+MIN_WHY = 40
+EXEMPTION_SIZE_TOLERANCE_MM = 0.6
+
+# The release target's shape, used only to work out how wide a shot's frame is. Vertical fov is what the
+# shots carry (and what the pixel maths uses), so the horizontal half-angle is derived from it here rather
+# than restated: 16:9 is the aspect ProjectSettings ships at, and it is the difference between "the board
+# shot shows the chalk frame" and "the board shot shows the middle of the board".
+FRAME_ASPECT = 16.0 / 9.0
+
+
+def exemptions(layout: dict) -> list[dict]:
+    """The `legibility.exemptions` table, or [] when the room needs none. Malformed entries are errors."""
+    block = layout.get("legibility")
+    if block is None:
+        return []
+    if not isinstance(block, dict) or not isinstance(block.get("exemptions", []), list):
+        raise SystemExit('classroom_layout.json: "legibility" must be an object with an "exemptions" list')
+    rows = []
+    for entry in block.get("exemptions", []):
+        if not isinstance(entry, dict):
+            raise SystemExit(f"classroom_layout.json: an exemption is {entry!r}, not an object")
+        rows.append(entry)
+    return rows
+
+
+def shot_cameras(layout: dict) -> dict[str, tuple[tuple[float, float, float], float, tuple]]:
+    """id -> (eye, vertical fov, aim anchor) for every authored shot, read from the file the runtime reads.
+
+    The anchor is not typed into the shot: it is where the shot's `subject` actually is, which is
+    fixed_shot_check's job to know. The import is lazy because fixed_shot_check imports this module for the
+    projection maths, and two tools that read each other's source need that edge kept in one direction at
+    module scope or one of them stops being importable on its own.
+    """
+    from fixed_shot_check import subject_anchor  # lazy: see the docstring
+
+    out: dict[str, tuple[tuple[float, float, float], float, tuple]] = {}
+    for shot in layout.get("shots", []):
+        if not isinstance(shot, dict):
+            continue
+        camera_data = shot.get("camera")
+        if not isinstance(camera_data, dict) or "fov" not in shot:
+            raise SystemExit(f'classroom_layout.json: shot {shot.get("id")!r} has no camera/fov to measure against')
+        eye = (float(camera_data["x"]), float(camera_data["y"]), float(camera_data["z"]))
+        anchor = subject_anchor(layout, shot.get("subject", ""))
+        if anchor is None:
+            raise SystemExit(f'classroom_layout.json: shot {shot.get("id")!r} has a subject this tool cannot '
+                             "place, so nothing framed by it can be verified")
+        out[str(shot["id"])] = (eye, float(shot["fov"]), anchor)
+    return out
+
+
+def inside_frame(eye, anchor, position, fov_degrees: float) -> bool:
+    """Is a mark actually in this shot's picture? Being near the camera is not the same as being shown.
+
+    The exemption rule needs this: podium_register is 1.6 m from the podium, and from there the blackboard's
+    chalk frame is *behind* the camera, which a distance test happily scores as 14 px of glorious detail.
+    A shot pays for a mark only if a player looking through it can see the mark.
+    """
+    forward = [anchor[i] - eye[i] for i in range(3)]
+    length = math.sqrt(sum(value * value for value in forward))
+    if length < 1e-6:
+        return False
+    forward = [value / length for value in forward]
+    # World up, then the camera's own right/up, so the check is in the frame's axes and not the room's.
+    right = [forward[2], 0.0, -forward[0]]
+    right_length = math.sqrt(right[0] ** 2 + right[2] ** 2)
+    if right_length < 1e-6:
+        return False
+    right = [value / right_length for value in right]
+    up = [
+        forward[1] * right[2] - forward[2] * right[1],
+        forward[2] * right[0] - forward[0] * right[2],
+        forward[0] * right[1] - forward[1] * right[0],
+    ]
+    to_mark = [position[i] - eye[i] for i in range(3)]
+    depth = sum(to_mark[i] * forward[i] for i in range(3))
+    if depth <= 0.05:
+        return False  # behind the camera, or on top of it
+    lateral = abs(sum(to_mark[i] * right[i] for i in range(3)))
+    vertical = abs(sum(to_mark[i] * up[i] for i in range(3)))
+    half_vertical = math.radians(fov_degrees) * 0.5
+    half_horizontal = math.atan(math.tan(half_vertical) * FRAME_ASPECT)
+    return math.atan(vertical / depth) <= half_vertical and math.atan(lateral / depth) <= half_horizontal
+
+
+def nearest_shot_distance(eye: tuple[float, float, float], position, corners) -> float:
+    """Distance from a shot camera to a mark, falling back to the most generous bound the room allows.
+
+    Same policy as the play camera above: where the box's world position cannot be resolved, the tool uses
+    the closest any point in the room could be, which flatters the exemption rather than condemning it.
+    """
+    if position is not None:
+        return math.dist(eye, position)
+    return min(math.dist(eye, corner) for corner in corners)
+
+
 def camera(layout: dict) -> tuple[float, float, float]:
     offset = re.search(r"_offset = new Vector3\(([^)]*)\)", FOLLOW_CAMERA_FILE.read_text(encoding="utf-8"))
     if offset is None:
@@ -350,6 +519,7 @@ def measure(layout: dict, height_px: int) -> tuple[list[Verdict], float, float]:
     near = min(math.dist(eye, corner) for corner in corners)
     far = max(math.dist(eye, corner) for corner in corners)
     fov = field_of_view()
+    shots = shot_cameras(layout)
     verdicts: list[Verdict] = []
     boxes, unresolved = read_boxes(layout)
     for box in boxes:
@@ -358,15 +528,108 @@ def measure(layout: dict, height_px: int) -> tuple[list[Verdict], float, float]:
         else:
             distance = max(min(math.dist(eye, box.position), far), near)
         metres = box.feature
+        through_shots = tuple(
+            (shot_id, projected_pixels(metres, nearest_shot_distance(shot_eye, box.position, corners), shot_fov, height_px))
+            for shot_id, (shot_eye, shot_fov, _anchor) in shots.items()
+        )
         verdicts.append(
             Verdict(
                 box=box,
                 metres=metres,
                 px_at_closest=projected_pixels(metres, near, fov, height_px),
                 px_at_playback=projected_pixels(metres, distance, fov, height_px),
+                px_at_shots=through_shots,
             )
         )
     return verdicts, unresolved, near, far
+
+
+def sort_the_band(verdicts, layout, height_px: int, mm_per_pixel: float):
+    """Split the marks into exempted, noise to fix, and already-sub-pixel, checking every exemption.
+
+    Returns (sub_pixel, exempted, noise, problems). `problems` is what turns the noise band from a printed
+    shrug into a build failure: a thin mark with no ledger entry, or an entry that no longer holds.
+    """
+    ledger = {}
+    problems: list[str] = []
+    for entry in exemptions(layout):
+        name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            problems.append('an exemption has no "name", so it excuses nothing')
+            continue
+        if name in ledger:
+            problems.append(f"{name}: exempted twice, and only one of them can be true")
+        ledger[name] = entry
+
+    by_shot = dict(shot_cameras(layout))
+    sub_pixel: list = []
+    exempted: list = []
+    noise: list = []
+    seen: set[str] = set()
+    every_name = {verdict.box.name for verdict in verdicts}
+
+    for verdict in verdicts:
+        if verdict.px_at_closest < MIN_PIXELS:
+            sub_pixel.append(verdict)
+            continue
+        if verdict.px_at_closest >= LEGIBLE_PIXELS:
+            if verdict.box.name in ledger:
+                problems.append(
+                    f"{verdict.box.name}: exempted as noise, but it now reaches {verdict.px_at_closest:.2f} px "
+                    f"on its own -- delete the entry, or the next thin mark inherits an excuse it did not earn"
+                )
+            continue
+        noise.append(verdict)
+        entry = ledger.get(verdict.box.name)
+        if entry is None:
+            problems.append(
+                f"{verdict.box.name} is {verdict.metres * 1000:.1f} mm = {verdict.px_at_closest:.2f} px at the "
+                f"play camera: noise, not drawing. Either thicken it to >= "
+                f"{LEGIBLE_PIXELS * mm_per_pixel:.0f} mm (that is {LEGIBLE_PIXELS:g} px at this target) "
+                "or add a legibility.exemptions entry that names the shot it earns its keep in."
+            )
+            continue
+        seen.add(verdict.box.name)
+
+        why = str(entry.get("why") or "")
+        if len(why) < MIN_WHY:
+            problems.append(f"{verdict.box.name}: its exemption explains itself in {len(why)} characters; "
+                            f"a thin mark needs at least {MIN_WHY}, the same rule the shots and the gaits follow")
+
+        declared = entry.get("sizeMillimetres")
+        if not isinstance(declared, (int, float)):
+            problems.append(f"{verdict.box.name}: its exemption declares no sizeMillimetres, so it cannot be "
+                            "checked against the box that was actually authored")
+        elif abs(float(declared) - verdict.metres * 1000.0) > EXEMPTION_SIZE_TOLERANCE_MM:
+            problems.append(f"{verdict.box.name}: the exemption says {float(declared):.1f} mm and the builder "
+                            f"now says {verdict.metres * 1000:.1f} mm; the ledger has gone stale")
+
+        shot_id = str(entry.get("shot") or "")
+        if shot_id not in by_shot:
+            problems.append(f"{verdict.box.name}: exemption names shot {shot_id!r}, which classroom_layout.json "
+                            "has no such shot for")
+            continue
+        px = dict(verdict.px_at_shots).get(shot_id, 0.0)
+        shot_eye, _fov, anchor = by_shot[shot_id]
+        if verdict.box.position is not None and not inside_frame(shot_eye, anchor, verdict.box.position, _fov):
+            problems.append(
+                f"{verdict.box.name}: {shot_id} is the shot that is supposed to pay for it, but the mark is "
+                "outside that frame -- a mark behind a camera is not detail, however many pixels it would be"
+            )
+            continue
+        if px < LEGIBLE_PIXELS:
+            problems.append(f"{verdict.box.name}: {verdict.px_at_closest:.2f} px at the play camera and only "
+                            f"{px:.2f} px through {shot_id} at this {height_px:0} px target -- nothing pays for "
+                            "it, so it is still noise")
+            continue
+        exempted.append((verdict, shot_id, px, why))
+
+    for name in ledger:
+        if name in seen:
+            continue
+        if name not in every_name:
+            problems.append(f"{name}: an exemption for a mark the builder no longer draws")
+    return sub_pixel, exempted, noise, problems
 
 
 def main() -> int:
@@ -377,11 +640,11 @@ def main() -> int:
 
     layout = json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))
     verdicts, unresolved, near, far = measure(layout, arguments.height)
-    offenders = sorted((v for v in verdicts if v.px_at_closest < MIN_PIXELS), key=lambda v: v.px_at_closest)
-    thin = sorted(
-        (v for v in verdicts if MIN_PIXELS <= v.px_at_closest < LEGIBLE_PIXELS), key=lambda v: v.px_at_closest
-    )
     fov = field_of_view()
+    mm_per_pixel = 2 * near * math.tan(math.radians(fov) / 2) / arguments.height * 1000
+    offenders, exempted, thin, ledger_problems = sort_the_band(verdicts, layout, arguments.height, mm_per_pixel)
+    offenders = sorted(offenders, key=lambda v: v.px_at_closest)
+    thin = sorted(thin, key=lambda v: v.px_at_closest)
 
     if arguments.json:
         print(json.dumps({
@@ -392,6 +655,13 @@ def main() -> int:
             "unresolved": unresolved,
             "one_pixel_floor": MIN_PIXELS,
             "legible_target": LEGIBLE_PIXELS,
+            "exempted": [
+                {"name": verdict.box.name, "metres": round(verdict.metres, 4),
+                 "px_at_play_camera": round(verdict.px_at_closest, 3), "shot": shot_id,
+                 "px_at_shot": round(px, 3), "why": why}
+                for verdict, shot_id, px, why in exempted
+            ],
+            "ledger_problems": ledger_problems,
             "sub_pixel": [
                 {"name": v.box.name, "metres": round(v.metres, 4), "px": round(v.px_at_closest, 3),
                  "measured": v.box.measured, "size_floor": v.box.bounded}
@@ -403,7 +673,7 @@ def main() -> int:
                 for v in thin
             ],
         }, ensure_ascii=False, indent=2))
-        return 1 if offenders else 0
+        return 1 if (offenders or ledger_problems) else 0
 
     eye = camera(layout)
     mm_per_pixel = 2 * near * math.tan(math.radians(fov) / 2) / arguments.height * 1000
@@ -416,9 +686,16 @@ def main() -> int:
         print("gap is visible rather than silently passed over:")
         for gap in unresolved:
             print(f"    - {gap}")
-    if thin:
-        print(f"{len(thin)} mark(s) sit between 1 px and {LEGIBLE_PIXELS:g} px: on screen that is noise, not drawing:")
-        for verdict in thin:
+    if exempted:
+        print(f"{len(exempted)} mark(s) stay thin on purpose, each paid for by a shot it has to clear:")
+        for verdict, shot_id, px, _why in exempted:
+            print(f"    {verdict.box.name:<26} {verdict.metres * 1000:5.1f} mm  "
+                  f"{verdict.px_at_closest:4.2f} px at play  {px:5.2f} px through {shot_id}")
+    excused = {verdict.box.name for verdict, _shot, _px, _why in exempted}
+    unexcused = [verdict for verdict in thin if verdict.box.name not in excused]
+    if unexcused:
+        print(f"{len(unexcused)} mark(s) sit between 1 px and {LEGIBLE_PIXELS:g} px with nothing paying for them:")
+        for verdict in unexcused:
             print(f"    {verdict.box.name:<26} {verdict.metres * 1000:5.1f} mm  "
                   f"{verdict.px_at_closest:4.2f} px  ({verdict.note})")
     if offenders:
@@ -430,8 +707,15 @@ def main() -> int:
         print("Levers, in the order that costs the least: raise the render target, author a closer")
         print("fixed shot (docs/VISUAL_TECHNICAL_DIRECTION.md 2.5), turn on MSAA in PC_RPAsset,")
         print("then thicken the marks -- an 18 mm chalk line is legible out to about 4 m at 1080p.")
+    for problem in ledger_problems:
+        print(f"FAIL {problem}")
+    if offenders or ledger_problems:
+        total = len(offenders) + len(ledger_problems)
+        print(f"\n{total} legibility problem(s): a thin mark is a decision, and a decision has to be written "
+              "down next to the geometry that makes it.")
         return 1
-    print(f"PASS: every authored mark reaches at least {MIN_PIXELS:g} px at the closest point in the room.")
+    print(f"PASS: every authored mark reaches at least {MIN_PIXELS:g} px at the closest point in the room"
+          + (f", with {len(exempted)} deliberately thin and exempted by shot" if exempted else "") + ".")
     return 0
 
 
