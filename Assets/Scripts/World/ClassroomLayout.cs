@@ -299,6 +299,133 @@ namespace PostSchool.World
         }
     }
 
+    /// <summary>An authored floor rect in the room's XZ plane, in world metres.</summary>
+    [Serializable]
+    public sealed class ShotRect
+    {
+        public float minX;
+        public float maxX;
+        public float minZ;
+        public float maxZ;
+
+        public float Width => maxX - minX;
+
+        public float Depth => maxZ - minZ;
+
+        public float Area => Mathf.Max(0f, Width) * Mathf.Max(0f, Depth);
+
+        public bool IsValid()
+        {
+            return Width > 0f && Depth > 0f;
+        }
+
+        /// <summary>
+        /// True when the point's XZ falls in the rect, widened by <paramref name="margin"/>. The margin is
+        /// how a shot is held on for a step past its edge instead of cutting on every footfall.
+        /// </summary>
+        public bool Contains(Vector3 point, float margin = 0f)
+        {
+            return point.x >= minX - margin && point.x <= maxX + margin
+                && point.z >= minZ - margin && point.z <= maxZ + margin;
+        }
+
+        public bool Overlaps(ShotRect other)
+        {
+            if (other == null) return false;
+
+            float dx = Mathf.Min(maxX, other.maxX) - Mathf.Max(minX, other.minX);
+            float dz = Mathf.Min(maxZ, other.maxZ) - Mathf.Max(minZ, other.minZ);
+            return dx > 0f && dz > 0f;
+        }
+    }
+
+    /// <summary>
+    /// One authored fixed shot for the exploration phase: where a camera stands, and the patch of floor
+    /// that puts the player inside its framing (docs/VISUAL_FIDELITY_PLAN.md stage 1).
+    ///
+    /// The shots are data rather than scene objects for the same reason the rest of the room is: the
+    /// framing has to be checkable without opening Unity. tools/fixed_shot_check.py reads this block and
+    /// refuses a shot whose subject would be smaller on screen than the free camera already shows it,
+    /// which is how a fixed camera becomes decoration.
+    /// </summary>
+    [Serializable]
+    public sealed class CameraShot
+    {
+        /// <summary>Shortest note worth having: enough for a reason, short enough to be written.</summary>
+        private const int MinNoteCharacters = 40;
+
+        /// <summary>Names the shot in the log, in the gate's table, and in the docs.</summary>
+        public string id;
+
+        /// <summary>
+        /// What the shot is of: <c>blackboard</c>, <c>podium</c>, <c>wakeDesk</c>, <c>curtain</c>, or
+        /// <c>window:&lt;opening id&gt;</c>. A name and not a coordinate, because the position of the thing
+        /// framed is already in this file — see <see cref="ClassroomLayout.TryGetSubjectAnchor"/>.
+        /// </summary>
+        public string subject;
+
+        /// <summary>Vertical field of view: wide enough to hold a wall, tight enough to compose it.</summary>
+        public float fov = 45f;
+
+        /// <summary>Where the camera stands, in world metres. The room never moves, so this is not relative.</summary>
+        public Vector3 camera;
+
+        /// <summary>The floor the player has to be standing on for this shot to be the framing.</summary>
+        public ShotRect volume = new ShotRect();
+
+        /// <summary>Why this angle rather than the follow camera's. Required, and the gate insists on it.</summary>
+        public string note;
+
+        /// <summary>
+        /// Checks one shot in isolation. What only makes sense across the whole room — two shots claiming
+        /// one floor point, a camera inside a desk, whether the framing is worth the cut — is checked by
+        /// <see cref="ClassroomLayout.Validate"/> and by the tool, which can see all of them at once.
+        /// </summary>
+        public bool Validate(out string error)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                error = "a shot has no id, and the gate, the log and the docs all name shots by it.";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(subject))
+            {
+                error = $"shot '{id}' has no subject to aim at.";
+                return false;
+            }
+
+            if (!(fov >= 25f && fov <= 60f))
+            {
+                error = $"shot '{id}' has a {fov:0.#} deg field of view; a room is framed between 25 and 60.";
+                return false;
+            }
+
+            if (camera.y <= 0f || camera.y > 3f)
+            {
+                error = $"shot '{id}' puts its camera {camera.y:0.##} m up, off the floor or above the ceiling.";
+                return false;
+            }
+
+            if (!volume.IsValid())
+            {
+                error = $"shot '{id}' has an empty or inverted trigger floor.";
+                return false;
+            }
+
+            string reason = note == null ? string.Empty : note.Trim();
+            if (reason.Length < MinNoteCharacters)
+            {
+                error = $"shot '{id}' justifies itself in {reason.Length} characters; a shot needs at least "
+                    + $"{MinNoteCharacters}, because the next person to find it awkward deletes it.";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+    }
+
     [Serializable]
     public sealed class ClassroomLayout
     {
@@ -319,6 +446,13 @@ namespace PostSchool.World
         public FallZone fall = new FallZone();
         public DialogueShot dialogueShot = new DialogueShot();
         public LaundryLine laundry = new LaundryLine();
+
+        /// <summary>
+        /// The room's authored exploration shots, in the order the director scans them (only the first one
+        /// whose floor the player is standing on is used, so keep them disjoint — the gate enforces that).
+        /// Empty is legal: a layout without shots simply stays at the follow camera's distance.
+        /// </summary>
+        public CameraShot[] shots = Array.Empty<CameraShot>();
 
         public static ClassroomLayout FromJson(string json, string sourceName)
         {
@@ -394,6 +528,11 @@ namespace PostSchool.World
                 return false;
             }
 
+            if (!ValidateShots(out shotError))
+            {
+                error = shotError;
+                return false;
+            }
             if (seating.SeatCount != seating.expectedSeatCount)
             {
                 error = $"Seating grid implies {seating.SeatCount} seats but expectedSeatCount is {seating.expectedSeatCount}.";
@@ -538,6 +677,162 @@ namespace PostSchool.World
         /// same plain arithmetic the seating grid uses: every straight run is clipped against the
         /// rectangle of each desk and against the podium, and an overlap fails the load.
         /// </summary>
+        /// <summary>
+        /// Room-level checks for the exploration shots: the ones that need more than one shot, or the room
+        /// around them, in view. Placement arithmetic that a shot shares with the follow camera's numbers —
+        /// whether a cut is worth making at all, whether the camera stands in a desk — lives in
+        /// tools/fixed_shot_check.py, which can measure the framing and this file cannot.
+        /// </summary>
+        private bool ValidateShots(out string error)
+        {
+            if (shots == null || shots.Length == 0)
+            {
+                // Legal: the room stays at the follow camera's distance. The gate in CI is what insists
+                // the shipped layout does carry shots.
+                error = null;
+                return true;
+            }
+
+            for (int index = 0; index < shots.Length; index++)
+            {
+                CameraShot shot = shots[index];
+                if (shot == null)
+                {
+                    error = $"shots[{index}] is empty; JsonUtility reads that as a null element and the director would throw on the first cut.";
+                    return false;
+                }
+
+                if (!shot.Validate(out string shotIssue))
+                {
+                    error = $"Exploration shot is unusable: {shotIssue}";
+                    return false;
+                }
+
+                if (!TryGetSubjectAnchor(shot.subject, out Vector3 aim))
+                {
+                    error = $"shot '{shot.id}' names subject '{shot.subject}', which this room cannot resolve (blackboard, podium, wakeDesk, curtain, window:<id>).";
+                    return false;
+                }
+
+                if (!IsInsideRoom(shot.camera))
+                {
+                    error = $"shot '{shot.id}' stands at ({shot.camera.x:0.00}, {shot.camera.z:0.00}), outside the room.";
+                    return false;
+                }
+
+                float distance = Vector3.Distance(shot.camera, aim);
+                if (distance < 0.6f || distance > 12f)
+                {
+                    error = $"shot '{shot.id}' is {distance:0.00} m from its own subject; a shot is framed between 0.6 m and 12 m.";
+                    return false;
+                }
+
+                if (shot.volume.Area < 0.5f)
+                {
+                    error = $"shot '{shot.id}' triggers on {shot.volume.Area:0.00} m2 of floor, which a walking player can miss.";
+                    return false;
+                }
+
+                if (!IsInsideRoom(new Vector3(shot.volume.minX, 0f, shot.volume.minZ))
+                    || !IsInsideRoom(new Vector3(shot.volume.maxX, 0f, shot.volume.maxZ)))
+                {
+                    error = $"shot '{shot.id}' has a trigger floor that reaches past the room.";
+                    return false;
+                }
+
+                for (int other = index + 1; other < shots.Length; other++)
+                {
+                    CameraShot rival = shots[other];
+                    if (rival == null) continue;
+
+                    if (rival.id == shot.id)
+                    {
+                        error = $"two shots are called '{shot.id}'; the log would not say which one cut.";
+                        return false;
+                    }
+
+                    if (shot.volume.Overlaps(rival.volume))
+                    {
+                        error = $"shots '{shot.id}' and '{rival.id}' claim the same floor, so one step would ask for two framings.";
+                        return false;
+                    }
+                }
+            }
+
+            error = null;
+            return true;
+        }
+
+        private bool IsInsideRoom(Vector3 point)
+        {
+            return room != null && point.x >= room.MinX && point.x <= room.MaxX
+                && point.z >= room.MinZ && point.z <= room.MaxZ;
+        }
+
+        /// <summary>
+        /// Where the thing a shot frames actually is, read back out of this layout. A shot names its subject
+        /// instead of typing a second coordinate for exactly this: move the blackboard and every shot of it
+        /// follows, which is the property that makes an authored camera maintainable.
+        ///
+        /// Openings resolve through ClassroomBuilder's own wall maths, so a shot aimed at a window aims at
+        /// where the window is built rather than where a copy of the arithmetic says it should be.
+        /// </summary>
+        public bool TryGetSubjectAnchor(string subject, out Vector3 anchor)
+        {
+            anchor = Vector3.zero;
+            if (string.IsNullOrWhiteSpace(subject) || room == null) return false;
+
+            if (subject == "blackboard" && blackboard != null)
+            {
+                anchor = new Vector3(0f, blackboard.sillHeight + blackboard.height * 0.5f, room.MaxZ);
+                return true;
+            }
+
+            if (subject == "podium" && podium != null)
+            {
+                anchor = new Vector3(podium.positionX, podium.height, podium.positionZ);
+                return true;
+            }
+
+            if (subject == "wakeDesk" && wakeDesk != null)
+            {
+                anchor = new Vector3(wakeDesk.positionX, wakeDesk.height, wakeDesk.positionZ);
+                return true;
+            }
+
+            if (subject == "curtain" && frontWall != null)
+            {
+                anchor = new Vector3(0f, frontWall.curtainTop * 0.5f, room.MinZ);
+                return true;
+            }
+
+            const string windowPrefix = "window:";
+            if (subject.StartsWith(windowPrefix, StringComparison.Ordinal) && windows != null)
+            {
+                string openingId = subject.Substring(windowPrefix.Length);
+                for (int index = 0; index < windows.Length; index++)
+                {
+                    WallOpening opening = windows[index];
+                    if (opening == null || opening.id != openingId) continue;
+
+                    // WallPlane throws on a wall name it does not know, and it is reached before the
+                    // openings themselves are validated, so the name is checked here instead: a typo in
+                    // `wall` must come back as "this layout is unusable", not as an exception at load.
+                    if (opening.wall != "west" && opening.wall != "east"
+                        && opening.wall != "back" && opening.wall != "front")
+                    {
+                        return false;
+                    }
+
+                    ClassroomBuilder.WallPlane(this, opening.wall, out Vector3 basePoint, out Vector3 alongAxis, out Vector3 _);
+                    anchor = basePoint + alongAxis * opening.centerAlong + Vector3.up * (opening.sillHeight + opening.height * 0.5f);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private bool ValidateTeacher(out string error)
         {
             if (teacher == null || teacher.entryPath == null || teacher.entryPath.Length < 2)

@@ -61,6 +61,11 @@ namespace PostSchool.Prototype
 
         /// <summary>The dialogue portrait, cut to while a panel is open (docs/VISUAL_FIDELITY_PLAN.md stage 1).</summary>
         private DialogueShotCamera _shotCamera;
+
+        /// <summary>The room's authored exploration shots, cut to while the player stands on their floor
+        /// (same stage of the same plan). They share the camera, so this is the object that has to be told
+        /// when someone else is holding it.</summary>
+        private FixedShotDirector _fixedShots;
         private HumanoidAnimator _qAnimator;
         private SkinnedFigure _teacherFigure;
         private HumanoidAnimator _teacherAnimator;
@@ -803,6 +808,13 @@ namespace PostSchool.Prototype
             _shotCamera = prototypeCamera.GetComponent<DialogueShotCamera>();
             if (_shotCamera == null) _shotCamera = prototypeCamera.gameObject.AddComponent<DialogueShotCamera>();
             _shotCamera.Configure(followCamera);
+
+            // The exploration shots share this camera and the same hand-off: the follow camera is switched
+            // off while a shot holds the room, so the two never both write the transform. Cuts stay refused
+            // until the player has been given control, which is why AllowCuts starts false.
+            _fixedShots = prototypeCamera.GetComponent<FixedShotDirector>();
+            if (_fixedShots == null) _fixedShots = prototypeCamera.gameObject.AddComponent<FixedShotDirector>();
+            _fixedShots.Configure(followCamera, _layout, player.transform);
         }
 
         private void CreateInspectable(string id, string displayName, string description, PrimitiveType primitiveType, Vector3 position, Vector3 scale, Material material)
@@ -1050,6 +1062,14 @@ namespace PostSchool.Prototype
             _playerMovement.InputEnabled = false;
             _playerInteractor.enabled = false;
             if (_playerCharacterController != null) _playerCharacterController.enabled = false;
+
+            // The fall moves the body, and a shot's floor is measured against that body; cutting mid-drop
+            // would frame the player from a corner they were never standing in.
+            if (_fixedShots != null)
+            {
+                _fixedShots.AllowCuts = false;
+                _fixedShots.End();
+            }
         }
 
         /// <summary>
@@ -1083,6 +1103,10 @@ namespace PostSchool.Prototype
                 _playerMovement.enabled = true;
                 _playerMovement.InputEnabled = true;
                 _playerInteractor.enabled = true;
+
+                // Back on their feet, back inside the room's own framings. A crash landing keeps the camera
+                // where the follow camera puts it, which is the flatter reading of the same bad news.
+                if (_fixedShots != null) _fixedShots.AllowCuts = true;
             }
         }
 
@@ -1183,6 +1207,10 @@ namespace PostSchool.Prototype
             _playerMovement.enabled = true;
             _playerMovement.InputEnabled = true;
             _playerInteractor.enabled = true;
+
+            // The authored framings start with the player's own control, not before it: through the opening
+            // sequence the body is moved by clips, and a cut under it would read as a bug in the camera.
+            if (_fixedShots != null) _fixedShots.AllowCuts = true;
         }
 
         private void PauseWorldForDialogue()
@@ -1191,6 +1219,16 @@ namespace PostSchool.Prototype
             _worldPaused = true;
             _previousTimeScale = Time.timeScale;
             Time.timeScale = 0f;
+
+            // Whoever saves the field of view has to be the one restoring it. Handing the camera to the
+            // portrait while a fixed shot still holds it would have the director put the room's lens back
+            // over the top of the portrait, so the shot is closed first and cuts are refused until the
+            // panel is gone.
+            if (_fixedShots != null)
+            {
+                _fixedShots.AllowCuts = false;
+                _fixedShots.End();
+            }
             _playerMovement.InputEnabled = false;
             _playerInteractor.enabled = false;
 
@@ -1234,6 +1272,10 @@ namespace PostSchool.Prototype
             // Every un-pause path goes through here, which is the only reason the shot is guaranteed to
             // be handed back; End() is idempotent, so the curtain scene can call it too without harm.
             if (_shotCamera != null) _shotCamera.End();
+
+            // After the portrait has put the lens back -- or the room never had one -- the shots may take
+            // the camera again, but only once the player is the thing walking around in the room.
+            if (_fixedShots != null) _fixedShots.AllowCuts = _buildComplete;
         }
 
         private void CreateInteractionPrompt(Transform canvas)

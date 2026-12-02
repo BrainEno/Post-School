@@ -327,8 +327,13 @@ namespace PostSchool.World
             }
         }
 
-        /// <summary>Where a wall sits in world space and which axis it runs along.</summary>
-        private static void WallPlane(ClassroomLayout layout, string wall, out Vector3 basePoint, out Vector3 alongAxis, out Vector3 inwardNormal)
+        /// <summary>
+        /// Where a wall sits in world space and which axis it runs along. Internal rather than private
+        /// because <see cref="ClassroomLayout.TryGetSubjectAnchor"/> resolves an authored shot's aim
+        /// through it: a shot of a window has to point at the plane the window was built on, and a second
+        /// copy of this switch would be free to drift from the first.
+        /// </summary>
+        internal static void WallPlane(ClassroomLayout layout, string wall, out Vector3 basePoint, out Vector3 alongAxis, out Vector3 inwardNormal)
         {
             RoomDimensions room = layout.room;
             float t = room.wallThickness;

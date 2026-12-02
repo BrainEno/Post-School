@@ -35,10 +35,10 @@
 
 ### Stage 1 · 把人的成像尺寸提上来（肖像层 + 作者镜头）
 
-- [x] **已落地（2026-11-29）**：`classroom_layout.json` 的 `dialogueShot` + `DialogueShot`（含 `Validate`）+ `Assets/Scripts/Core/DialogueShotCamera.cs`，在 `PauseWorldForDialogue` / `RestoreWorldState` 两处交接。实际数字：`fov 34°`、头承诺 340 px、画面 1080 → 竖直视域 0.794 m → 机位 1.30 m、1 px = 0.73 mm；5 mm 的眼皮线从 1.8 px（旧跟随机位 9.33 m）涨到 6.8 px，头从 166 px（全身）涨到 339 px（头像）。门：`tools/portrait_framing_check.py` + `tests/ci/test_portrait_framing.py`（14 条）接进 `static-checks`。**没做**：RenderTexture 立绘层、`shots` 数组（探索期固定镜头）、逐说话人分镜——肖像现在只拍 Q。下面原提案保留，作为已实现部分的出处：
+- [x] **已落地（2026-11-29）**：`classroom_layout.json` 的 `dialogueShot` + `DialogueShot`（含 `Validate`）+ `Assets/Scripts/Core/DialogueShotCamera.cs`，在 `PauseWorldForDialogue` / `RestoreWorldState` 两处交接。实际数字：`fov 34°`、头承诺 340 px、画面 1080 → 竖直视域 0.794 m → 机位 1.30 m、1 px = 0.73 mm；5 mm 的眼皮线从 1.8 px（旧跟随机位 9.33 m）涨到 6.8 px，头从 166 px（全身）涨到 339 px（头像）。门：`tools/portrait_framing_check.py` + `tests/ci/test_portrait_framing.py`（14 条）接进 `static-checks`。**没做**：RenderTexture 立绘层、逐说话人分镜——肖像现在只拍 Q。下面原提案保留，作为已实现部分的出处：
 - 对白期间加一条**肖像机位**：`DialoguePresenter` 激活时切到一支 2.0–2.5 m 的近机位（或独立的 `RenderTexture` 立绘相机 + UI `RawImage`），目标：头部在屏幕上 **≥ 300 px**。极乐迪斯科靠这个层承担了大量表演。
-- 探索态改用文档 2.5/4 已经点名的**固定作者镜头**替代 9.33 m 跟随：在 `classroom_layout.json` 里新增 `shots`（每镜头 `position / lookAt / fov / 触发区域`），`PrototypeSceneBootstrap` 只负责切换，机位数据仍然唯一真源在 JSON（沿用 24 座桌椅的做法）。已算过：d = 2.2 m 时头 95 px、d = 4.5 m 时头 47 px——所以**教室里的镜头必须比现在近 2–3 倍**，或者由 1.5–2 个分层镜头代替单个远观镜头。
-- 门（可机检）：`check_unity_project.py` 新增一条 `shots` 校验——镜头必须在房间内或明确标注的窗外、不得穿过课桌 footprint（复用 `SegmentHitsRect` 那套），并且**每个镜头都算一遍 `detail_legibility_check` 的像素表**，写进 `docs/`。
+- [x] **已落地（2026-12-03）**：`classroom_layout.json` 的 `shots`（四支：黑板墙 / 讲台点名册 / 西窗 / 幕布）+ `ClassroomLayout.CameraShot` + `Assets/Scripts/Core/FixedShotDirector.cs`。提案里写的字段是 `position / lookAt / fov / 触发区域`，落地时**把 `lookAt` 换成了 `subject`**：锚点由 `TryGetSubjectAnchor` 从同一份 JSON 读回，理由是"同一件事写两遍第一次重测就废"。提案要求的门本来挂在 `check_unity_project.py` 上，实际做成独立的 `tools/fixed_shot_check.py`（+26 条 `tests/ci/test_fixed_shots.py`），因为这条门要读 `FollowCamera.cs`、`classroom_layout.json` 与 `ClassroomLayout.cs` 三处，塞进项目结构检查器会让两边都变模糊。实测增益：10 mm 的标记从跟随机位下的 0.2–1.8 px 涨到 3.3–9.4 px（×2.7 到 ×18.3），`1 px = 1.06–3.05 mm`。数字与全部摆放规则见 `docs/CLASSROOM_ART.md` §十。
+- 门（可机检）：`check_unity_project.py` 新增一条 `shots` 校验——镜头必须在房间内或明确标注的窗外、不得穿过课桌 footprint（复用 `SegmentHitsRect` 那套），并且**每个镜头都算一遍 `detail_legibility_check` 的像素表**，写进 `docs/`。（已由上面的 `fixed_shot_check.py` 兑现，但用的是"地面矩形不与学生桌椅 footprint 相交"而不是射线穿桌检测：四支镜头都是静态点，检测点比方框更直白，也不需要在 Python 里重做一遍 C# 的线段算术。）
 - 审：Play Mode 走一遍序章；对话时能否看清 Q 的眼睛裂缝；切换镜头时导航与交互是否仍然可读（文档 2.5 明写的红线）。
 - 不做：运镜表演、Timeline 化的过场（AGENTS：原型期不做演出级东西）。
 
@@ -107,6 +107,6 @@
 | `python3 tools/portrait_framing_check.py --height 1080` | 头 339 px、1 px = 0.73 mm、机位 1.30 m；`--height 360` 如实报出 113 px 的坍塌 |
 | `python3 tools/mesh_visibility_check.py` | 通过（几何与面部标记没动） |
 
-**未验证：Unity 侧一切。** 沙箱没有 Unity / dotnet / mono，所以 `TryBindSheet` 的 `_BaseMap` 路径、`_BaseColor` 与贴图相乘后的实际色感、`DialogueShotCamera` 的构图是否把 Q 的脸拍成"人"、手写的 `Assets/Resources/Art/*.png.meta` 会不会被 Editor 按默认值重写、MSAA 4× 的帧时间，五条都只经过人工读码。按仓库规矩：**没有实测就不写性能结论，没有跑过就不写"通过"**。
+**未验证：Unity 侧一切。** 沙箱没有 Unity / dotnet / mono，所以 `TryBindSheet` 的 `_BaseMap` 路径、`_BaseColor` 与贴图相乘后的实际色感、`DialogueShotCamera` 的构图是否把 Q 的脸拍成"人"、`FixedShotDirector` 切机位时有没有与跟随机位抢帧、四支探索镜头的角度本身好不好看、手写的 `Assets/Resources/Art/*.png.meta` 会不会被 Editor 按默认值重写、MSAA 4× 的帧时间，五条都只经过人工读码。按仓库规矩：**没有实测就不写性能结论，没有跑过就不写"通过"**。
 
 **下一个动作在业主手上**：Game 视图 Scale 调回 1×、固定 1920×1080，重看一遍序章 —— 这一步同时是 Stage 0 的验收与 Stage 2 的评审现场（`docs/images/paper-world-sheets.png` 只回答尺度与色层，不回答墙上好不好看）。批过之后再选：补 Stage 1 剩下的探索期固定镜头，还是开 Stage 3。
