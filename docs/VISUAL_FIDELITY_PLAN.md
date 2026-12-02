@@ -53,22 +53,21 @@
 - 门：贴图必须是**可复现**的——同版本同参数重跑生成器得到同一 SHA-256；CI 比对 committed PNG 的哈希（这一步能在 Python 侧做死，不靠人眼）。另加像素级检查：贴图色值必须落在 `ClassroomArtPalette` 的色板内（±容差），防止美术漂移成"另一款游戏"。
 - 审：业主先看**一面墙 + 地面 + 幕布**三张，再决定要不要铺开（文档 6 节：不要在孤立素材上批资产，要在校准场景里批）。
 
-### Stage 3 · 角色的材质化与细节预算
+### Stage 3 · 角色：图集、细节预算，以及"各有特色的走法"
 
-- 先解决 UV：`SkinnedMeshBuilder` 已经逐基元写了 UV，但都是每个部件的 0–1，无法共用一张人物贴图。加一步**图集打包**（每个部件按面积分配格子），EditMode 测两件事：格子不重叠、覆盖率 ≥ 60%（都是可算的）。
-- 按极乐迪斯科的教训做**不均匀的细节**：领口/袖口/下摆/红袖标/眼与眉给足像素（Stage 1 之后它们第一次真的可见），后脑、腋下、裤腿背面**主动删细节**。为此在 `SkinnedFigureFactory` 引入一张"预算表"（部件 → 目标屏幕像素区间），离线工具与 EditMode 共用同一张表，就像现在的 `MARKS` 表。
-- 描边与压暗：按文档 2.2 的"墨线"家族，做一次轮廓（反壳法或贴图内描边）+ 两档色阶的阴影带，替代连续的高光衰减。这是把"灰盒"变成"画过"最省力的一招。
-- 门：`tools/mesh_visibility_check.py` 继续负责几何真相（基元朝外、标记躲开皮肤），新增一条"预算表覆盖率"检查；人物相关的每条断言仍要能失败——不做恒过用例。
-- 审：三个距离（对话 2.2 m / 教室内 4.5 m / 走位 8 m）各一组截图，与 `docs/images/face-marks-proof.png` 对齐。
+- [ ] 皮肤网格的 UV 仍是**每部件 0–1 平铺**，四张纸面贴图因此还没作用在角色身上：`SkinnedMeshBuilder` 把每个部件各自铺满一张图（袖子与脸各拿一张图的同一块地方），所以"衣服有布纹、脸有排线"这件事在角色身上仍然只是计划。**下一步第一件**：把 `SkinnedMeshBuilder` 改成图集 UV，部件→子矩形写在一张表里，与 `tools/texture_forge.py` 的 `--audit` 共用同一份预算。
+- [x] **走法（2026-12-03 先落了这一半）**：`HumanoidGait` 数据档案 + `HumanoidPoses.WalkContact/WalkPass` 生成四键周期 + 每人一条走法，主角的手臂摆幅锁在 5°（Q 16°、N 12°）而步幅正常——「手臂摆动幅度很小，走路显得很拘束」在几何上是"手整周期都在身前"。`tools/gait_check.py` 量的是打滑毫米数、落地间隙、三人走法的像素差，以及那条 5° 的上限。见 `docs/CLASSROOM_ART.md` 十一。
+- [ ] 细节预算表（哪里 3 px、哪里 40 px）只写了环境那一半（`legibility` 台账）；角色半边未做，等图集 UV 之后才有意义。
 
 ### Stage 4 · 教室的"制度性具体物"（环境的密度）
 
-`docs/ART_DIRECTION_EXPERIMENT.md` 要求"课桌、点名册、三角尺、黑板、门、投影机、混凝土必须是**具体物件**，不是通用布景"。按 Stage 1 定下的镜头距离，把 36 处 `Box` 的细节重排：
+`docs/ART_DIRECTION_EXPERIMENT.md` 要求"课桌、点名册、三角尺、黑板、门、投影机、混凝土必须是**具体物件**，不是通用布景"。
 
-- 把 1–3 px 噪声带里的 12 处**加厚到 ≥ 3 px**（按最终镜头反算毫米数，而不是拍脑袋），并把只在 Unity 里可解析的 8 处补成可静态推断的写法（工具会一直点名它们，直到没有为止）。
-- 增件优先级来自文档而非审美：**投影机与幕布光斑、点名册与讲桌抽屉、黑板槽里的粉笔与板擦、长凳脚与椅背横档、窗帘褶皱（已有 folds，需要法线/明暗而非纯色）、走廊与街道的可见部分**。
-- 门：新增/加厚的每一件都要过 `check_unity_project.py` 的既有规则（不得穿墙、不得与座位网格冲突、`seating` 24 位不变），以及 `detail_legibility_check.py`。
-- 审：与 `docs/images/curtain-scene-proof.png` 同机位比对。
+- [x] **1–3 px 噪声带现在是门，不是待办**（2026-12-03）。`detail_legibility_check.py` 把没有镜头依托的标记加厚（灯绳 12→26 mm、东墙字 8→26 mm、时钟指针 18→26 mm、门上观察窗光片 10→30 mm），把有镜头的**薄**记进 `classroom_layout.json > legibility.exemptions` 并逐条复查：标记要真在那支镜头里、在那支镜头下要真 ≥ 3 px、声明毫米数要与 `Box(...)` 一致、`why` ≥ 40 字符；加厚之后还不删条目也判失败。91 处被量，7 处登记在案。
+- [x] 顺着这条门发现两处既有缺陷：`board_and_podium` 的 `fov 45` 框不住黑板的左右粉笔线（提到 54 后整块黑板进画，10 mm 仍有 3.2 px、×6.68 的增益不变），以及工具的手写"未移动 group"名单漏了讲台的 `group`（改为按方法作用域从源码算，覆盖率 68→91 处）。
+- [x] 增件按文档优先级：投影机与它在黑板上的硬边光斑、收在梁上的幕布（外壳/压条/拉绳）、讲桌抽屉面与拉手、班牌、点名册书页与丝带、三本错开的作业本、黑板槽里的板擦与粉笔盒、24 把椅子的双横档靠背、课桌的脚踏横撑。
+- [ ] 还没做：窗帘褶皱的明暗（现在是纯色 `Curtain`，`folds` 的 `span / folds` 尺寸工具仍量不了）、走廊与街道可见部分的加厚、`chalkCircle` 与落点区的记号、以及"8 处只有 Unity 能解"里剩下的那几处（`door.width`/`folds`/`Segment length`——它们要么依赖循环变量、要么依赖过滤后的列表，仍点名不静默）。
+- [ ] 审：与 `docs/images/curtain-scene-proof.png` 同机位比对；`python3 tools/skinned_figure_preview.py` 重画角色预览。**这两样都需要业主眼睛**，门不看观感。
 
 ### Stage 5 · UI 字面清晰度（业主截图里就有的两个缺陷）
 
@@ -93,20 +92,23 @@
 
 ## 五、目前为止的真实状态
 
-**已落地（本 PR，分支 `arena/d92a5776-post-school`，2026-11-29）**：Stage 0 的 MSAA 与可读性门、Stage 1 的对白肖像机位、Stage 2 的四张纸面贴图与 `WorldSurfaceLibrary` 的绑定，加上把这三样接进 `static-checks` 的门与本文件。**Stage 1 的探索期固定镜头、Stage 3（角色图集与细节预算）、Stage 4（窗外拼贴平面与制度性具体物）、Stage 5（对白面板第一句被切 + 字体）没有开工。**
+**已落地（2026-11-29 那一轮）**：Stage 0 的 MSAA 与可读性门、Stage 1 的对白肖像机位、Stage 2 的四张纸面贴图与 `WorldSurfaceLibrary` 的绑定，加上把这三样接进 `static-checks` 的门与本文件。Stage 1 的探索期固定镜头随后落地（见 `docs/CLASSROOM_ART.md` 十）。
+
+**2026-12-03 追加**：Stage 3 的**走法那一半**（每人一条 `HumanoidGait`、生成的四键周期、`GaitPlayer` 用地面实测速度缩放 tempo、`tools/gait_check.py`）与 Stage 4 的**噪声带 + 具体物**（噪声带改为需要偿还的台账、投影机/幕布/光斑、讲桌抽屉与点名册细节、板擦与粉笔盒、椅子双横档与课桌脚踏撑）。**Stage 3 的图集 UV 与角色细节预算、Stage 4 的窗帘明暗与走廊可见部分、Stage 5（对白面板第一句被切 + 字体）仍未开工。**
 
 离线跑过、逐条可复算（不是照抄上一轮的数字）：
 
 | 命令 | 结果 |
 |---|---|
 | `python3 tools/check_unity_project.py --check` | 通过（结构、GUID/meta 配对、JSON） |
-| `python3 -m unittest discover -s tests/ci -p 'test_*.py'` | 全绿，含新增 40 条（可读性 10、贴图 16、肖像 14） |
-| `python3 tools/detail_legibility_check.py --height 1080` | 69 处测量、8 处点名"只有 Unity 能解"、1 px 门槛通过、12 处落在 1–3 px 噪声带 |
-| 同一条 `--height 566` | 同一批掉到 0.5–1.5 px，4 处不足 1 px —— 业主截图那种"糊"的一半就是这个 |
+| `python3 -m unittest discover -s tests/ci -p 'test_*.py'` | 全绿，223 条（新增：走法门 26、可读性台账 16） |
+| `python3 tools/detail_legibility_check.py --height 1080` | 91 处测量（group 扫描修好后从 68 涨上来）、9 处点名"只有 Unity 能解"、1 px 门槛通过、1–3 px 的 7 处全部登记且经镜头复查 |
+| `python3 tools/gait_check.py` | 三条走法：打滑 0 / 1 / 3 mm/s，支撑脚离地 ±0.0 mm，手行程 92 / 265 / 208 mm，主角臂摆 5° 在帽内 |
+| 同一条 `--height 566`（业主截图那种尺寸） | 1 px = 14.9 mm：一处都不再低于 1 px（粉笔线 1.20 px 是最小值），但 21 处落在 1–3 px 且台账救不了、只剩 5 处还挣得到豁免——豁免是按目标高度算的，半尺寸下"这台显示器看不见"就是看不见。`--height 360` 更进一步：7 处低于 1 px、39 条 FAIL 全数打出来 |
 | `python3 tools/texture_forge.py --audit` | 4 张贴图：级数 3–12、ΔE ≤ 2.8、彩度 ≤ 3、墨量 6%–69%，硬边与"只乘不染色"全过 |
 | `python3 tools/portrait_framing_check.py --height 1080` | 头 339 px、1 px = 0.73 mm、机位 1.30 m；`--height 360` 如实报出 113 px 的坍塌 |
 | `python3 tools/mesh_visibility_check.py` | 通过（几何与面部标记没动） |
 
-**未验证：Unity 侧一切。** 沙箱没有 Unity / dotnet / mono，所以 `TryBindSheet` 的 `_BaseMap` 路径、`_BaseColor` 与贴图相乘后的实际色感、`DialogueShotCamera` 的构图是否把 Q 的脸拍成"人"、`FixedShotDirector` 切机位时有没有与跟随机位抢帧、四支探索镜头的角度本身好不好看、手写的 `Assets/Resources/Art/*.png.meta` 会不会被 Editor 按默认值重写、MSAA 4× 的帧时间，五条都只经过人工读码。按仓库规矩：**没有实测就不写性能结论，没有跑过就不写"通过"**。
+**未验证：Unity 侧一切。** 沙箱没有 Unity / dotnet / mono，所以（本轮的同类问题还包括：`HumanoidGait` / `GaitPlayer` / `HumanoidPoses.WalkContact` 是否编译，走法在 Play Mode 里读不读得出"拘束"，`ClassroomBuilder` 的新物件会不会与既有的座位排除区抢地方——`check_unity_project.py` 的结构规则过了，但它不看渲染） `TryBindSheet` 的 `_BaseMap` 路径、`_BaseColor` 与贴图相乘后的实际色感、`DialogueShotCamera` 的构图是否把 Q 的脸拍成"人"、`FixedShotDirector` 切机位时有没有与跟随机位抢帧、四支探索镜头的角度本身好不好看、手写的 `Assets/Resources/Art/*.png.meta` 会不会被 Editor 按默认值重写、MSAA 4× 的帧时间，五条都只经过人工读码。按仓库规矩：**没有实测就不写性能结论，没有跑过就不写"通过"**。
 
 **下一个动作在业主手上**：Game 视图 Scale 调回 1×、固定 1920×1080，重看一遍序章 —— 这一步同时是 Stage 0 的验收与 Stage 2 的评审现场（`docs/images/paper-world-sheets.png` 只回答尺度与色层，不回答墙上好不好看）。批过之后再选：补 Stage 1 剩下的探索期固定镜头，还是开 Stage 3。
