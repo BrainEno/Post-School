@@ -88,6 +88,19 @@ jobs:
         # only, so it needs nothing installed.
         run: python3 tools/detail_legibility_check.py --height 1080
 
+      - name: Check the campus shell against its own drawing
+        # The room's gate stops at the classroom walls, and everything outside them -- the fins, the window
+        # bands, the lifted slab, the gate, the pavement ruling -- has only ever had a picture as evidence.
+        # This is the shell's pixel gate: every mark `CampusShellBuilder` creates is derived once, in
+        # tools/shell_model.py, and measured against four audiences with finite pixel budgets: the follow
+        # camera, the four authored fixed shots (which only count for what falls inside the frame), the four
+        # perspectives on the sheet, and the site plan at its declared scale. A family that only the drawing
+        # resolves has to be registered in campus_shell.json's own ledger with the millimetres the model
+        # measures; a family nothing resolves has to cite the impossibility that says it is meant to vanish.
+        # Both are re-checked every run, so neither ledger can go stale the way an unwatched one does. Stdlib
+        # only -- the geometry is read from the same JSON the builder reads, never from a copy.
+        run: python3 tools/shell_legibility_check.py --height 1080
+
       - name: Check the dialogue panel's own box
         # The defect this gates was in the owner's screenshot: the first line of a node was cut in half by
         # the panel's top edge. The line pitch comes from the vendored face's vertical metrics and the

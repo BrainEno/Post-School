@@ -601,3 +601,50 @@ Stage 1 的前一半把相机推到人脸前 1.30 m；这一半把它推到**房
 - **`char_*.png.meta` 与 `CharacterUvAtlas.cs.meta` 是手写的**（照 `grid_paper.png.meta` 抄格式、填新 GUID）。Editor 第一次导入会不会改写它们、会不会给这四张图生成 mipmap 之外的别的默认（Read/Write、SRGB、compression),都要看一次 diff。
 - **`_BaseMap` 还是 `_MainTex`**:退回逻辑写了,但这仓库到底装的哪个 shader 只有 Unity 知道。
 - **UV 视图有了,但它是像素而不是渲染。**`python3 tools/skinned_figure_preview.py --uv docs/images/character-atlas-uv.png` 画四对图:左列是 `CharacterUvAtlas.cs` 说的格子(UV 空间,v 向上),右列是**已提交的那页 PNG**(文件第 0 行在上),上面套两圈框——实线是 forge 真正涂墨的盒子(直接调 painter 用的同一个 `region_box`),红虚线是把格子里"应当落墨的地方"搬进文件坐标的结果。两圈重合 = 翻转对得上;哪天有人把 `region_box` 的镜像改掉,实线框(跟着墨走)就会从红虚线(跟着表走)里滑出去——而 mesh 照采样、其余图集检查照过,因为审计是拿同一个函数读回自己写的字节。**这条已经有机检**,不必只看图:`tests/ci/test_texture_forge.py` 的 `test_the_painted_box_is_the_mirror_of_the_atlas_row` 逐块断言 `(y+h)·cell == size − top`。所以这张图回答的是"这块布在不在对的地方",**不**回答"在角色身上像不像布"。band 上色顺带给了第二个用处:一眼看见 `Skirt` 与 `Trousers` 同属一条腿、`Hands` 与 `Sleeves` 同属一条手臂。
+
+## 十三、这一轮：教室以外也需要有人量一遍（校园外壳的像素门，2026-12-04）
+
+门都写在 `docs/UNITY_CI.md` 里的那九条中，这一轮加的是第九条：`tools/shell_legibility_check.py`。写它的理由很窄：教室里的每一处标记从 2026-11 起就有自己的像素门，而**教室之外**的东西——翼片、窗带、女儿墙、悬空楼板、门廊、铺地划线——从来只有一张图作证据。图不能回答"这有几个像素",因为它不知道谁在看。
+
+### 一份几何,两个读者
+
+`tools/shell_model.py` 现在推导 `CampusShellBuilder`/`CampusShellMassing` 会造的每一块（213 块、15 个家族），画图的那条命令和这道门都读它。这是这一轮真正买到的东西：**画出来的和被判的不可能是同一批盒子**。镜像的代价是它可能悄悄过期,所以文件里钉着 37 行 C# 原文,每次运行先核对——`float step = (run.along.max - run.along.min) / (count - 1)` 这类式子一旦在 C# 里被改动或只剩注释,门就 FAIL 并说出是哪一行,而不是继续量一栋已经不存在的楼。
+
+### 四组读者,每组都有自己的像素预算
+
+跟随机位与四支固定镜头是玩家**真正拥有**的相机;图纸上真画出来的四个透视与总平面是这份设计**真正拥有**的纸。四组都不是无限的:透视的预算来自图纸自己声明的幅面、dpi 与格子间距(再乘 `cropCredit`,因为 axes 确实裁剪),总平面的预算是 `set_aspect('equal')` 之后两向比例中较小的那个。固定镜头是矩形:站在机位旁边而不在画面里的标记,不算被这支镜头挣到(加这条之前,`curtain_drop` 很乐意替它脚下的铺地说话)。
+
+### 结果:十一个家族的问题不是几何,是机位
+
+下表由 `python3 tools/shell_legibility_check.py --markdown` 生成,不要手改——门每次运行都会检查它有没有写下每个家族。
+
+| 家族 | 件数 | 中軸（判定用） | 玩家机位 | 纸面 | 判定 |
+|---|---|---|---|---|---|
+| `canopy` | 1 | 5300 mm | 0.00 px（nothing） | 82.30 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `fascia` | 1 | 5300 mm | 0.00 px（nothing） | 82.30 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `fin` | 60 | 1600 mm | 0.00 px（nothing） | 36.49 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `grid line` | 51 | 60 mm | 0.00 px（nothing） | 0.93 px（plan） | 哪儿都不到 3 px，`notForResolution` |
+| `lintel` | 1 | 2900 mm | 0.00 px（nothing） | 45.03 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `mat` | 1 | 6000 mm | 0.00 px（nothing） | 93.17 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `object` | 8 | 440 mm | 0.00 px（nothing） | 16.30 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `parapet` | 3 | 3000 mm | 0.00 px（nothing） | 236.02 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `pier` | 2 | 2900 mm | 0.00 px（nothing） | 45.03 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `roof` | 3 | 3000 mm | 0.00 px（nothing） | 236.02 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `slab` | 1 | 10000 mm | 0.00 px（nothing） | 155.28 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `kerb` | 8 | 350 mm | 27.48 px（shot:window_bay） | 5.43 px（plan） | 跟随机位或固定镜头看得见 |
+| `glass` | 30 | 1333 mm | 198.00 px（play） | 25.03 px（plan） | 跟随机位或固定镜头看得见 |
+| `reveal` | 30 | 1333 mm | 199.35 px（play） | 25.03 px（plan） | 跟随机位或固定镜头看得见 |
+| `storey` | 13 | 3880 mm | 305.44 px（shot:window_bay） | 236.02 px（plan） | 跟随机位或固定镜头看得见 |
+
+读法:**4 个家族在玩家自己的相机里就够用**,其余 10 个此刻只在纸上成立。10 个之所以不算失败,是因为它们**登记在案**:每条写着毫米数(门会用模型重新量一遍)、写着靠哪张图(必须是图纸真的画的那张)、写着为什么。唯一谁都看不清楚的家族是 60 mm 的铺地划线——它不能靠"反正看不见"过关,只能引用业主早已批准的那条不可能(`grid_without_ground`),而引用错了对象(`corridor_to_nowhere`)、或把这条划线改粗到 3 px 以上却不删登记,都会 FAIL。
+
+- **这条门把一件一直存在的事写成了数**:被挡住的 10 个家族里,`canopy`/`fascia`/`mat`/`parapet`/`pier`/`slab` 是被 `teaching_block_wing` 的体量挡在跟随机位之外,`fin`/`roof`/`lintel` 同理或落在画面外。这不是"画得太细",是**玩家现在没有一台对着它们的相机**。Stage 4 把人放进中庭、能在门廊下面站住之后,`--no-occlusion` 那一栏要重跑一次再读;真要留这些标记,代价是给它们一支镜头,而不是把 `kerbThickness` 调粗去讨好门。
+- **反过来也成立**:把 `ground.gridThickness` 从 0.06 调到 0.5,总平面上它就是一条 7.76 px 的实心带,那条"看不见"的立案当场失效(两条:毫米数对不上,以及它已经 resolved 了不该再躺着)。门不替业主决定要不要看得到,只要求"看不到"这句话是有人签过的。
+
+### 仍然没验证
+
+- 这一切都在教室外面。**Unity 是否编译、这些盒子在编辑器里长什么样,依旧没人看过**:没有 Unity、没有 dotnet,`Assets/` 里的 C# 一行都没重编过。
+- `legibility` 是 `campus_shell.json` 里唯一一个运行时不读的顶层键(`JsonUtility` 忽略没有字段的键),`viewpoints` 是另一个既有先例。这条写在 `tests/ci/test_campus_shell.py` 的"工具专用键"里,免得以后有人往顶层加一个只有 Python 认的游戏数值。
+- 两张 `docs/images/campus-shell-*.png` 本轮**没有**重新生成:这台机器没有中文字体,重画会把每个标签变成方框。要重画请在中文字体齐的机器上跑 `python3 tools/campus_shell_proof.py docs/images`。
+- **但那两张图里的透视那张已经过期了**,这点必须写清楚:图纸的着色顺序由 `shell_model.marks()` 的发射顺序决定(共面的玻璃与墙只能靠稳定排序的先后分胜负),而这一轮把发射顺序固定成了"体量 → 窗洞 → 门廊 → 屋顶"。在装了中文字体的机器上重画,`campus-shell-views.png` 会多出窗框的凸起、檐口与女儿墙的顶面——**那不是新画了东西,是本来就该压在墙上面的那些面不再被墙盖住**。平面图则逐字节未变,这正是"只改语义之外的东西没被改到"的证据。谁重画谁负责看一次那张图,门不看观感。
+- 这条门量的是"标记在读者那里有多大",因此它对**美不美**完全无感:15 个家族里 10 个只在纸上成立,门判它通过,业主可能判它无聊。真正的下一步仍是 Stage 4 那句话——把玩家放到中庭里,让那些机位存在。

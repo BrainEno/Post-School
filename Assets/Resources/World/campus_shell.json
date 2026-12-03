@@ -481,6 +481,42 @@
     "reveal": 0.04,
     "glassDepth": 0.1
   },
+  "legibility": {
+    "note": "Two files read this block and no other: tools/campus_shell_proof.py draws the sheet at these sizes, tools/shell_legibility_check.py judges the shell against the same numbers. The runtime never reads it -- CampusShellLayout.cs has no field for it, so Unity's JsonUtility ignores the key. The geometry being judged is not duplicated here either: every box comes from tools/shell_model.py, which derives it from the same file.",
+    "sheet": {
+      "views": {
+        "figureWidthIn": 13.6, "figureHeightIn": 11.6, "dpi": 135,
+        "columns": 2, "rows": 2,
+        "left": 0.03, "right": 0.995, "top": 0.9, "bottom": 0.055,
+        "wspace": 0.045, "hspace": 0.11,
+        "drawn": ["courtyard", "fins_along", "under_slab", "oblique"],
+        "cropCredit": 0.9,
+        "comment": "One grid cell of the views sheet is the whole drawing area a viewpoint gets: cell width = (right - left) / (columns + wspace * (columns - 1)) times the figure width. A mark that is legible nowhere in here is being decided by a drawing nobody can read, which is what the gate refuses. `drawn` lists the viewpoints whose pictures actually go on the sheet: `north_gate` is authored in `viewpoints` and not drawn, so it may not vouch for anything. `cropCredit` is the discount for the fact that the axes are cropped and titled: a mark may only claim the pixels the drawing really shows, never the pixels a full-bleed render would have had. It may not exceed 1."
+      },
+      "plan": {
+        "figureWidthIn": 11.0, "figureHeightIn": 9.6, "dpi": 135,
+        "axes": [0.04, 0.235, 0.92, 0.635],
+        "limitX": [-34, 34], "limitY": [-27, 26],
+        "comment": "The site plan's own rectangle, from campus_shell_proof.sheet_plan: the axes box in figure fraction, then the world span it is fitted to. `set_aspect('equal')` on an explicitly limited plan means the isotropic scale is the smaller of the two ratios, and that is the only number a metre on this drawing can be measured against."
+      }
+    },
+    "exemptions": [
+      { "family": "canopy", "mm": 5300, "audience": "plan", "why": "The entrance canopy is a 5.3 m deep concrete plate over the gate. No authored camera in the game looks at the gate at all -- the porch is reached only by walking south of the classroom, which is Stage 4's business -- so the plan is where its depth is decided; it is registered, not excused, and the day a shot shows the gate this entry has to be deleted." },
+      { "family": "fascia", "mm": 5300, "audience": "plan", "why": "The canopy's fascia is the same plate read as an edge: 550 mm deep on a 5300 mm run, so the thing that has to read is the line where it turns the corner, and only the plan draws that corner at better than a pixel." },
+      { "family": "fin", "mm": 1600, "audience": "plan", "why": "Sixty 1600 mm concrete fins are the louvres the impossibility `louvres_outlast_the_wall` puts on faces that have no windows. At the follow camera they are all behind the classroom; the `fins_along` view and the plan are what they are designed in, and 1600 mm is 36 px on the plan, which is why the fins are a mark and not a texture." },
+      { "family": "lintel", "mm": 2900, "audience": "plan", "why": "The gate lintel is a 4800 mm span with a 1050 mm reveal above it; it sits at z = 24.4 m, past every shot the game authors, so its proportion is a decision the plan records and the player will read from below once the gate is walkable." },
+      { "family": "pier", "mm": 2900, "audience": "plan", "why": "The two gate piers are 1150 mm square and 2900 mm tall, which is 5 px per metre on the plan and 6 px of thickness: a porch drawn to scale, waiting for the stage that lets the player stand in front of it. Registering it here is what stops the pair being quietly deleted as unseen." },
+      { "family": "mat", "mm": 6000, "audience": "plan", "why": "The reading mat is the one red volume in the shell and the plan is the only drawing that shows its whole 6000 mm square; from the follow camera it is under the classroom and from the fall shots it is behind the podium. Its size is a compositional decision, not a legibility one." },
+      { "family": "object", "mm": 440, "audience": "plan", "why": "Benches, bins and bollards are authored between 440 and 2400 mm and are placed by the plan's own ruling; 440 mm is 2.3 px at the nearest authored shot, so they are carried by the drawing until Stage 4 puts a camera among them. They are the shell's only furniture and the smallest marks in it." },
+      { "family": "parapet", "mm": 3000, "audience": "plan", "why": "The parapets are the 3000 mm lips that make the roofs read as slabs rather than plates; the play camera sees the classroom's own roof first, and the oblique view sees these at 90 px. The plan is where their 9 m thickness against the roof is checked." },
+      { "family": "roof", "mm": 3000, "audience": "plan", "why": "Three roof caps, each as wide as its block, are the largest marks in the shell and every one of them faces away from the follow camera -- which is exactly why they are on the sheet: their size and inset are decided from above and the player only ever sees their edge." },
+      { "family": "slab", "mm": 10000, "audience": "plan", "why": "The lifted slab is 10000 mm of nothing to resolve and everything to read; the impossibility `lifted_slab` says it must float, which is a plan-and-section statement, so the plan is its audience and the piers under it are the marks that carry it." }
+    ],
+    "notForResolution": [
+      { "family": "grid line", "mm": 60, "evidence": "grid_without_ground", "why": "The pavement ruling is 60 mm wide and 40 m long: at the follow camera it is a shimmer under one pixel, and on the plan it is a hairline by intent. That is the fourth impossibility speaking -- a grid without a ground, drawn so the plaza reads as paved and never as something to walk on -- so it is filed here rather than thickened into a kerb to satisfy a gate." }
+    ],
+    "exemptionNote": "Two channels, keyed by family rather than by part name, because a family is one size formula in CampusShellBuilder repeated by a loop: eight kerbs are the same decision and must stand or fall together. `mm` is the family's thinnest mark, which the gate re-measures against tools/shell_model.py; `audience` has to name a drawing that is on the sheet and resolves the mark there. A family that resolves in a player's camera may not appear -- the gate fails that entry on purpose, so the ledger cannot become where a mark goes to be forgotten. `notForResolution` is the other channel and the harder one to satisfy: a family filed there is claiming that no camera is meant to resolve it, and the claim is only accepted when it cites one of this shell's five declared impossibilities whose `evidence` is the very collection that authors the family -- the grid may hide behind `grid_without_ground`, whose evidence is `ground`, and may not borrow `corridor_to_nowhere`. Being unresolvable is a decision the owner made; a tool may not make it again."
+  },
   "porch": {
     "lintel": 0.6,
     "pierFraction": 0.18,
