@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the classroom's authored detail survive the camera it is played through?
 
-The room carries real craft in code -- 32 hand-placed boxes in ClassroomBuilder.cs: chalk lines
+The room carries real craft in code -- some ninety hand-placed Box(...)/Part(...) calls in ClassroomBuilder.cs: chalk lines
 drawn over the blackboard, a notice pinned to the wall, a clock hand, wainscots, a dado rail, an
 aisle band inlay, tally marks under the board. None of it is texture, so every one of those marks
 is a box whose thin axis is 5 mm to 30 mm. A box thinner than one pixel of the render target is not
@@ -21,11 +21,30 @@ The rule: feature_px = feature_metres / (2 * distance * tan(fov / 2)) * render_h
 must reach 1.0 px at the CLOSEST point the camera can ever be from it. "feature" is the MIDDLE of a
 box's three dimensions, not the smallest: a chalk line is 18 mm wide and 5 mm thick, and the 5 mm is
 its normal into the wall -- no camera ever resolves it and no player misses it. What has to survive is
-the narrow axis that lies in the surface, which is the middle one. Where the tool can resolve a
+the narrow axis that lies in the surface, which is the middle one. The rule has a cost, and it is worth
+naming: for a box that is not a flat mark -- a curtain fold is the case -- the middle axis is the fold's
+width along the span, so what this measures is the *period* of the corrugation (0.5 m, ~65 px at the play
+camera) and not its 60 mm of depth. Whether that depth is dark enough to read as shading is a contrast
+question, which no offline arithmetic owns; it belongs to the owner's eyes in the Editor, not to this gate.
+A fold whose width or height is thinned does fail here, and one whose depth alone is thinned does not.
+Where the tool can resolve a
 box's world position it uses the true distance; where the box sits under a group whose transform it
 cannot resolve it uses the room-wide minimum distance, which is the most generous assumption
 available -- so every box this reports is sub-pixel from everywhere in the room, not just from the
-back row. Nothing is skipped silently: unresolved sizes are counted and printed.
+back row. Nothing is skipped silently: unresolved sizes are counted and printed, and so is every box
+that is *excluded* -- a `Box(name, collision, position, size, null)` renders nothing and is filed under
+`collision_only` rather than dropped, because an uncounted exclusion is a hole a mark could fall into.
+
+Reading the calls, not just the literals: a size written as `door.width * 0.5f` or `2 * Mathf.Sin(...)` is
+resolved through what the file itself says -- Mathf constants and Min/Max, `Vector3.Distance`, C# casts,
+`const`/`int` locals inside the calling method (scoped by brace balance, not by "until the next method"),
+the smallest branch of `cond ? a : b`, and `foreach (var door in layout.doors)` bindings, where the room's
+records are folded to their *minimum*. A folded value is a floor, printed with `bounded=True`: it is the
+smallest the real size can be, never a claim about which door or curtain the player is looking at. Hence the
+second rule: a floor may size a mark and never place one, so any position touching a bound falls back to the
+room's nearest corner. A ring's chord is derived from the radius and segment count the call site passes, and
+that derivation is pinned to the builder's own lines (`RING_CHORD_LINES`) -- if `Ring()` changes shape, the
+tool says so instead of quietly measuring something else.
 
 Run: python3 tools/detail_legibility_check.py [--height 1080] [--json]
 Exit code 1 lists the boxes that no player can see.
@@ -128,9 +147,22 @@ LEGIBLE_PIXELS = 3.0
 # ClassroomBuilder adds geometry through two helpers with different argument orders. A third helper
 # would not be silently missed: read_boxes counts what it did not look at and main() prints it.
 HELPERS = {
-    "Box": {"name": 0, "parent": 1, "position": 2, "size": 3},
-    "Part": {"name": 1, "parent": 0, "position": 3, "size": 4},
+    "Box": {"name": 0, "parent": 1, "position": 2, "size": 3, "material": 4},
+    "Part": {"name": 1, "parent": 0, "position": 3, "size": 4, "material": 5},
 }
+
+# `Ring(...)` draws a flat circle as `segments` cubes and is the reason the floor marks used to be
+# unmeasurable: every one of their sizes is a chord computed inside the loop. The mirror below re-derives
+# that chord from the call's own radius and segment count, and it is checked against these five lines of
+# the builder so the formula cannot change in C# while the Python keeps measuring the old one.
+RING_SIGNATURE = ["name", "parent", "center", "radius", "thickness", "material", "segments", "rotation"]
+RING_CHORD_LINES = (
+    "float angle = (i / (float)segments) * Mathf.PI * 2f;",
+    "Vector3 a = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);",
+    "Vector3 b = new Vector3(Mathf.Cos(next) * radius, 0f, Mathf.Sin(next) * radius);",
+    "float length = Vector3.Distance(a, b) * 1.08f;",
+    'Part(ring, "Segment " + i, PrimitiveType.Cube, mid, new Vector3(length, 0.006f, thickness), material, new Vector3(0f, yaw, 0f));',
+)
 
 
 @dataclass(frozen=True)
@@ -252,43 +284,91 @@ def environment(layout: dict, source: str) -> dict[str, float]:
     return env
 
 
-def method_local_env(source: str, index: int, env: dict[str, float]) -> dict[str, float]:
-    """The `float halfH = board.height * 0.5f;` locals that are in scope at `index`.
+def method_local_env(source: str, index: int, env: dict[str, float],
+                     floors: set[str] | None = None) -> tuple[dict[str, float], set[str]]:
+    """The `float halfH = board.height * 0.5f;` locals in scope at `index`, and which of them are floors.
 
-    Scoping is per method on purpose: `t`, `z` and `face` are reused across methods with different
-    values, and a name that appears twice inside one method is ambiguous there too and stays unknown.
+    Scoping is per method on purpose: `t`, `z` and `face` are reused across methods with different values,
+    and a name that appears twice inside one method is ambiguous there too and stays unknown. The window is
+    the brace-balanced body rather than "everything from this header to the next one", because the next
+    header is only the next *private static* one -- `BuildCorners` and its neighbour both declare `float t`,
+    and a window that spans both called that ambiguity and dropped a resolvable size.
     """
-    heads = [(m.start(), m.end()) for m in re.finditer(r"private static [\w<>\[\]?]+ \w+\(", source)]
-    start = 0
-    end = len(source)
-    for position, open_end in heads:
-        if position < index:
-            start = position
-        else:
-            end = position
-            break
     scoped = dict(env)
+    floored_here: set[str] = set()
     definitions: dict[str, list[str]] = {}
-    for match in re.finditer(r"^\s*(?:const )?float (\w+) = ([^;]+);", source[start:end], re.MULTILINE):
+    # `int` is in the list because `int folds = 26;` is what a curtain's fold width divides by: a resolver
+    # that read only `float` handed `span / folds` back as "only Unity knows", which is how a shading
+    # decision stayed unmeasurable for two rounds.
+    for match in re.finditer(r"^\s*(?:const\s+)?(?:float|int) (\w+) = ([^;]+);", method_body(source, index),
+                             re.MULTILINE):
         definitions.setdefault(match.group(1), []).append(match.group(2))
     pending = {name: exprs[0] for name, exprs in definitions.items() if len(exprs) == 1}
+    inherited = floors or set()
     for _ in range(6):  # a local may lean on another local; resolve until it stops moving
         progress = False
         for name, expression in list(pending.items()):
-            value = evaluate(expression, scoped)
-            if value is not None:
-                scoped[name] = value
-                del pending[name]
-                progress = True
+            value, floor = resolve_component(expression, scoped)
+            if value is None:
+                continue
+            scoped[name] = value
+            # A local defined from a bound -- `float w = window.width;` inside a loop over every window --
+            # carries the bound with it, or the box would read as an exact measurement of a number that was
+            # chosen as the smallest of seven.
+            if floor or any(key in expression for key in inherited) or any(n in expression for n in floored_here):
+                floored_here.add(name)
+            del pending[name]
+            progress = True
         if not progress:
             break
-    return scoped
+    return scoped, floored_here
+
+
+def foreach_bindings(layout: dict, source: str) -> tuple[dict[str, float], set[str]]:
+    """What `foreach (WallOpening door in layout.doors)` can bind, as a floor per field.
+
+    A mark written inside that loop is authored once and built once per record, so there is no single
+    number to measure: `door.width` is whatever the widest or narrowest doorway happens to be. The
+    smallest value any record carries IS a legitimate answer to this tool's question -- "can any of these
+    fall below a pixel?" -- as long as it is labelled a floor and not a measurement, so that is what it
+    returns, in the second half of the pair. A field every record agrees on (the windows are all the same
+    width in this room) is not a bound at all and is returned as an exact value, because calling that a
+    floor would be its own kind of lie. Where the array is missing or has one record, nothing is bound and
+    the mark keeps its "only Unity can resolve it" note.
+    """
+    bindings: dict[str, float] = {}
+    floored: set[str] = set()
+    for _type, alias, target in re.findall(r"foreach \((\w+) (\w+) in layout\.(\w+)", source):
+        records = layout.get(target)
+        if not isinstance(records, list) or len(records) < 2:
+            continue
+        numbers: dict[str, list[float]] = {}
+        for record in records:
+            if not isinstance(record, dict):
+                continue
+            for key, value in record.items():
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    numbers.setdefault(key, []).append(float(value))
+        for key, values in numbers.items():
+            if len(set(values)) > 1:
+                name = f"{alias}.{key}"
+                bindings[name] = min(values)
+                floored.add(name)
+            else:
+                bindings[f"{alias}.{key}"] = values[0]
+    return bindings, floored
 
 
 def evaluate(expression: str, env: dict[str, float]) -> float | None:
     """Evaluates one C# float expression out of a Vector3 literal. None when it needs a runtime value."""
     text = re.sub(r"(\d)f\b", r"\1", expression)
-    text = text.replace("Mathf.Min", "min").replace("Mathf.Max", "max")
+    for csharp, python in (("Mathf.Min", "min"), ("Mathf.Max", "max"), ("Mathf.PI", "pi"),
+                           ("Mathf.Deg2Rad", "(pi / 180.0)"), ("Mathf.Rad2Deg", "(180.0 / pi)"),
+                           ("Mathf.Sin", "sin"), ("Mathf.Cos", "cos"), ("Mathf.Abs", "abs"),
+                           ("Mathf.Sqrt", "sqrt")):
+        text = text.replace(csharp, python)
+    text = re.sub(r"\(\s*(\d+)\s*\)\s*(?=[\w(])", r"", text)  # a C# cast: (float)segments -> segments
+    text = text.replace("Vector3.Distance", "distance")
     names: dict[str, float] = {}
     for index, key in enumerate(sorted(env, key=len, reverse=True)):  # longest first: layout.room.width wins over room.width
         if key in text:
@@ -298,14 +378,44 @@ def evaluate(expression: str, env: dict[str, float]) -> float | None:
     leftover = [
         token
         for token in re.findall(r"[A-Za-z_][A-Za-z_0-9]*", text)
-        if token not in names and token not in {"min", "max"}
+        if token not in names and token not in {"min", "max", "pi", "sin", "cos", "abs", "sqrt", "distance"}
     ]
     if leftover:
         return None  # still depends on something only Unity knows at runtime (`door.width`, a loop index)
     try:
-        return float(eval(text, {"__builtins__": {}}, names))  # noqa: S307 - the grammar is three arithmetic functions and numbers
+        return float(eval(text, {"__builtins__": {}},
+                          {**names, "min": min, "max": max, "pi": math.pi, "sin": math.sin,
+                           "cos": math.cos, "abs": abs, "sqrt": math.sqrt,
+                           "distance": lambda a, b: math.dist(a, b)}))  # noqa: S307 - the grammar is
     except Exception:  # noqa: BLE001 - reported as unresolved by the caller, never swallowed into a pass
+        # arithmetic, three named constants and two trig calls, none of which is a way to reach the machine
         return None
+
+
+def resolve_component(expression: str, scoped: dict[str, float]) -> tuple[float | None, bool]:
+    """One size component, as (value, is_a_floor).
+
+    A C# ternary over a loop index -- the curtain's `(i % 2 == 0) ? 0.16f : 0.06f` fold depth, the shell's
+    `item.length > 0f ? item.length : 0.5f` -- has no single value, but it has a *smallest* one, and a
+    legibility floor only ever needs the smallest. So both branches are evaluated and the smaller wins, and
+    the row is tagged `size floor`: the tool is then reporting what the geometry cannot be smaller than,
+    never what it happens to be. When a branch needs runtime data there is no floor to take, and the box
+    stays on the "only Unity can resolve it" list instead of being quietly guessed.
+    """
+    text = expression.strip()
+    if "?" not in text or ":" not in text:
+        return evaluate(text, scoped), False
+    condition, _, rest = text.partition("?")
+    # `a ? b : c` where b itself contains a ternary is not written in this builder; refusing it beats
+    # splitting on the wrong colon and measuring a number that exists in neither branch.
+    then_part, _, else_part = rest.rpartition(":")
+    if condition.count("?") or then_part.count(":") or "?" in then_part or "?" in else_part:
+        return None, False
+    left = evaluate(then_part, scoped)
+    right = evaluate(else_part, scoped)
+    if left is None or right is None or left <= 0.0 or right <= 0.0:
+        return None, False
+    return min(left, right), True
 
 
 def vector3_after(text: str, index: int) -> tuple[str, int] | None:
@@ -350,20 +460,27 @@ def enclosing_method(source: str, index: int) -> str:
     return label
 
 
-def read_boxes(layout: dict) -> tuple[list[Box], list[str]]:
+def read_boxes(layout: dict) -> tuple[list[Box], list[str], list[str]]:
     """Every Box("name", parent, position, size, material[, rotation]) in the classroom builder.
 
-    A box whose size depends on something only Unity holds at runtime (a loop variable, a per-desk
-    parameter) is not dropped quietly: it comes back in the second list, named and counted, because a
-    verdict that silently covers two thirds of the room is worse than no verdict.
+    Returns (measured boxes, boxes whose size only Unity can resolve, boxes excluded because they render
+    nothing). A box whose size depends on something only Unity holds at runtime (a loop variable, a
+    per-desk parameter) is not dropped quietly: it comes back in the second list, named and counted, because
+    a verdict that silently covers two thirds of the room is worse than no verdict. The third list is
+    printed too, for the same reason -- an exclusion that is not counted is a hole a mark could fall into.
     """
     source = CLASSROOM_BUILDER_FILE.read_text(encoding="utf-8")
     env = environment(layout, source)
+    bindings, floors = foreach_bindings(layout, source)
+    env = {**env, **bindings}
     boxes: list[Box] = []
     unresolved: list[str] = []
+    collision_only: list[str] = []
     for match in re.finditer(r"\b(%s)\(" % "|".join(HELPERS), source):
         helper = match.group(1)
         slots = HELPERS[helper]
+        if enclosing_method(source, match.start()) == "Ring":
+            continue  # measured by the chord mirror below, which knows the segment count and the radius
         line_start = source.rfind("\n", 0, match.start()) + 1
         if "static " in source[line_start:match.start()]:
             continue  # the helper's own declaration, not a call
@@ -380,13 +497,22 @@ def read_boxes(layout: dict) -> tuple[list[Box], list[str]]:
             label = re.sub(r'^\$?"|"$', "", label)
         else:
             label = f"{enclosing_method(source, match.start())}: {label}"
+        material = arguments[slots["material"]].strip() if len(arguments) > slots["material"] else ""
+        if material == "null":
+            # `Box(name, collision, position, size, null)` -- the renderer is switched off in Box itself,
+            # so this is a collider and not a mark. Excluded by reading the call, and counted below, rather
+            # than by a name list someone has to remember to maintain: nothing here should be able to hide
+            # art by borrowing the collision root.
+            collision_only.append(label)
+            continue
         parent = arguments[slots["parent"]].strip()
-        scoped = method_local_env(source, match.start(), env)
+        scoped, floored = method_local_env(source, match.start(), env, floors)
         size_chunk = vector3_after(arguments[slots["size"]], 0)
         if size_chunk is None:
             unresolved.append(f"{label} <- no Vector3 size ({arguments[slots['size']].strip()})")
             continue
-        sizes = [evaluate(part, scoped) for part in split_args(size_chunk[0])]
+        sizes = [resolve_component(part, scoped)[0] for part in split_args(size_chunk[0])]
+        size_is_floor = any(resolve_component(part, scoped)[1] for part in split_args(size_chunk[0]))
         known = sorted(float(value) for value in sizes if value is not None)
         if len(sizes) != 3 or len(known) < 2:
             unresolved.append(f"{helper} {label} <- {size_chunk[0]}")
@@ -400,17 +526,77 @@ def read_boxes(layout: dict) -> tuple[list[Box], list[str]]:
             if position_chunk is not None
             else []
         )
-        exact = parent in unoffset_groups(source) and len(position) == 3 and all(value is not None for value in position)
+        # A floor is allowed to size a mark and never to place one: the narrowest doorway is a real bound
+        # on how thin its gap can be, while "the door closest to the camera" would be a guess about which
+        # record the player is standing at. So any position that leans on a bound falls back to the room's
+        # nearest corner, which is the conservative answer this tool already gives for unplaced marks.
+        touches_floor = any(key in (position_chunk[0] if position_chunk else "") for key in floors)
+        exact = (parent in unoffset_groups(source) and len(position) == 3
+                 and all(value is not None for value in position) and not touches_floor)
         boxes.append(
             Box(
                 name=label,
                 parent=parent,
                 feature=dimensions[1],  # the middle axis: what a flat mark actually presents to a camera
-                bounded=len(known) == 2,
+                bounded=len(known) == 2 or size_is_floor or bool(floored),
                 position=tuple(float(value) for value in position) if exact else None,  # type: ignore[misc]
             )
         )
-    return boxes, unresolved
+    for match in re.finditer(r"\bRing\(", source):
+        line_start = source.rfind("\n", 0, match.start()) + 1
+        if "static " in source[line_start:match.start()]:
+            continue  # the helper's own declaration
+        if not ring_mirror_holds(source):
+            unresolved.append("Ring(...) segments <- the chord construction this tool mirrors has changed;"
+                              " re-read Ring() and update RING_CHORD_LINES, or keep measuring the ring by hand")
+            break
+        parsed = call_arguments(source, match.end() - 1)
+        if parsed is None:
+            unresolved.append("Ring(...) unreadable call")
+            continue
+        arguments = parsed[0]
+        if len(arguments) < 7:
+            unresolved.append("Ring(...) with fewer arguments than the signature expects")
+            continue
+        slots_ring = dict(zip(RING_SIGNATURE, arguments))
+        scoped, floored = method_local_env(source, match.start(), env, floors)
+        radius = resolve_component(slots_ring["radius"], scoped)[0]
+        thickness = resolve_component(slots_ring["thickness"], scoped)[0]
+        segments = resolve_component(slots_ring["segments"], scoped)[0]
+        centre = vector3_after(slots_ring["center"], 0)
+        position = ([evaluate(part, scoped) for part in split_args(centre[0])] if centre else [])
+        if radius is None or thickness is None or not segments or segments < 3:
+            unresolved.append(f"Ring {slots_ring['name'].strip()} <- radius {radius}, thickness {thickness},"
+                              f" segments {segments}")
+            continue
+        # Every segment of one ring is the same chord by construction (that is what the assertion above
+        # checks), so the mirror measures one and files it as a floor: the ring's own width around the
+        # circle is not what a camera has to resolve, its 6 mm of ink and its thickness are.
+        chord = 2.0 * radius * math.sin(math.pi / segments) * 1.08
+        dimensions = sorted([chord, 0.006, thickness])
+        label = slots_ring["name"].strip().strip('"')
+        exact_ring = (slots_ring["parent"].strip() in unoffset_groups(source) and len(position) == 3
+                      and all(value is not None for value in position)
+                      and not any(key in centre[0] for key in floors))
+        boxes.append(
+            Box(
+                name=f"{label} (chalk segment)",
+                parent=slots_ring["parent"].strip(),
+                feature=dimensions[1],
+                bounded=True,
+                position=tuple(float(value) for value in position) if exact_ring else None,  # type: ignore[misc]
+            )
+        )
+    return boxes, unresolved, collision_only
+
+
+def ring_mirror_holds(source: str) -> bool:
+    """Is the builder still building a ring the way this file computes one? A mirror that drifts is worse
+    than no mirror, so the five lines are compared literally instead of being paraphrased."""
+    return all(line in source for line in RING_CHORD_LINES)
+
+
+
 
 
 def split_args(text: str) -> list[str]:
@@ -575,7 +761,7 @@ def projected_pixels(metres: float, distance: float, fov_degrees: float, height_
     return metres / visible * height_px
 
 
-def measure(layout: dict, height_px: int) -> tuple[list[Verdict], float, float]:
+def measure(layout: dict, height_px: int) -> tuple[list[Verdict], list[str], list[str], float, float]:
     eye = camera(layout)
     corners = room_corners(layout)
     near = min(math.dist(eye, corner) for corner in corners)
@@ -583,7 +769,7 @@ def measure(layout: dict, height_px: int) -> tuple[list[Verdict], float, float]:
     fov = field_of_view()
     shots = shot_cameras(layout)
     verdicts: list[Verdict] = []
-    boxes, unresolved = read_boxes(layout)
+    boxes, unresolved, collision_only = read_boxes(layout)
     for box in boxes:
         if box.position is None:
             distance = near
@@ -603,7 +789,7 @@ def measure(layout: dict, height_px: int) -> tuple[list[Verdict], float, float]:
                 px_at_shots=through_shots,
             )
         )
-    return verdicts, unresolved, near, far
+    return verdicts, unresolved, collision_only, near, far
 
 
 def sort_the_band(verdicts, layout, height_px: int, mm_per_pixel: float):
@@ -701,7 +887,7 @@ def main() -> int:
     arguments = parser.parse_args()
 
     layout = json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))
-    verdicts, unresolved, near, far = measure(layout, arguments.height)
+    verdicts, unresolved, collision_only, near, far = measure(layout, arguments.height)
     fov = field_of_view()
     mm_per_pixel = 2 * near * math.tan(math.radians(fov) / 2) / arguments.height * 1000
     offenders, exempted, thin, ledger_problems = sort_the_band(verdicts, layout, arguments.height, mm_per_pixel)
@@ -715,6 +901,7 @@ def main() -> int:
             "distance_envelope_m": [round(near, 2), round(far, 2)],
             "boxes": len(verdicts),
             "unresolved": unresolved,
+            "collision_only": collision_only,
             "one_pixel_floor": MIN_PIXELS,
             "legible_target": LEGIBLE_PIXELS,
             "exempted": [
@@ -748,6 +935,12 @@ def main() -> int:
         print("gap is visible rather than silently passed over:")
         for gap in unresolved:
             print(f"    - {gap}")
+    if collision_only:
+        # Printed, not silent: `Box(..., null)` renders nothing, which is why these are excluded -- and an
+        # exclusion nobody counts is a hole a mark could be pushed through.
+        print(f"{len(collision_only)} collision-only box(es) excluded (material == null, no renderer):")
+        for name in collision_only:
+            print(f"    - {name}")
     if exempted:
         print(f"{len(exempted)} mark(s) stay thin on purpose, each paid for by a shot it has to clear:")
         for verdict, shot_id, px, _why in exempted:

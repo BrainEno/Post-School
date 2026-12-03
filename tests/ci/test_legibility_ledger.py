@@ -42,7 +42,7 @@ def shipped() -> dict:
 
 def band(layout: dict, height: int = 1080):
     """The gate's own verdict on a layout, so a test can mutate the data instead of the source."""
-    verdicts, _unresolved, near, _far = check.measure(layout, height)
+    verdicts, _unresolved, _hidden, near, _far = check.measure(layout, height)
     fov = check.field_of_view()
     mm_per_pixel = 2 * near * math.tan(math.radians(fov) / 2) / height * 1000
     return check.sort_the_band(verdicts, layout, height, mm_per_pixel)
@@ -69,7 +69,7 @@ class TheShippedLedger(unittest.TestCase):
 
         # The declared size has to be the authored one, in millimetres, to within the tool's tolerance --
         # otherwise an entry written last year quietly excuses whatever the box has become.
-        verdicts, _unresolved, _near, _far = check.measure(layout, 1080)
+        verdicts, _unresolved, _hidden, _near, _far = check.measure(layout, 1080)
         by_name = {verdict.box.name: verdict for verdict in verdicts}
         for entry in entries:
             verdict = by_name[entry["name"]]
@@ -201,7 +201,7 @@ class SizesTheToolIsAllowedToKnow(unittest.TestCase):
 
         # And the arithmetic that used it is now a measurement, not a floor: the tube is 0.2 m across and
         # 2.6 m long, so its middle axis is 200 mm.
-        boxes, unresolved = check.read_boxes(layout)
+        boxes, unresolved, _hidden = check.read_boxes(layout)
         by_name = {box.name: box for box in boxes}
         self.assertIn("Tube", by_name)
         self.assertAlmostEqual(by_name["Tube"].feature, 0.2, delta=1e-6)
@@ -212,11 +212,56 @@ class SizesTheToolIsAllowedToKnow(unittest.TestCase):
         """Coverage that is silent is coverage that is false: whatever this file cannot resolve has to be
         printed, so the gap is a known gap rather than a pass."""
         layout = shipped()
-        _boxes, unresolved = check.read_boxes(layout)
+        _boxes, unresolved, _hidden = check.read_boxes(layout)
         self.assertTrue(unresolved, "if everything became resolvable, delete this test and the gap list with it")
         joined = "\n".join(unresolved)
-        for fragment in ("door.width", "folds", "length"):
-            self.assertIn(fragment, joined, f"{fragment} stopped being reported; is it measured now, or lost?")
+        # `WallSegment` builds its box inside a switch over the wall, from two arguments this file never
+        # sees, so the middle axis is whatever the widest run happens to be. It stays named, and it stays
+        # a wall rather than a mark, which is why that is affordable.
+        self.assertIn("no Vector3 size (size)", joined,
+                      "the wall helper stopped being reported; is it measured now, or was the exclusion "
+                      "widened to swallow it silently?")
+
+    def test_what_used_to_be_unresolvable_is_now_a_floor(self) -> None:
+        """Three sizes this file used to hand back as "only Unity knows", now measured, and labelled.
+
+        The labels matter as much as the numbers: a doorway sized from the *narrowest* door in the room is
+        a floor, not a measurement, and the row says so. A fold depth read out of a ternary is the smaller
+        of the two depths. And a ring's chord is derived from the radius and segment count the call site
+        passes, because every segment of a ring is that chord by construction -- a claim pinned by
+        RING_CHORD_LINES rather than by hope.
+        """
+        layout = shipped()
+        boxes, unresolved, _hidden = check.read_boxes(layout)
+        by_name = {box.name: box for box in boxes}
+
+        gap = by_name["Door Gap"]
+        self.assertTrue(gap.bounded, "door.width is a bound over the room's doors, never one door's number")
+        self.assertAlmostEqual(gap.feature, 1.05, delta=1e-6)
+
+        folds = [box for name, box in by_name.items() if "Fold" in name]
+        self.assertEqual(len(folds), 2, "the front drop and the window drops each contribute one fold")
+        self.assertTrue(all(box.bounded for box in folds),
+                        "both fold rows are floors: their spans are `Mathf.Min(curtainWidth, room.width)` "
+                        "folded over the room's curtain records, and each depth is the smaller branch of a parity ternary")
+        # Two different reasons, and the numbers keep them apart. The front drop's fold is 0.506 m wide
+        # (`span / folds * 1.06f`, the narrowest of the room's two curtains) and that is its middle axis,
+        # so its 60 mm depth never reaches the verdict. The window fold's width needs `opening.width`,
+        # which this method reads per window; only the depth axis survives, at the smaller branch of
+        # `(i % 2 == 0) ? 0.13f : 0.05f`. Same rule, two honest answers.
+        front = by_name['Fold " + i']
+        window_fold = by_name['Curtain Fold " + i']
+        self.assertAlmostEqual(front.feature, 0.5055, delta=1e-3)
+        self.assertFalse(front.measured, "its x is `fromX + span * t`, a loop position -- sized, not placed")
+        self.assertAlmostEqual(window_fold.feature, 0.05, delta=1e-6)
+
+        segments = [box for name, box in by_name.items() if name.endswith("(chalk segment)")]
+        self.assertEqual(len(segments), 2, "the board circle and the floor circle")
+        for box in segments:
+            self.assertTrue(box.bounded)
+            self.assertGreater(box.feature, 0.02, "a chalk segment under 20 mm would be filed here, not excused")
+        self.assertNotIn("Part Segment", "\n".join(unresolved),
+                         "the ring stopped being mirrored; either re-read Ring() or keep saying it is unknown")
 
 
 @unittest.skipIf(check is None, f"the tool does not import: {_import_error!r}")
