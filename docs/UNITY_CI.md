@@ -6,7 +6,7 @@
 
 | 作业 | 运行环境 | 内容 | 失败时 |
 |---|---|---|---|
-| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门与字体来源门（除贴图审计外都是纯标准库，`--height 1080`） | 阻止后续 EditMode 作业 |
+| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门与字体来源门（除贴图审计外都是纯标准库，`--height 1080`）；细节可读性门会自己读 `Mathf`、`foreach` 绑定与三元式，量不出的一律点名而不猜 | 阻止后续 EditMode 作业 |
 | `editmode-tests` | owner 的 Windows self-hosted runner，Unity 6000.3.29f1 | 使用该机器已激活的 Unity Personal 许可证，启动 Unity batchmode，编译全部脚本并运行 EditMode 测试，上传 XML 与 Editor log | Job 失败；编译错误、测试失败或没有结果 XML 都会失败 |
 
 ## 哪些事件会运行 EditMode
@@ -17,6 +17,19 @@
 - 外部 fork Pull Request：只运行 GitHub-hosted 静态检查，EditMode 会跳过。不要让公开仓库的 fork 代码在 owner 的自托管电脑上执行。
 
 EditMode 依赖 `static-checks`。静态检查失败时，Unity 作业不会启动；因此必须先确保静态检查真正通过，而不能把 skipped 当作通过。
+
+## 工作流文件本身
+
+`.github/workflows/unity-ci.yml` 由 `tools/check_unity_project.py` 用文本方式检查（它只盯 `unityVersion` 的钉法，不解析 YAML），所以"这份文件是不是合法 YAML"此前没有记录。2026-11-29 用 `python3 -c "import yaml; yaml.safe_load(open(...))"` 解析过一次（本机需 `pip install --break-system-packages pyyaml`，CI 里没有这个依赖，故这一条**不在 CI 里**）：
+
+- 12,171 字节，`sha256` 前缀 `db4fdd8c6b9fce03`；顶层键 `name` / `on` / `permissions` / `concurrency` / `jobs`。
+- `on`：`push` 限 `main`、`pull_request`（不限分支）、`workflow_dispatch`。
+- `permissions: contents: read`；`concurrency: unity-ci-${{ github.ref }}` 且 `cancel-in-progress: true`。
+- 两个作业：`static-checks`（12 步，`timeout-minutes: 10`）与 `editmode-tests`（5 步，`timeout-minutes: 90`，`needs: static-checks`）。
+- 两个第三方 action 都钉在完整 commit SHA 上（`actions/checkout@d23441a4…`、`actions/upload-artifact@ea165f8d…`），没有 `@vN` 浮标。
+- `static-checks` 唯一的第三方依赖是 `python3 -m pip install --disable-pip-version-check numpy`，其余门都只吃标准库。
+
+`safe_load` 证明的是这份 YAML 语法与键名可解析；矩阵展开、`if` 表达式求值、runner 标签能不能匹配上，只有 GitHub 知道。作业是否真跑过，看 `gh pr checks`（见仓库规则：没有跑过就不写"通过"）。
 
 ## 版本与 Runner
 

@@ -72,6 +72,26 @@ class ProjectionArithmetic(unittest.TestCase):
         self.assertEqual(sizes[1], 0.018)
         self.assertNotEqual(min(sizes), 0.018)
 
+    def test_the_middle_axis_rule_lets_a_curtains_fold_depth_slip(self) -> None:
+        """The cost of the rule above, pinned so nobody reads the fold row as coverage of shading.
+
+        A curtain fold is `Vector3(span / folds * 1.06f, height, depth)` with `depth` 60 mm. The middle
+        axis is the fold's width, so the gate sees the corrugation's period (~65 px at the play camera)
+        and never its depth: thin the depth to 4 mm and nothing fails, thin the width and it does. That is
+        correct for "does the pattern resolve" and silent about "is the bump dark enough to read", which is
+        an eyes decision -- recorded here because a measured row that cannot fail is otherwise indistinguishable
+        from a mark nobody thought about.
+        """
+        # The front drop: span = Mathf.Min(curtain.curtainWidth, room.width) = 12.4 m, `int folds = 26`,
+        # each fold 6% wider than its slot, height = curtainTop - curtainBottom = 3.42 m, depth 60 mm.
+        span, folds, height = 12.4, 26, 3.42
+        fold = sorted([span / folds * 1.06, height, 0.06])
+        self.assertAlmostEqual(fold[1], 0.5055, delta=1e-3)
+        thin_depth = sorted([span / folds * 1.06, height, 0.004])
+        self.assertEqual(fold[1], thin_depth[1], "the verdict is the same, which is the whole point")
+        thin_period = sorted([span / folds * 1.06 * 0.01, height, 0.06])
+        self.assertLess(thin_period[1], fold[1], "thin the period instead and the row does move")
+
     def test_the_environment_resolves_the_builders_own_aliases(self) -> None:
         layout = json.loads(LAYOUT.read_text(encoding="utf-8"))
         source = BUILDER.read_text(encoding="utf-8")
@@ -98,21 +118,36 @@ class CoverageOfTheBuilder(unittest.TestCase):
             ]
         )
 
-    def test_every_call_is_measured_or_named(self) -> None:
+    def test_every_call_is_measured_named_or_counted_out_loud(self) -> None:
+        """The four ways a `Box`/`Part` call can leave this tool, and they must add up.
+
+        Coverage that subtracts silently is how a mark disappears while the gate still says PASS. Every
+        channel is therefore counted here, including the two that *choose* not to measure: the collision
+        boxes that render nothing, and the segments inside ``Ring``, which the chord mirror below measures
+        once per ring instead of once per unrolled loop turn.
+        """
         layout = json.loads(LAYOUT.read_text(encoding="utf-8"))
-        boxes, unresolved = check.read_boxes(layout)
+        boxes, unresolved, hidden = check.read_boxes(layout)
+        mirrored = [box for box in boxes if box.name.endswith(" (chalk segment)")]
+        measured = len(boxes) - len(mirrored)
+        skipped_in_ring = len(re.findall(r'^\s*Part\(ring, "Segment ',
+                                        check.CLASSROOM_BUILDER_FILE.read_text(encoding="utf-8"),
+                                        re.MULTILINE))
         self.assertEqual(
-            len(boxes) + len(unresolved),
+            measured + len(unresolved) + len(hidden) + skipped_in_ring,
             self.call_sites(),
-            "a Box(...)/Part(...) call that neither gets measured nor gets reported is how an "
-            "invisible detail reaches main and nobody notices: teach read_boxes about it, or say "
-            "out loud that its size is only knowable at runtime",
+            "a Box(...)/Part(...) call that neither gets measured, gets reported, gets excluded as a "
+            "collider nor gets mirrored is how an invisible detail reaches main and nobody notices: "
+            "teach read_boxes about it, or say out loud that its size is only knowable at runtime",
         )
         self.assertGreaterEqual(len(boxes), 60, "the classroom builder's parts are mostly resolvable")
+        self.assertTrue(hidden, "the collision root is expected to carry boxes; if it does not, the "
+                               "exclusion rule below is measuring nothing")
+        self.assertTrue(all(name for name in hidden), "an excluded collider needs a name in the report")
 
     def test_unresolved_sizes_are_only_the_ones_that_really_need_unity(self) -> None:
         layout = json.loads(LAYOUT.read_text(encoding="utf-8"))
-        _, unresolved = check.read_boxes(layout)
+        _, unresolved, _hidden = check.read_boxes(layout)
         for gap in unresolved:
             self.assertTrue(
                 re.search(r"[A-Za-z_]\w* \+|\bsize\b|\bdepth\b|\bheight\b|\bwidth\b|\bw -|\bh -|\bspan\b|\blength\b", gap),
@@ -153,7 +188,7 @@ class ShippedVerdict(unittest.TestCase):
     def test_json_output_carries_the_same_counts_as_the_report(self) -> None:
         payload = json.loads(run_tool("--height", "1080", "--json").stdout)
         layout = json.loads(LAYOUT.read_text(encoding="utf-8"))
-        boxes, unresolved = check.read_boxes(layout)
+        boxes, unresolved, _hidden = check.read_boxes(layout)
         self.assertEqual(payload["boxes"], len(boxes))
         self.assertEqual(payload["unresolved"], unresolved)
         self.assertEqual(payload["height_px"], 1080)
