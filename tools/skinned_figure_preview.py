@@ -18,12 +18,14 @@ plan is that they never disagree about a number a human would look at.
 
 Usage:
     python3 tools/skinned_figure_preview.py [out.png]
+    python3 tools/skinned_figure_preview.py --uv [out.png]     # the atlas's UV layout against the pages
 Dependencies: matplotlib + numpy (pip install matplotlib numpy); neither is committed.
 """
 
 from __future__ import annotations
 
 import math
+import pathlib
 import sys
 from dataclasses import dataclass, field
 
@@ -452,6 +454,124 @@ def draw_figure(ax, p: Proportions, pose: Pose, role: str, title: str, show_bone
         spine.set_color("#d5cfc0")
 
 
+BAND_COLOURS = {
+    "Head": "#6a8f7a",
+    "Chest": "#b58a4a",
+    "Arms": "#7b6a92",
+    "Hips": "#4a6b8a",
+    "Legs": "#92584f",
+}
+
+SHEET_ORDER = ["Skin", "Hair", "Coat", "Shirt"]
+
+
+def draw_uv(out: str) -> int:
+    """The atlas itself: which part wears which square, and what is actually in that square.
+
+    Left column is UV space (v up, the way ``CharacterUvRegion.Rect`` reads), right column is the
+    committed PNG (row 0 at the top), which is the same table flipped -- and that flip is the whole reason
+    this picture exists. Nothing in Unity's import log will tell you a sheet was painted upside down: the
+    mesh samples fine, every geometry gate passes, and the eyes wear the shirt's ruling. The dashed inner
+    outline on each block is ``SampleRect``, the bleed ring the geometry is not allowed to touch.
+
+    This reads the atlas out of the C# (via texture_forge), so the picture cannot drift from the table.
+    """
+    import os
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import texture_forge as forge
+
+    atlas = forge.atlas_regions()
+    regions = forge.character_regions()
+    size = atlas["sheetTexels"]
+    cells = atlas["cells"]
+    cell = size / cells
+    bleed = atlas["bleed"]
+    art = pathlib.Path(__file__).resolve().parents[1] / "Assets" / "Resources" / "Art"
+
+    figure, axes = plt.subplots(len(SHEET_ORDER), 2, figsize=(11.5, 4.3 * len(SHEET_ORDER)), dpi=110)
+    for row, surface in enumerate(SHEET_ORDER):
+        sheet = forge.character_bindings().get(surface)
+        for column, ax in enumerate(axes[row]):
+            ax.set_aspect("equal")
+            ax.set_xlim(-6, size + 6)
+            # The left panel is UV space, so v grows upward. The right one is the file, and a file has to
+            # be shown the way it is read -- row 0 at the top -- which means an *inverted* y axis there.
+            # Leaving it y-up would keep every box correct against its own ink and quietly flip the page,
+            # which is precisely the mistake this picture exists to make visible.
+            ax.set_ylim((-6, size + 6) if column == 0 else (size + 6, -6))
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for index in range(cells + 1):
+                ax.plot([index * cell, index * cell], [0, size], color="#ded7c6", lw=0.5, zorder=1)
+                ax.plot([0, size], [index * cell, index * cell], color="#ded7c6", lw=0.5, zorder=1)
+            ax.add_patch(Rectangle((0, 0), size, size, fill=False, ec="#23211f", lw=1.2, zorder=4))
+
+        left, right = axes[row]
+        left.set_title(f"{surface} · UV space (v up) · {sheet}.png", fontsize=10, color="#23211f", loc="left")
+        page = art / f"{sheet}.png"
+        right.set_title(f"{surface} \u00b7 {sheet}.png as committed, with the box the forge painted",
+                        fontsize=10, color="#23211f", loc="left")
+        if page.exists():
+            # origin="upper" is how a PNG reads and how Unity uploads it: file row 0 at the top. The rect
+            # below is therefore the painter's own box, taken from the same function that painted it, and
+            # not a flip this script re-derives.
+            right.imshow(plt.imread(str(page)), cmap="gray", vmin=0, vmax=1, origin="upper")
+        else:
+            right.text(size / 2, size / 2,
+                       f"{page.name} is not on disk\nrun: python3 tools/texture_forge.py --paint",
+                       ha="center", va="center", fontsize=9, color="#8a2f28")
+
+        for region in atlas["regions"]:
+            if region["surface"] != surface:
+                continue
+            colour = BAND_COLOURS.get(region["band"], "#5a554b")
+            spec = regions.get(region["name"], {})
+            label = f'{region["name"]}\n{spec.get("treatment", "?")} {spec.get("pitch", "?")}t'
+            x, y = region["x"] * cell, region["y"] * cell
+            width, height = region["w"] * cell, region["h"] * cell
+
+            left.add_patch(Rectangle((x, y), width, height, facecolor=colour, alpha=0.85,
+                                     edgecolor=colour, lw=1.1, zorder=3))
+            left.add_patch(Rectangle((x + bleed, y + bleed), width - 2 * bleed, height - 2 * bleed,
+                                     fill=False, edgecolor="#23211f", lw=0.7, ls=(0, (3, 2)), zorder=5))
+            left.text(x + width / 2, y + height / 2, label, fontsize=7.2, va="center", ha="center",
+                      color="#23211f", zorder=6, family="monospace")
+
+            if page.exists():
+                # This panel is the one that can catch a lie. Nothing in a Unity import log says a sheet
+                # was painted for the other end of itself: the mesh still samples, every geometry gate
+                # passes, and the eyes wear the shirt's ruling. Solid outline = the box the painter inked;
+                # dashed = where the atlas says the region is, mirrored into file rows. If those two ever
+                # stop coinciding, the ink slides out from under its own rect here.
+                paint_x0, paint_top, paint_x1, paint_bottom = forge.region_box(size, cells, region, bleed)
+                right.add_patch(Rectangle((paint_x0, paint_top), paint_x1 - paint_x0,
+                                          paint_bottom - paint_top, fill=False, edgecolor=colour, lw=1.8,
+                                          zorder=4))
+                right.add_patch(Rectangle((x, size - y - height), width, height, fill=False,
+                                          edgecolor="#8a2f28", lw=0.8, ls=(0, (2, 2)), zorder=4))
+                right.text((paint_x0 + paint_x1) / 2, (paint_top + paint_bottom) / 2, label, fontsize=7.2,
+                           va="center", ha="center", color="#23211f", zorder=6, family="monospace")
+
+    handles = [plt.Line2D([], [], color=colour, lw=7, label=band) for band, colour in BAND_COLOURS.items()]
+    figure.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=9,
+                  title="band (CharacterUvBand)")
+    figure.suptitle("POST-SCHOOL · character atlas UV · 19 blocks on four 512\u00b2 pages", fontsize=14,
+                    color="#23211f")
+    figure.tight_layout(rect=(0, 0.035, 1, 0.97))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    figure.savefig(out, facecolor="#f4efe2")
+    print(f"wrote {out}")
+    print(f"{len(atlas['regions'])} regions on {len(SHEET_ORDER)} pages, "
+          f"{cells}x{cells} cells of {cell:.0f} texels, {bleed}-texel bleed")
+    return 0
+
+
 def main() -> int:
     try:
         import matplotlib
@@ -460,6 +580,10 @@ def main() -> int:
     except ImportError:
         print("matplotlib is required: pip install matplotlib numpy", file=sys.stderr)
         return 2
+
+    if "--uv" in sys.argv:
+        rest = [arg for arg in sys.argv[1:] if arg != "--uv"]
+        return draw_uv(rest[0] if rest else "docs/images/character-atlas-uv.png")
 
     out = sys.argv[1] if len(sys.argv) > 1 else "docs/images/skinned-figure-preview.png"
 

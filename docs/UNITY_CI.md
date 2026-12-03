@@ -1,12 +1,12 @@
 # Unity CI
 
-工作流：`.github/workflows/unity-ci.yml`。项目结构规则由 `tools/check_unity_project.py` 检查，规则自身的回归测试位于 `tests/ci/`。画面有五条独立的门，都不需要 Unity：`tools/detail_legibility_check.py` 把教室里每处 `Box(...)/Part(...)` 标记的真实尺寸，按 `FollowCamera` 的默认机位与 `PostSchool_Prototype.unity` 的视场投到目标分辨率上，低于 1 px 判失败——细节白画是这一类问题里唯一能被离线算出来的；`tools/texture_forge.py --audit` 重新读回 `Assets/Resources/Art/*.png` 的像素，检查贴图仍是硬边色块、仍是"只乘不染色"（色相仍归 `ClassroomArtPalette` 管），并核对 `WorldSurfaceLibrary.SheetResource` 与生成器两边的绑定表一致；`tools/portrait_framing_check.py` 用 `HumanoidRig` 里 Q 真实的头骨尺寸去验对白肖像机位的承诺（头 ≥ 300 px、1 px ≤ 1 mm、机位不出墙）；`tools/fixed_shot_check.py` 查 `classroom_layout.json` 的 `shots`（探索期固定镜头）：机位在房间内并留墙距、不站进课桌、地面触发区玩家踩得到且不与别的镜头或家具抢同一块、`subject` 能从同一份 JSON 解出锚点、JSON 的键在 C# 里真是字段，最后是这支镜头在它拍的平面上**是否比跟随机位多拍到像素**；`tools/gait_check.py` 读 `HumanoidGait.cs` 的走法表，用 `HumanoidRig` 里各人真实的腿长与臂长反算步幅、步频与地面速度——三者不一致就是脚底打滑，直接失败，另外它还查支撑脚落地、三个人的走法在像素上分得开、以及主角手臂摆幅是否仍锁在业主给的契约里。
+工作流：`.github/workflows/unity-ci.yml`。项目结构规则由 `tools/check_unity_project.py` 检查，规则自身的回归测试位于 `tests/ci/`。画面有八条独立的门，都不需要 Unity：`tools/detail_legibility_check.py` 把教室里每处 `Box(...)/Part(...)` 标记的真实尺寸，按 `FollowCamera` 的默认机位与 `PostSchool_Prototype.unity` 的视场投到目标分辨率上，低于 1 px 判失败——细节白画是这一类问题里唯一能被离线算出来的；`tools/texture_forge.py --audit` 重新读回 `Assets/Resources/Art/*.png` 的像素，检查贴图仍是硬边色块、仍是"只乘不染色"（色相仍归 `ClassroomArtPalette` 管），并核对 `WorldSurfaceLibrary.SheetResource` 与生成器两边的绑定表一致；`tools/portrait_framing_check.py` 用 `HumanoidRig` 里 Q 真实的头骨尺寸去验对白肖像机位的承诺（头 ≥ 300 px、1 px ≤ 1 mm、机位不出墙）；`tools/fixed_shot_check.py` 查 `classroom_layout.json` 的 `shots`（探索期固定镜头）：机位在房间内并留墙距、不站进课桌、地面触发区玩家踩得到且不与别的镜头或家具抢同一块、`subject` 能从同一份 JSON 解出锚点、JSON 的键在 C# 里真是字段，最后是这支镜头在它拍的平面上**是否比跟随机位多拍到像素**；`tools/gait_check.py` 读 `HumanoidGait.cs` 的走法表，用 `HumanoidRig` 里各人真实的腿长与臂长反算步幅、步频与地面速度——三者不一致就是脚底打滑，直接失败，另外它还查支撑脚落地、三个人的走法在像素上分得开、以及主角手臂摆幅是否仍锁在业主给的契约里；`tools/character_detail_budget.py` 是同一套预算搬到角色身上，逐块读 `CharacterUvAtlas.cs` 的格子矩形，把 forge 表里的 `pitch x span` 换算成毫米、再把毫米投成"看得见这块布的机位"上的像素；`tools/dialogue_panel_check.py` 独立重算对白面板的 rect 与行距（行距取自随包字体的垂直度量），判第一行是否被面板上沿切到；`tools/font_provenance_check.py` 守那份唯一随包分发的第三方素材——OFL 中文字体，比对 sha256、许可文件、`fsType` 与 CJK 覆盖，且不需要 fontTools。
 
 ## 两层检查
 
 | 作业 | 运行环境 | 内容 | 失败时 |
 |---|---|---|---|
-| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图（需要 numpy）；跑肖像机位承诺门、固定镜头门与细节可读性门（都是纯标准库，`--height 1080`） | 阻止后续 EditMode 作业 |
+| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门与字体来源门（除贴图审计外都是纯标准库，`--height 1080`） | 阻止后续 EditMode 作业 |
 | `editmode-tests` | owner 的 Windows self-hosted runner，Unity 6000.3.29f1 | 使用该机器已激活的 Unity Personal 许可证，启动 Unity batchmode，编译全部脚本并运行 EditMode 测试，上传 XML 与 Editor log | Job 失败；编译错误、测试失败或没有结果 XML 都会失败 |
 
 ## 哪些事件会运行 EditMode
@@ -36,6 +36,9 @@ python3 tools/portrait_framing_check.py --height 1080
 python3 tools/fixed_shot_check.py --height 1080
 python3 tools/detail_legibility_check.py --height 1080
 python3 tools/gait_check.py
+python3 tools/character_detail_budget.py --height 1080
+python3 tools/dialogue_panel_check.py
+python3 tools/font_provenance_check.py
 ```
 
 Windows PowerShell 可使用：
@@ -48,6 +51,9 @@ py -3 tools/portrait_framing_check.py --height 1080
 py -3 tools/fixed_shot_check.py --height 1080
 py -3 tools/detail_legibility_check.py --height 1080
 py -3 tools/gait_check.py
+py -3 tools/character_detail_budget.py --height 1080
+py -3 tools/dialogue_panel_check.py
+py -3 tools/font_provenance_check.py
 ```
 
 贴图门的读法：`PASS` 只说明committed 的 PNG 满足约束、且绑定表两边一致；它**不**判断"这张贴图好不好看"。要重看画面，跑 `python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png`（左列是一张贴图，右列是它 2×2 铺开后的样子），Unity 里的实际观感仍必须业主在 Editor 里判。
@@ -55,6 +61,12 @@ py -3 tools/gait_check.py
 肖像门的读法：它比的是"贴图/机位的数据"与"骨架真的建出来的那颗头"，所以把 `headPixels` 调大只是把承诺写得更响，机位会随之推近；真正失败的是"承诺 300 px 而实际只有 113 px"这类漂移。
 
 固定镜头门的读法：`PASS` 说的是"这四支镜头在算术上站得住"，**不是**"这四个角度好看"。它比的是同一处标记在固定镜头下与在跟随机位下的像素数，等于或少于就 FAIL——一个只重新构图、不把距离买回来的镜头，是美术主张而不是可验事实。`--map` 画出平面图（`#` 课桌椅、`W` 主角桌、`P` 讲台、字母是镜头的地面、大写字母是机位），机位落在自己触发区里时会直接显示在图上；`curtain_drop` 是唯一故意站在玩家头顶的那支。
+
+角色预算门的读法：表里每一行的数都不是这张表自己写的——texel 数来自 C# 的格子、毫米来自 forge 的 `pitch x span`、像素来自房间那几支机位自己的算术。所以 `PASS` 说的是"这块布上的墨在它够得着的最近机位下有 ≥3 px、并且没被拉伸成一屏几个 texel 的方块"。它**不**说"512² 在教室里读起来像布"——那要一张 Unity 截图。`--markdown` 打印 `docs/CLASSROOM_ART.md` 十二 里那张表（表本身由门检查是否写了每个块，所以它不会悄悄过期）。
+
+面板门的读法：`PASS` 只说明第一行与最后一行都在面板 rect 内、行距与字体度量一致；字形在这个字号下糊不糊，是 Unity 的光栅器的事。把 `--height` 换成 566（业主截图那个小窗）应当**如实 FAIL**，这条门是靠这个失败才成为门的。
+
+字体门的读法：它验的是"仓库里这份还是上游发布的那份"，不是"这份字体好看"。许可状态与尺寸是否可接受由业主判（见 `docs/ASSET_PROVENANCE.md`），10.5 MB 这件事不会被任何 `PASS` 消解。
 
 可读性门的读法：`PASS` 只说明没有标记小于 1 px；输出里 1–3 px 的"噪声带"清单是**待办**，不是通过。把 `--height` 换成实际游玩尺寸（例如 `566`）能看到开发时在 Game 视图小窗里的真相。
 

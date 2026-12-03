@@ -539,3 +539,65 @@ Stage 1 的前一半把相机推到人脸前 1.30 m；这一半把它推到**房
 - **没有任何一条门能说"这看起来像拘束"**。门量的是算术：步幅×步频与自称速度差多少毫米、支撑脚离地几毫米、两个人的手在像素上差多少。走法读不读得出性格，必须业主在 Play Mode 里三个距离各看一遍（对白 2.2 m、房间 4.5 m、走位 8 m），另外还得看 `GaitPlayer` 在原地半速走时脚有没有滑。
 - 性能照旧没有结论：椅子从一块变四块、桌子加两根横撑，物件数上升了约 150 个 Cube；场景本来极小，但**我没测过帧时间**，不声称"没有代价"。
 - 光影是"一块白的四边形"，不是渐晕。加了真实投影机的光斑会不会显成一张贴纸，是审美判断，本轮不替业主判。
+
+## 十二、这一轮：图集 UV，与角色这半边的预算表（2026-11-29）
+
+业主的原话是「先解决 Stage 3 的**图集 UV** 仍未动（四张贴图在角色身上还是每部件 0–1 平铺）」。那半句"仍未动"是精确的：`tools/texture_forge.py` 上一轮已经把四张角色用纸上到 `Assets/Resources/Art`，`WorldSurfaceLibrary` 也认得它们，但 `SkinnedMeshBuilder` 给每个部件的都是整张 0–1——袖子穿的是脸的排线，裤子穿的是同一张。"布有织纹、脸有交叉线"在任何一张角色身上都还不成立。
+
+### 一张表，三处读
+
+`Assets/Scripts/Character/CharacterUvAtlas.cs` 是部件→子矩形的唯一一张表：19 行，每行写在一个 `8 x 8` 的格子上（512² 的纸，一格 64 texel），四周留 `BleedTexels = 2` 的出血圈，几何采样的是 `SampleRect`（每条边内缩那 2 texel）。三个决定是有理由的：
+
+- **格子，不是小数。** 不重叠、不出界、最小尺寸、"每个格子都有人认领"这三件事在 0.175 这种数上是浮点比较,在整数格子上是算术。`--audit` 现在就是照格子查的。
+- **区域名是 C# 常量**（`CharacterUvRegions.Head`…）。它挡掉的不是拼错，拼错编译不过；它挡的是**少写一行**：`BeginUvRegion` 之前就有顶点写进 mesh，那批顶点会拿到上一块布的矩形——渲染正常、尺寸正常、穿的是别人的衣料，而仓库里每一条几何门都照过。所以 `SkinnedMeshBuilder.Build()` 现在只要看见没认领的顶点就拒绝出 mesh，`BeginUvRegion` 只要看见不认识的名字、或这块布不属于当前 `BeginSurface`，也直接抛。
+- **出血圈必须是纸。** 采样缩进 2 texel，`--audit` 就把那一圈当作必须为纸的区域来查：邻居的墨一旦画进出血圈，mip 一层就会被拖到隔壁的 garment 上,而这张图在 Unity 里"看着没问题"。
+
+`SkinnedFigureFactory` 里现在有 35 处 `builder.BeginUvRegion(...)`：整个 `Build*` 方法一处（腿→Boots、骨盆→UnderBody、手臂→Hands、头→Head、外套→CoatTorso/Sleeves/Trousers/Skirt/Cuffs/Lapels/Bag…），方法内部再按部件切（头发分 HairMass / HairStrands / Bun / HairTie，衬衫细节分 CollarTabs / ShirtFront / Buttons）。唯一没有区域的是 `AddFaceMark`——它画在已经认领过 `FaceMarks` 的脸上，`--audit` 判它的方式是"每个调用者都得先认领"，不是"它自己得认领"。
+
+`CharacterUvBand`（Head / Chest / Arms / Hips / Legs）是这张表的第三个字段，也只被离线读：一处 UV 之外的事没人能在 Unity 外面问"这块布在身上哪儿",而预算表要回答"哪些机位看得见它"就必须知道。它是**声明**，但被验着：工厂自己写下的 `HumanoidBones.X` 权重（12/19 块能读到）必须落在声明的 band 里,否则预算门失败——一块挪到大腿却仍写着 Head 的布,正是这块字段唯一会撒谎的方式。
+
+### 角色穿自己的四张纸
+
+`char_skin / char_hair / char_coat / char_marks`（512²，2.5–4.8 KB）。不是复用房间那四张：房间的 `--audit` 要求**一张纸一个图案**（房间表面就该到处一样），而角色纸正确的时候恰恰是**它的每个块彼此不同**——同一份档案没法同时是两种合同。`WorldSurfaceLibrary.CreateCharacterSkin` 先建五个 surface 的材质,再对 Skin/Hair/Coat/Shirt 调 `BindCharacterSheet`；缺纸只**警告一次**（一次编译几百个材质，刷屏会把真正的问题埋掉），accent 材质继续走平色；绑图那段与房间的 `TryBindSheet` 共用抽出来的 `BindBaseMap`（`_BaseMap` 优先,退回 `_MainTex`）。
+
+### 预算表：角色半边
+
+计划里那张"哪里 3 px、哪里 40 px"的表,角色半边写着"等图集 UV 之后才有意义"——现在有意义了：`tools/character_detail_budget.py`。每行一个块,每个数都来自别处：texel 数来自 C# 的格子,纹样与 `span`（这块布拉在多少米身体上）来自 forge 的表,毫米数由 `pitch x span / block` 算出,像素数由房间自己的相机算术算出（`portrait_framing_check.framing` 管肖像,`detail_legibility_check` 的投影管房间里那几支镜头）。
+
+| 部位 | band | block (texel) | 身体跨度 | 纹样 | 特征尺寸 | 看得最清的取景 | 特征 px | 采样 texel/px | 台账登记 |
+|---|---|---|---|---|---|---|---|---|---|
+| `Head` | Head | 508x380 | 260 mm | `ruling` 12t | 6.1 mm | dialoguePortrait | 8.34 px | 1.44 |  |
+| `Hands` | Arms | 252x124 | 675 mm | `crosshatch` 8t | 21.4 mm | podium_register | 21.17 px | 4.87 |  |
+| `UnderBody` | Hips | 124x124 | 160 mm | `crosshatch` 10t | 12.9 mm | window_bay | 9.49 px | 10.1 |  |
+| `Boots` | Legs | 124x124 | 800 mm | `crosshatch` 5t | 32.3 mm | curtain_drop | 7.83 px | 2.02 |  |
+| `HairMass` | Head | 508x380 | 245 mm | `strokes` 7t | 3.4 mm | dialoguePortrait | 4.59 px | 1.52 |  |
+| `HairStrands` | Head | 252x124 | 200 mm | `strokes` 3t | 2.4 mm | dialoguePortrait | 3.24 px | 0.93 |  |
+| `Bun` | Head | 124x124 | 100 mm | `crosshatch` 6t | 4.8 mm | dialoguePortrait | 6.58 px | 0.91 |  |
+| `HairTie` | Head | 124x124 | 50 mm | `knot` 12t | 4.8 mm | dialoguePortrait | 6.58 px | 1.82 |  |
+| `CoatTorso` | Chest | 380x252 | 486 mm | `weave` 12t | 15.3 mm | dialoguePortrait | 20.87 px | 10.19 |  |
+| `Bag` | Hips | 124x124 | 170 mm | `weave` 9t | 12.3 mm | window_bay | 9.08 px | 9.51 |  |
+| `Sleeves` | Arms | 252x124 | 675 mm | `weave` 7t | 18.8 mm | podium_register | 18.53 px | 4.87 |  |
+| `Trousers` | Legs | 252x124 | 800 mm | `strokes` 12t | 38.1 mm | curtain_drop | 9.25 px | 4.11 |  |
+| `Skirt` | Legs | 252x124 | 300 mm | `strokes` 22t | 26.2 mm | curtain_drop | 6.36 px | 10.95 |  |
+| `Lapels` | Chest | 124x124 | 120 mm | `crosshatch` 5t | 4.8 mm | dialoguePortrait | 6.58 px | 13.47 |  |
+| `Cuffs` | Arms | 124x124 | 60 mm | `stitch` 8t | 3.9 mm | podium_register | 3.82 px | 26.93 |  |
+| `FaceMarks` | Head | 508x380 | 260 mm | `ruling` 24t | 12.3 mm | dialoguePortrait | 16.69 px | 1.44 |  |
+| `ShirtFront` | Chest | 252x124 | 300 mm | `ruling` 14t | 16.7 mm | dialoguePortrait | 22.67 px | 10.95 |  |
+| `CollarTabs` | Chest | 124x124 | 70 mm | `crosshatch` 9t | 5.1 mm | dialoguePortrait | 6.91 px | 23.09 |  |
+| `Buttons` | Chest | 124x124 | 330 mm | `knot` 14t | 37.3 mm | dialoguePortrait | 50.67 px | 4.9 |  |
+
+规则四条,都能失败：
+
+1. **看得最清的取景也不到 3 px 的墨,不叫细节,叫灰。** 要么把 `pitch` 调粗,要么把它登记进 `classroom_layout.json > legibility.characterRegions`——就是环境那半边用的同一本台账:登记的取景必须**真看得见那块布**（band 的中点落在画面里）、声明的毫米数必须与纹样算出来的一致、`why` 至少 40 字、加厚之后还不删条目就判失败。现在这本账是**空的**:19 块布里最细的 `HairStrands` 在肖像里 3.24 px,过线,所以这轮没有欠账要登记。
+2. **纸要被采样,不能被拉伸。** 采样列是"一屏像素吃掉几个 sheet texel",下限 0.5。它只在**图资产生用途的那支机位**上判:Head band 判肖像（Atlas 就是为它切的）,其余判跟随机位——把 torso 拿去和 1.30 m 的肖像比,结论必然是"纸太小",而 Stage 3 故意发的是 512²,把 1024 留给一张 Unity 截图去证明需要（计划里那句原话）。两个头发块 0.91 / 0.93 就在这条线的边上,真要加纸,先加它们。
+3. **纹样不得粗过它包的部位**（一条线不叫织纹）。
+4. **forge 写的 `span` 与 rig 搭出来的身体必须对上**（容差 50 mm）。9 块能量到（`headLength`、`spine+chest+neck`、`shin+foot`…都是把 rig 那几根骨头加起来),10 块只有作者写的数,报告里明说哪几块是"写了没量"。`HairStrands` 故意留在"没量"那批里:它的布从颅顶搭到后颈,而 rig 没有"后颈"这根骨头——编一条公式去确认美术写下的数,是这条门最不该变成做的事。
+
+这一轮它当场逮到三件写歪的事,都已改：**`HairMass` 的 strokes 是 4 texel 间距,在肖像里 2.62 px**——比一笔 hair 该有的还细,而且盖在 `HairStrands`(3t) 上面,两层其实是同一层;改成 7t(4.59 px),质量层粗、发丝层细,才分得开。**`Hands` / `Boots` / `Sleeves` 的 `span` 是照着"手""鞋"写的,而那三块布实际包的是整条手臂与整条小腿**——0.11 m 应为 0.675 m、0.145 m 应为 0.80 m,毫米数一旦从错跨度推,整行像素都是猜的；`Buttons` 同理,它包的是整条门襟(0.33 m)而不是一颗纽扣。**`pitch` 的单位**：audit 原先拿"格子数 x pitch"去比 `2 x sheetTexels`,把"每格 64 texel"这一层吞掉了,数出来的是假失败/假通过；现在是 `block texels / pitch >= 2`,与 painter 同一个单位（painter 一直按 texel 画）。同一轮里 `paint_character_sheet` 学会了**按尺寸缩放 pitch/bleed**——房间那几张一直如此（`_divisor_tile`）,而图集原先只在 512 上成立,`tests/ci` 用 64/128 复现时当场炸；512 下缩放比是 1,所以已提交的字节一字未动（`sha1sum` 前后相同）。
+
+### 仍然没验证
+
+- **512² 在教室距离读起来是布还是糊,只有 Unity 能答。** 上表证的是"每个块采样到的是彼此不同的区域、尺寸对得上",不是"它好看"。要看的是三件事:袖子在跟随机位下 `weave 7t` 有没有读成织纹、`FaceMarks` 那圈近纸的排线会不会把脸弄脏、以及 `HairStrands` 0.93 会不会显出 texel 方块。
+- **`char_*.png.meta` 与 `CharacterUvAtlas.cs.meta` 是手写的**（照 `grid_paper.png.meta` 抄格式、填新 GUID）。Editor 第一次导入会不会改写它们、会不会给这四张图生成 mipmap 之外的别的默认（Read/Write、SRGB、compression),都要看一次 diff。
+- **`_BaseMap` 还是 `_MainTex`**:退回逻辑写了,但这仓库到底装的哪个 shader 只有 Unity 知道。
+- **UV 视图有了,但它是像素而不是渲染。**`python3 tools/skinned_figure_preview.py --uv docs/images/character-atlas-uv.png` 画四对图:左列是 `CharacterUvAtlas.cs` 说的格子(UV 空间,v 向上),右列是**已提交的那页 PNG**(文件第 0 行在上),上面套两圈框——实线是 forge 真正涂墨的盒子(直接调 painter 用的同一个 `region_box`),红虚线是把格子里"应当落墨的地方"搬进文件坐标的结果。两圈重合 = 翻转对得上;哪天有人把 `region_box` 的镜像改掉,实线框(跟着墨走)就会从红虚线(跟着表走)里滑出去——而 mesh 照采样、其余图集检查照过,因为审计是拿同一个函数读回自己写的字节。**这条已经有机检**,不必只看图:`tests/ci/test_texture_forge.py` 的 `test_the_painted_box_is_the_mirror_of_the_atlas_row` 逐块断言 `(y+h)·cell == size − top`。所以这张图回答的是"这块布在不在对的地方",**不**回答"在角色身上像不像布"。band 上色顺带给了第二个用处:一眼看见 `Skirt` 与 `Trousers` 同属一条腿、`Hands` 与 `Sleeves` 同属一条手臂。

@@ -14,6 +14,30 @@ namespace PostSchool.Prototype
         private const int MinimumFontSize = 20;
         private const int MaximumFontSize = 34;
 
+        /// <summary>Left and right inset of the stream inside the viewport, in canvas units.</summary>
+        private const float SidePadding = 8f;
+
+        // One codepoint that is guaranteed to be in the shipped face and to occupy exactly one
+        // full-width advance: the pitch the snap below needs is read off this line rather than assumed
+        // from the font size, because Unity takes a line's height from the face's own vertical metrics.
+        private const string PitchProbe = "\u4e00";
+
+        /// <summary>
+        /// Blank lines above and below the copy, in the stream's own units -- whole lines.
+        ///
+        /// The top one is the panel's breathing room. A padding measured in pixels cannot be used here:
+        /// the column masks its content, so the padding has to leave the *first line* whole, and any
+        /// inset that is not a multiple of the line pitch puts the mask's edge inside a line again. One
+        /// line of padding is exact at every font size and at whatever pitch the face turns out to have.
+        ///
+        /// The bottom one is the slack the snap needs. Rounding a scroll offset up to a whole line would
+        /// otherwise push the newest line below the fold, and the extra line is where that distance is
+        /// paid from instead of from the copy. tools/dialogue_panel_check.py counts these strings and
+        /// proves the range holds for every shipped script, at every size the A-/A+ controls can reach.
+        /// </summary>
+        private const string StreamHead = "\n";
+        private const string StreamTail = "\n";
+
         private readonly List<Button> _choiceButtons = new List<Button>();
         private DialogueRunner _runner;
         private Action _onStarted;
@@ -26,6 +50,7 @@ namespace PostSchool.Prototype
         private Button _advanceButton;
         private Text _advanceLabel;
         private int _fontSize = 25;
+        private float _linePitch;
         private string _lastAnnouncedNode;
 
         public bool IsActive => _panel != null && _panel.gameObject.activeSelf;
@@ -72,6 +97,7 @@ namespace PostSchool.Prototype
 
             _advanceButton = PrototypeUiFactory.CreateButton(root, "Dialogue Continue", new Vector2(0.60f, 0.055f), new Vector2(0.955f, 0.12f), "继续", AdvanceOrClose, 20);
             _advanceLabel = _advanceButton.GetComponentInChildren<Text>();
+            MeasureLinePitch();
             SetVisible(false);
         }
 
@@ -135,8 +161,8 @@ namespace PostSchool.Prototype
             contentRect.anchorMin = new Vector2(0f, 1f);
             contentRect.anchorMax = new Vector2(1f, 1f);
             contentRect.pivot = new Vector2(0.5f, 1f);
-            contentRect.offsetMin = new Vector2(8f, 0f);
-            contentRect.offsetMax = new Vector2(-8f, 0f);
+            contentRect.offsetMin = new Vector2(SidePadding, 0f);
+            contentRect.offsetMax = new Vector2(-SidePadding, 0f);
             ContentSizeFitter fitter = contentObject.GetComponent<ContentSizeFitter>();
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -200,7 +226,7 @@ namespace PostSchool.Prototype
                 AppendEntry(text, entry);
             }
 
-            _stream.text = text.ToString();
+            _stream.text = StreamHead + text + StreamTail;
             _status.text = _runner.HasLastAttributeCheck
                 ? string.Format(
                     "最近检定：{0} {1} / {2} · {3}",
@@ -228,8 +254,77 @@ namespace PostSchool.Prototype
                 _advanceLabel.text = _runner.IsFinished ? "结束对话" : "继续阅读";
             }
 
+            ScrollToLastWholeLine();
+        }
+
+        /// <summary>
+        /// The height of one line of the stream, measured from the face that ships.
+        ///
+        /// A legacy <c>Text</c> takes its line pitch from the font's vertical metrics, not from
+        /// <c>fontSize</c>: for this face the two differ by roughly a sixth. Snapping on the em would
+        /// therefore drift by several lines over a long column and re-open the very cut this method
+        /// exists to close, so the number is read once per size change from a one-character line.
+        /// </summary>
+        private void MeasureLinePitch()
+        {
+            string previous = _stream.text;
+            _stream.text = PitchProbe;
+            float measured = _stream.preferredHeight;
+            _stream.text = previous;
+            _linePitch = measured > 1f ? measured : Mathf.Max(1f, _fontSize);
+        }
+
+        /// <summary>
+        /// Show as much of the stream's end as fits, but never mid-line.
+        ///
+        /// The old line was one statement -- ``verticalNormalizedPosition = 0f`` -- and it is the whole
+        /// of the bug the owner's screenshot shows: pinning the content's bottom to the viewport's bottom
+        /// leaves the top edge anywhere inside a line, and the mask cuts the glyphs there, so the first
+        /// thing at the top of the panel was half a row of 主角 dialogue. Reading order does not survive
+        /// that, and neither does the promise that the panel's text block sits inside the panel.
+        ///
+        /// The fix is arithmetic, not a layout system: round the scroll offset *up* to a whole number of
+        /// lines. That costs up to one line of blank space at the bottom, which the trailing blank line
+        /// in the stream text absorbs, so the newest row stays readable while the top row is always a
+        /// row and not a fragment. Scroll to the top instead, and only when there is nothing to scroll.
+        /// </summary>
+        private void ScrollToLastWholeLine()
+        {
             Canvas.ForceUpdateCanvases();
-            _scroll.verticalNormalizedPosition = 0f;
+
+            RectTransform content = _scroll.content;
+            RectTransform viewport = _scroll.viewport;
+            if (content == null || viewport == null) return;
+
+            float pitch = _linePitch > 1f ? _linePitch : Mathf.Max(1f, _stream.fontSize);
+            float scrollable = content.rect.height - viewport.rect.height;
+            if (scrollable <= 0f)
+            {
+                _scroll.verticalNormalizedPosition = 1f;
+                return;
+            }
+
+            // Snap against the text, not against the scrollable height. The difference is the whole
+            // method: rounding the *scrollable* height up and then clamping it back -- which is what
+            // it looks like to do -- lands inside a line again and re-opens the cut. Against the text
+            // height, the one blank line of slack StreamTail adds is exactly the room the rounded-up
+            // offset needs to stay in range, so the newest line stays visible and the top stays clean.
+            float textHeight = content.rect.height - pitch * CountLines(StreamTail);
+            float needed = textHeight - viewport.rect.height;
+            float scrolled = needed > 0f ? Mathf.Ceil(needed / pitch) * pitch : 0f;
+            _scroll.verticalNormalizedPosition = 1f - Mathf.Min(scrolled, scrollable) / scrollable;
+        }
+
+        /// <summary>How many lines a wrapper string adds: one per newline it carries.</summary>
+        private static int CountLines(string lines)
+        {
+            int count = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i] == '\n') count++;
+            }
+
+            return count;
         }
 
         private void AppendEntry(StringBuilder output, DialogueHistoryEntry entry)
@@ -238,7 +333,12 @@ namespace PostSchool.Prototype
             if (entry.Presentation == DialoguePresentations.Speech)
             {
                 string speaker = string.IsNullOrWhiteSpace(entry.Speaker) ? "说话者" : Escape(DisplaySpeaker(entry.Speaker));
-                output.Append("<b>").Append(speaker).Append("</b>\n").Append(safeText).Append("\n\n");
+                // Colour, not <b>: the project ships one weight of Noto Sans SC, and legacy Text on a
+                // single static face renders <b> as the regular weight it already has -- emphasis that
+                // looks like a bug from inside the font. tools/font_provenance_check.py refuses <b> in
+                // shipped UI strings for exactly that reason.
+                output.Append("<color=#F3EEE4>").Append(speaker).Append("</color>\n")
+                    .Append(safeText).Append("\n\n");
             }
             else if (entry.Presentation == DialoguePresentations.PlayerChoice)
             {
@@ -279,8 +379,8 @@ namespace PostSchool.Prototype
         {
             _fontSize = Mathf.Clamp(_fontSize + delta, MinimumFontSize, MaximumFontSize);
             _stream.fontSize = _fontSize;
-            Canvas.ForceUpdateCanvases();
-            _scroll.verticalNormalizedPosition = 0f;
+            MeasureLinePitch();
+            ScrollToLastWholeLine();
         }
 
         private static string Escape(string value)

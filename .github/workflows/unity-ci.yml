@@ -38,12 +38,14 @@ jobs:
         # not collected by discover. tests/ci/test_ci_ran_everything.py guards that.
         run: python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 
-      - name: Check the paper-world sheets the room wears
+      - name: Check the paper-world sheets the room and the cast wear
         # Assets/Resources/Art/*.png are not downloaded and not hand-drawn in an external editor: they are
         # painted by this script from ClassroomArtPalette, and the audit re-reads the committed bytes. It
         # checks the properties the art direction cares about -- hard edges, a tint-neutral mean so the
         # palette stays the source of truth for hue, ink that actually reads -- and that the binding in
-        # WorldSurfaceLibrary.SheetResource is the binding the forge reasons about. Byte-for-byte
+        # WorldSurfaceLibrary.SheetResource is the binding the forge reasons about. Since stage 3 the same
+        # command also audits the character atlas: the four char_* pages, the cell rects in
+        # CharacterUvAtlas.cs, and the parts in SkinnedFigureFactory that claim them. Byte-for-byte
         # reproducibility is deliberately not gated: numpy's float64 rounding is not something a hosted
         # runner and a sandbox should be argued over in CI.
         run: python3 tools/texture_forge.py --audit
@@ -69,12 +71,37 @@ jobs:
         # planted sole is on the floor. Stdlib only.
         run: python3 tools/gait_check.py
 
+      - name: Check the character atlas and what each block is worth
+        # Stage 3's other half. The sheets are only as good as the UVs that reach them: the forge's audit
+        # (previous step) re-reads the four char_* pages and refuses a block whose ink is missing, flat, or
+        # shared with a neighbour, and this gate turns the same cell rects into pixels: what a weave on a
+        # sleeve is worth at the closest camera that can actually see a sleeve. A
+        # treatment thinner than 3 px has to be registered in classroom_layout.json's character ledger with
+        # a framing that pays for it, exactly like the room's thin marks. numpy only, which the step above
+        # already installs.
+        run: python3 tools/character_detail_budget.py --height 1080
+
       - name: Check that authored detail survives the play camera
         # Every Box(...)/Part(...) size in ClassroomBuilder.cs projected through the camera the game
         # actually plays with, at the release target. A mark under one pixel is not detail, and no C#
         # test can notice: the failure is about framing and target size, not about geometry. Stdlib
         # only, so it needs nothing installed.
         run: python3 tools/detail_legibility_check.py --height 1080
+
+      - name: Check the dialogue panel's own box
+        # The defect this gates was in the owner's screenshot: the first line of a node was cut in half by
+        # the panel's top edge. The line pitch comes from the vendored face's vertical metrics and the
+        # rect from the factory's anchors, both recomputed here -- a clip that only shows up at 566 px
+        # tall has to fail at 566 px, so this is a gate and not a comment. Stdlib only.
+        run: python3 tools/dialogue_panel_check.py
+
+      - name: Check the licensed font is still the licensed font
+        # The UI now ships a real Chinese text face, so the licence is a build input: the vendored file has
+        # to be the bytes upstream published (sha256), licence text present and unmodified, the fsType bit
+        # installable-embedded, the name records free of残留 trademark strings, and the CJK coverage the
+        # shipped dialogue actually needs. fontTools is deliberately not a dependency; tools/ttf_read.py is
+        # a stdlib reader verified against it.
+        run: python3 tools/font_provenance_check.py
 
   editmode-tests:
     name: EditMode tests (local Windows Unity 6000.3.29f1)

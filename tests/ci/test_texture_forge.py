@@ -111,6 +111,32 @@ class BindingsAgree(unittest.TestCase):
         for role in forge.surface_roles():
             self.assertIn(role, names, f"{role} is bound to a sheet but is not a SurfaceRole")
 
+    def test_the_painted_box_is_the_mirror_of_the_atlas_row(self) -> None:
+        """``region_box`` has to flip the row axis, and nothing else in this repository can tell.
+
+        The audit reads the committed bytes *through the same function the painter wrote them with*, so a
+        flip that went missing would move the art and the check together: every block would still be inked,
+        tiled, bled and distinct, and the sheet would ship upside down -- eyes sampling the shirt's ruling.
+        The mesh samples fine either way, which is what makes this an assertion about the file rather than a
+        look at a picture.
+
+        Read the identities as the two things the flip is made of: ``top`` is measured from the far end of
+        the grid, and ``bottom`` carries the bleed the geometry is not allowed to sample.
+        """
+        atlas = forge.atlas_regions()
+        size, cells, bleed = atlas["sheetTexels"], atlas["cells"], atlas["bleed"]
+        cell = size / cells
+        self.assertGreaterEqual(len(atlas["regions"]), 19, "the atlas rows were not parsed; the check "
+                                                           "would pass on nothing")
+        for region in atlas["regions"]:
+            x0, top, _x1, bottom = forge.region_box(size, cells, region, bleed)
+            self.assertEqual((region["y"] + region["h"]) * cell, size - top,
+                             f"{region['name']}: the painted row is not the atlas row mirrored, which is "
+                             "how a sheet ships upside down and every gate still passes")
+            self.assertEqual(region["y"] * cell, size - bottom - bleed,
+                             f"{region['name']}: the bottom edge lost or gained its bleed")
+            self.assertEqual(region["x"] * cell + bleed, x0, f"{region['name']}: the left edge moved")
+
     def test_every_bound_role_has_a_palette_colour(self) -> None:
         palette = forge.palette_from_repo()
         for role in forge.surface_roles():

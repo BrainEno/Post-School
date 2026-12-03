@@ -5,12 +5,20 @@ using UnityEngine;
 namespace PostSchool.Character
 {
     /// <summary>
-    /// Accumulates a skinned mesh out of rings, tubes and shells, carrying bone weights as it goes.
+    /// Accumulates a skinned mesh out of rings, tubes and shells, carrying bone weights and atlas UVs as
+    /// it goes.
     ///
     /// The point of this builder is that limbs are <em>tubes with ring topology</em>, not capsules
     /// stacked end to end: the silhouette can taper, bend and pinch at a joint, and every vertex is
     /// weighted along the way, so one continuous surface deforms instead of several primitives
     /// sliding over each other. That difference is the whole reason the figures can be animated.
+    ///
+    /// UVs come from <see cref="CharacterUvAtlas"/>: a part names its region with
+    /// <see cref="BeginUvRegion"/> and every 0-1 coordinate the primitives below produce is mapped into
+    /// that region's sub-rectangle. That mapping is stage 3's first item -- without it every part tiled
+    /// the whole sheet and the sleeve wore the face's art -- and it is why a mesh with an unregioned
+    /// vertex is refused rather than quietly tiled: the failure mode of a forgotten call is a part that
+    /// looks fine in a viewport and wears the wrong cloth.
     /// </summary>
     public sealed class SkinnedMeshBuilder
     {
@@ -20,7 +28,19 @@ namespace PostSchool.Character
         private readonly List<BoneWeight4> _weights = new List<BoneWeight4>();
         private readonly List<List<int>> _submeshes = new List<List<int>>();
 
+        // The region every following vertex maps into. No region means no art: see BeginUvRegion.
+        private string _uvRegion;
+        private Rect _uvSampleRect;
+        private int _unregionedVertices;
+        private readonly List<string> _claims = new List<string>();
+
         public int VertexCount => _vertices.Count;
+
+        /// <summary>Regions this builder has been told about, in the order they were opened.</summary>
+        public IReadOnlyList<string> RegionClaims => _claims;
+
+        /// <summary>Vertices written while no region was active. A build with any of these is refused.</summary>
+        public int UnregionedVertexCount => _unregionedVertices;
 
         public int TriangleCount
         {
@@ -49,6 +69,59 @@ namespace PostSchool.Character
         private int _currentSurface;
 
         /// <summary>
+        /// Points every following vertex at one region of the surface's sheet.
+        ///
+        /// Two refusals, both of which are art-direction failures rather than taste: a name that is not
+        /// in the table, and a region claimed under the wrong surface -- a <c>Coat</c> region opened while
+        /// the builder is writing the <c>Skin</c> submesh would sample a sheet the material does not wear,
+        /// which renders as the wrong garment's ink with no error anywhere. The atlas is the only place
+        /// either fact is written, so both are checked here and the forge's audit checks the same table
+        /// against the sheets.
+        /// </summary>
+        public void BeginUvRegion(string regionName)
+        {
+            CharacterUvRegion region;
+            if (!CharacterUvAtlas.TryGet(regionName, out region))
+            {
+                throw new ArgumentException(
+                    $"\u201c{regionName}\u201d is not in CharacterUvAtlas. A part with no region gets no art, " +
+                    "so add it to the table and to tools/texture_forge.py's treatment list, or fix the name.");
+            }
+
+            if ((int)region.Surface != _currentSurface)
+            {
+                throw new InvalidOperationException(
+                    $"{regionName} belongs to {region.Surface}, but the builder is writing " +
+                    $"{(CharacterSurface)_currentSurface}. The part would sample a sheet its material " +
+                    "does not wear.");
+            }
+
+            _uvRegion = regionName;
+            _uvSampleRect = region.SampleRect;
+            _claims.Add(regionName);
+        }
+
+        /// <summary>
+        /// Maps a primitive's own 0-1 coordinates into the active region, inside the bleed margin.
+        ///
+        /// A primitive always draws itself in unit space -- that is what makes a tube a tube -- and the
+        /// region is what decides which patch of paper it wears. Nothing may be added to <c>_uvs</c>
+        /// except through here.
+        /// </summary>
+        private Vector2 MapUv(Vector2 unit)
+        {
+            if (_uvRegion == null)
+            {
+                _unregionedVertices++;
+                return unit;
+            }
+
+            return new Vector2(
+                _uvSampleRect.xMin + unit.x * _uvSampleRect.width,
+                _uvSampleRect.yMin + unit.y * _uvSampleRect.height);
+        }
+
+        /// <summary>
         /// A standalone box (a bag, a shoe block) placed and rotated in figure space, with one weight per
         /// corner. Kept here so every hard shape goes through the same weight-carrying path as the tubes.
         /// </summary>
@@ -64,7 +137,7 @@ namespace PostSchool.Character
                 Vector3 rotated = rotation * corner;
                 _vertices.Add(center + rotated);
                 _normals.Add(rotated.normalized);
-                _uvs.Add(new Vector2((i & 1) == 0 ? 0f : 1f, (i & 2) == 0 ? 0f : 1f));
+                _uvs.Add(MapUv(new Vector2((i & 1) == 0 ? 0f : 1f, (i & 2) == 0 ? 0f : 1f)));
                 _weights.Add(weight);
             }
 
@@ -100,7 +173,7 @@ namespace PostSchool.Character
                     Vector3 offset = (right * (Mathf.Cos(angle) * squashX) + up * (Mathf.Sin(angle) * squashZ)) * radii[ring];
                     _vertices.Add(spine[ring] + offset);
                     _normals.Add(offset.sqrMagnitude > 1e-10f ? offset.normalized : right);
-                    _uvs.Add(new Vector2(side / (float)sides, ring / (float)(ringCount - 1)));
+                    _uvs.Add(MapUv(new Vector2(side / (float)sides, ring / (float)(ringCount - 1))));
                     _weights.Add(ringWeights[ring]);
                 }
             }
@@ -148,7 +221,7 @@ namespace PostSchool.Character
                     Vector3 position = center + local;
                     _vertices.Add(position);
                     _normals.Add(Vector3.Scale(unit, new Vector3(1f / Mathf.Max(radius.x, 1e-4f), 1f / Mathf.Max(radius.y, 1e-4f), 1f / Mathf.Max(radius.z, 1e-4f))).normalized);
-                    _uvs.Add(new Vector2(lon / (float)longitude, 1f - lat / (float)latitude));
+                    _uvs.Add(MapUv(new Vector2(lon / (float)longitude, 1f - lat / (float)latitude)));
                     _weights.Add(weightAt(position));
                 }
             }
@@ -193,10 +266,10 @@ namespace PostSchool.Character
                 _weights.Add(weight);
             }
 
-            _uvs.Add(new Vector2(0f, 0f));
-            _uvs.Add(new Vector2(1f, 0f));
-            _uvs.Add(new Vector2(1f, 1f));
-            _uvs.Add(new Vector2(0f, 1f));
+            _uvs.Add(MapUv(new Vector2(0f, 0f)));
+            _uvs.Add(MapUv(new Vector2(1f, 0f)));
+            _uvs.Add(MapUv(new Vector2(1f, 1f)));
+            _uvs.Add(MapUv(new Vector2(0f, 1f)));
 
             AddTriangle(startIndex, startIndex + 2, startIndex + 1);
             AddTriangle(startIndex, startIndex + 3, startIndex + 2);
@@ -214,7 +287,7 @@ namespace PostSchool.Character
                     (i & 4) == 0 ? -halfExtents.z : halfExtents.z);
                 _vertices.Add(center + corner);
                 _normals.Add(corner.normalized);
-                _uvs.Add(new Vector2((i & 1) == 0 ? 0f : 1f, (i & 2) == 0 ? 0f : 1f));
+                _uvs.Add(MapUv(new Vector2((i & 1) == 0 ? 0f : 1f, (i & 2) == 0 ? 0f : 1f)));
                 _weights.Add(weight);
             }
 
@@ -257,6 +330,15 @@ namespace PostSchool.Character
         public Mesh Build(string meshName, bool recalculateNormals = true)
         {
             if (_vertices.Count == 0) throw new InvalidOperationException($"Mesh '{meshName}' has no geometry.");
+
+            if (_unregionedVertices > 0)
+            {
+                throw new InvalidOperationException(
+                    $"{meshName}: {_unregionedVertices} vertices were written with no atlas region active. " +
+                    "Every part has to name its region (CharacterUvAtlas) -- a part that does not is the " +
+                    "old bug back again, one part tiling the whole sheet and wearing whatever art the " +
+                    "previous part left.");
+            }
 
             Mesh mesh = new Mesh { name = meshName };
             if (_vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -331,7 +413,7 @@ namespace PostSchool.Character
             int centerIndex = _vertices.Count;
             _vertices.Add(tip);
             _normals.Add((tip - center).normalized);
-            _uvs.Add(new Vector2(0.5f, 0.5f));
+            _uvs.Add(MapUv(new Vector2(0.5f, 0.5f)));
             _weights.Add(weight);
 
             for (int side = 0; side < sides; side++)
