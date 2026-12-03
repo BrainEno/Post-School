@@ -204,6 +204,9 @@ namespace PostSchool.Character
             BuildLegsSkin(builder, field, proportions);
             BuildPelvisSkin(builder, field, proportions);
             BuildArmsSkin(builder, field, proportions);
+            // Hands used to be mittens: one tube, capped, and nothing in the cast could open a hand or
+            // hold anything. The finger planes live on their own bone so a grip is a rotation.
+            BuildFingers(builder, field, proportions);
             BuildHeadSkin(builder, field, proportions);
 
             builder.BeginSurface(CharacterSurface.Hair);
@@ -404,7 +407,6 @@ namespace PostSchool.Character
             if (role == FigureRole.Protagonist)
             {
                 // One eye a slit, the other a hollow. Two different ages sharing one face.
-                AddFaceMark(builder, p, -0.032f, eyeY, 0.022f, 0.004f, headWeight);
                 HeadShells(p, out Vector3 protagonistSkull, out _, out _, out _);
                 if (TryFaceSurface(p, protagonistSkull.y + eyeY, 0.034f, out Vector3 hollowAt))
                 {
@@ -417,15 +419,42 @@ namespace PostSchool.Character
                 AddFaceMark(builder, p, 0.004f, -p.headLength * 0.02f, 0.0035f, p.headLength * 0.33f, headWeight);
                 AddFaceMark(builder, p, 0.021f, -p.headLength * 0.17f, 0.0028f, p.headLength * 0.13f, headWeight);
 
-                // Mouth: a short line, drawn low so the face reads as long.
-                AddFaceMark(builder, p, 0.002f, -p.headLength * 0.24f, 0.019f, 0.003f, headWeight);
+                // Mouth: a short line, drawn low so the face reads as long. It rides the jaw bone rather
+                // than the head, which is the whole reason a line of dialogue can open his face: the mark
+                // is the lower lip's shadow, and when the jaw turns the shadow moves with it.
+                AddFaceMark(builder, p, 0.002f, -p.headLength * 0.24f, 0.019f, 0.003f,
+                    field.Single(HumanoidBones.Jaw));
+
+                // The eyes, one on each bone, plus lids that close over them. The hollow under the right
+                // eye stays head-weighted: a socket is a dent in the skull, not something the eye does.
+                AddFaceMark(builder, p, -0.032f, eyeY, 0.022f, 0.004f, field.Single(HumanoidBones.EyeLeft));
+                AddFaceMark(builder, p, -0.032f, eyeY + p.headLength * 0.031f, 0.025f, 0.0022f,
+                    field.Single(HumanoidBones.LidLeft));
+                AddFaceMark(builder, p, 0.034f, eyeY + p.headLength * 0.031f, 0.025f, 0.0022f,
+                    field.Single(HumanoidBones.LidRight));
             }
             else if (role == FigureRole.ClassmateQ)
             {
-                // Q's face is almost blank: two level marks and a mouth that is exactly horizontal.
-                AddFaceMark(builder, p, -0.03f, eyeY, 0.018f, 0.003f, headWeight);
-                AddFaceMark(builder, p, 0.03f, eyeY, 0.018f, 0.003f, headWeight);
-                AddFaceMark(builder, p, 0f, -p.headLength * 0.2f, 0.017f, 0.0025f, headWeight);
+                // Q's face is almost blank: two level marks and a mouth that is exactly horizontal. The
+                // marks are still flat quads --- the drawn face is the house style and a sculpted eye would
+                // be the only rounded thing on him --- but each one now rides its own bone, so the blink
+                // and the gaze have something to turn. This is the trick the reference cast gets from
+                // painting on a still head: the paint does not have to be a volume to be an expression, it
+                // has to be able to move.
+                BoneWeight4 leftEyeWeight = field.Single(HumanoidBones.EyeLeft);
+                BoneWeight4 rightEyeWeight = field.Single(HumanoidBones.EyeRight);
+                BoneWeight4 jawWeight = field.Single(HumanoidBones.Jaw);
+
+                AddFaceMark(builder, p, -0.03f, eyeY, 0.018f, 0.003f, leftEyeWeight);
+                AddFaceMark(builder, p, 0.03f, eyeY, 0.018f, 0.003f, rightEyeWeight);
+                AddFaceMark(builder, p, 0f, -p.headLength * 0.2f, 0.017f, 0.0025f, jawWeight);
+
+                // Lids, over the marks they close on. They are wider than the eye by 4 mm because a lid
+                // that fits the eye exactly vanishes at the one moment it has to be seen.
+                AddFaceMark(builder, p, -0.03f, eyeY + p.headLength * 0.030f, 0.022f, 0.0022f,
+                    field.Single(HumanoidBones.LidLeft));
+                AddFaceMark(builder, p, 0.03f, eyeY + p.headLength * 0.030f, 0.022f, 0.0022f,
+                    field.Single(HumanoidBones.LidRight));
             }
             else if (role == FigureRole.TeacherB)
             {
@@ -807,6 +836,7 @@ namespace PostSchool.Character
             {
                 case FigureRole.Protagonist:
                     BuildCoatSkirt(builder, field, p);
+                    // Opens its own Bag surface and closes it back to Coat; see BuildBag.
                     BuildBag(builder, field, p);
                     BuildSleeveBand(builder, field, p);
                     BuildSuitJacket(builder, field, p);
@@ -1100,18 +1130,204 @@ namespace PostSchool.Character
             }
         }
 
+        /// <summary>
+        /// Where a hand has to be to carry the bag by its handle, in the rest frame.
+        ///
+        /// One method owns the number because two used to: the mesh author put the loop wherever it looked
+        /// right and a pose author reached for a handle nobody had measured, which is how "he holds his bag"
+        /// becomes "his fingers are 9 cm inside a box". Both <c>tools/character_anatomy_check.py</c> and
+        /// <c>tests/ci/test_character_anatomy.py</c> read this line, so the loop and the reach cannot drift
+        /// apart without a gate going red.
+        /// </summary>
+        public static Vector3 BagHandleRestPosition(HumanoidProportions p)
+        {
+            Vector3 chest = p.RestPosition(HumanoidBones.Chest);
+            float depth = p.chestDepth;
+            return chest + new Vector3(0f, p.headLength * 0.44f, -depth * 1.62f);
+        }
+
+        /// <summary>
+        /// The deep-blue canvas backpack the script names, built as cloth worn by the body rather than as a
+        /// prop standing in the room.
+        ///
+        /// Three constraints, in the order they hurt when ignored:
+        ///
+        ///   - it is its own surface, so the canvas can be navy while the coat stays grey. <c>BeginSurface</c>
+        ///     is opened here and handed back to <c>Coat</c> at the end: the caller is mid-way through the
+        ///     coat block, and <c>BeginUvRegion</c> refuses a region whose sheet the current material does
+        ///     not wear, so forgetting the hand-back is an exception at build time rather than wrong cloth;
+        ///   - it is carried, so it hangs off the shoulder line and not off the hips. A sack weighted to the
+        ///     hips stays put while the torso turns, which reads as the straps being sawn through; the Chest
+        ///     with a little Spine underneath it means leaning on a desk drags the bag with the back;
+        ///   - it has to look soft. A box alone is a briefcase. The taper comes from two boxes of different
+        ///     width and height, the open mouth from a capped tube across the top, and the flap from
+        ///     standing a few millimetres off the sack on a fold line --- that gap is the whole reason a
+        ///     flat quad reads as a piece of cloth laid over an opening.
+        /// </summary>
+        /// <summary>
+        /// Three planes a hand, on the <c>Fingers_L/R</c> bones.
+        ///
+        /// The cast is drawn in flat cloth, so a real finger (a tube with joints) would be the only
+        /// rounded thing on the figure and would read as a glove stuffed with sausages. What carries the
+        /// acting instead is that the hand has two states: the planes fan from the wrist, they share one
+        /// bone, and <c>HumanoidFaceClip</c> / the hold poses rotate that bone. Closed, they disappear
+        /// into the mitten of the palm and the silhouette is exactly what it was; open, they are three
+        /// bright lines that read as a hand letting go of a bag strap.
+        ///
+        /// Weighted to the hand as well as to the fingers --- 0.32 of it --- so a wrist bend drags the
+        /// fan with it. A finger weighted only to its own bone stays where it was authored while the hand
+        /// turns, which is the classic "hand detached at the wrist" artefact.
+        /// </summary>
+        private static void BuildFingers(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
+        {
+            builder.BeginUvRegion(CharacterUvRegions.Hands);
+
+            for (int side = 0; side < 2; side++)
+            {
+                bool left = side == 0;
+                string hand = left ? HumanoidBones.HandLeft : HumanoidBones.HandRight;
+                string fore = left ? HumanoidBones.ForearmLeft : HumanoidBones.ForearmRight;
+                string fingerBone = left ? HumanoidBones.FingersLeft : HumanoidBones.FingersRight;
+
+                BoneWeight4 fingerWeight = field.Blend(fingerBone, hand, 0.68f, 0.32f);
+                Vector3 wrist = p.RestPosition(hand);
+                Vector3 elbow = p.RestPosition(fore);
+                Vector3 outwards = (wrist - elbow).normalized;
+                float sign = left ? -1f : 1f;
+                float length = p.headLength * 0.13f;
+
+                for (int finger = 0; finger < 3; finger++)
+                {
+                    // Spread the fan over about 26 degrees, and start each finger a little off the wrist
+                    // so the three of them read as separate instead of as one comb.
+                    float spread = (finger - 1) * 13f;
+                    Vector3 root = wrist + outwards * (p.headLength * 0.045f)
+                        + Vector3.up * (0.004f * finger);
+                    Quaternion splay = Quaternion.Euler(0f, sign * spread, sign * 8f);
+                    builder.AddOrientedBox(root + splay * (Vector3.forward * (length * 0.55f)),
+                        new Vector3(0.0055f, 0.0034f, length * 0.55f), splay, fingerWeight);
+                }
+
+                // The thumb, on the inside of the hand and shorter: the digit that makes a grip visible.
+                Vector3 thumbRoot = wrist + outwards * (p.headLength * 0.02f)
+                    + new Vector3(sign * -0.012f, 0.002f, 0.004f);
+                builder.AddOrientedBox(thumbRoot + Vector3.forward * (length * 0.30f),
+                    new Vector3(0.0050f, 0.0036f, length * 0.34f),
+                    Quaternion.Euler(0f, sign * 34f, sign * 22f), fingerWeight);
+            }
+        }
+
         private static void BuildBag(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginSurface(CharacterSurface.Bag);
             builder.BeginUvRegion(CharacterUvRegions.Bag);
-            // The bag is a separate object in the world; here it is hips-weighted geometry so the
-            // silhouette carries it without a second renderer.
-            Vector3 hips = p.RestPosition(HumanoidBones.Hips);
-            BoneWeight4 hipsWeight = field.Single(HumanoidBones.Hips);
-            Vector3 bag = hips + new Vector3(-0.152f, -0.07f, -0.05f);
 
-            builder.AddBox(bag, new Vector3(0.072f, 0.082f, 0.042f), hipsWeight);
-            builder.AddQuad(bag + new Vector3(0f, 0.058f, 0.044f), Vector3.right, Vector3.up, 0.07f, 0.028f, hipsWeight, 0.001f);
-            builder.AddBox(bag + new Vector3(0f, 0.088f, 0f), new Vector3(0.008f, 0.055f, 0.04f), hipsWeight);
+            Vector3 chest = p.RestPosition(HumanoidBones.Chest);
+            Vector3 hips = p.RestPosition(HumanoidBones.Hips);
+            BoneWeight4 torsoWeight = field.Blend(HumanoidBones.Chest, HumanoidBones.Spine, 0.72f, 0.28f);
+            BoneWeight4 overWeight = field.Blend(HumanoidBones.Chest, HumanoidBones.ShoulderRight, 0.6f, 0.4f);
+
+            float halfWidth = p.ShoulderWidth * 0.31f;
+            float depth = p.chestDepth;
+            float head = p.headLength;
+
+            // The sack: fuller at the top, because the load sits against the shoulder blades, and slanted
+            // so its face follows the curve of a back rather than standing off it square.
+            Vector3 lower = Vector3.Lerp(chest, hips, 0.58f) + new Vector3(0f, -head * 0.04f, -depth * 1.42f);
+            Vector3 upper = Vector3.Lerp(chest, hips, 0.04f) + new Vector3(0f, 0f, -depth * 1.58f);
+
+            builder.AddOrientedBox(lower, new Vector3(halfWidth * 0.94f, head * 0.26f, depth * 0.34f),
+                Quaternion.Euler(-5f, 0f, 0f), torsoWeight);
+            builder.AddOrientedBox(upper, new Vector3(halfWidth, head * 0.19f, depth * 0.30f),
+                Quaternion.Euler(-11f, 0f, 0f), torsoWeight);
+
+            // The mouth of the sack, a cylinder across the top so the bag opens instead of being a lid
+            // glued to a box.
+            Vector3 mouth = upper + new Vector3(0f, head * 0.16f, depth * 0.06f);
+            builder.AddTube(
+                new List<Vector3>
+                {
+                    mouth + new Vector3(-halfWidth * 0.84f, 0f, 0f),
+                    mouth + new Vector3(halfWidth * 0.84f, 0f, 0f),
+                },
+                new List<float> { head * 0.095f, head * 0.095f },
+                new List<BoneWeight4> { torsoWeight, torsoWeight },
+                10, capStart: true, capEnd: true);
+
+            // The flap, laid over the mouth and standing off it. The drawstring ridge under it is the part
+            // that sells it: cloth gathered before the flap goes down is a line of small folds, and the
+            // two quads are those folds at two heights.
+            Vector3 flap = mouth + new Vector3(0f, head * 0.05f, depth * 0.40f);
+            builder.AddOrientedBox(flap, new Vector3(halfWidth * 0.99f, head * 0.014f, depth * 0.44f),
+                Quaternion.Euler(13f, 0f, 0f), torsoWeight);
+            builder.AddQuad(flap + new Vector3(0f, -head * 0.016f, depth * 0.40f),
+                Vector3.right, Vector3.up, halfWidth * 0.94f, head * 0.026f, torsoWeight, 0.0014f);
+            builder.AddQuad(mouth + new Vector3(0f, -head * 0.030f, depth * 0.36f),
+                Vector3.right, Vector3.up, halfWidth * 0.72f, head * 0.008f, torsoWeight, 0.0010f);
+
+            // The front pocket and its stitch line. Two quads 8 mm apart in height is a pocket; one is a
+            // stripe, which is the difference this whole method exists to get right.
+            Vector3 pocket = lower + new Vector3(0f, -head * 0.01f, depth * 0.30f);
+            builder.AddOrientedBox(pocket, new Vector3(halfWidth * 0.64f, head * 0.13f, depth * 0.10f),
+                Quaternion.Euler(-5f, 0f, 0f), torsoWeight);
+            builder.AddQuad(pocket + new Vector3(0f, head * 0.13f, depth * 0.095f),
+                Vector3.right, Vector3.up, halfWidth * 0.60f, 0.0024f, torsoWeight, 0.0006f);
+
+            // The top handle, at exactly the height BagHandleRestPosition publishes.
+            Vector3 handle = BagHandleRestPosition(p);
+            builder.AddTube(
+                new List<Vector3>
+                {
+                    upper + new Vector3(-halfWidth * 0.26f, head * 0.13f, 0f),
+                    handle,
+                    upper + new Vector3(halfWidth * 0.26f, head * 0.13f, 0f),
+                },
+                new List<float> { 0.0085f, 0.0072f, 0.0085f },
+                new List<BoneWeight4> { torsoWeight, torsoWeight, torsoWeight },
+                8, capStart: false, capEnd: false);
+
+            // The straps, over the shoulders and down the front of the chest. Each is weighted to the
+            // shoulder it passes, which is what keeps them on through QTurn and the walk clips.
+            for (int side = 0; side < 2; side++)
+            {
+                bool left = side == 0;
+                float sign = left ? -1f : 1f;
+                string shoulder = left ? HumanoidBones.ShoulderLeft : HumanoidBones.ShoulderRight;
+                BoneWeight4 strapWeight = field.Blend(HumanoidBones.Chest, shoulder, 0.55f, 0.45f);
+
+                Vector3 over = Vector3.Lerp(upper, chest, 0.40f)
+                    + new Vector3(sign * halfWidth * 0.60f, head * 0.05f, 0f);
+                Vector3 front = chest + new Vector3(sign * p.ShoulderWidth * 0.16f, -head * 0.10f, depth * 0.96f);
+                Vector3 waist = Vector3.Lerp(chest, hips, 0.50f)
+                    + new Vector3(sign * halfWidth * 0.48f, 0f, depth * 0.62f);
+
+                builder.AddTube(
+                    new List<Vector3> { over, front, waist },
+                    new List<float> { 0.0175f, 0.0165f, 0.0150f },
+                    new List<BoneWeight4> { overWeight, strapWeight, strapWeight },
+                    8, capStart: false, capEnd: false);
+
+                // The adjuster buckle, half a chest below the shoulder. It is written into the shirt's
+                // submesh because that is where the cast keeps its hard bright edges --- Buttons is a
+                // Shirt-surface block, and BeginUvRegion refuses a block whose sheet the material on the
+                // slot does not wear, so an "accent" surface of its own would be an exception at build time
+                // rather than a brighter buckle.
+                builder.BeginSurface(CharacterSurface.Shirt);
+                builder.BeginUvRegion(CharacterUvRegions.Buttons);
+                builder.AddOrientedBox(Vector3.Lerp(front, waist, 0.42f),
+                    new Vector3(0.0135f, 0.0075f, 0.0055f), Quaternion.Euler(-18f, 0f, sign * 6f), strapWeight);
+                builder.BeginSurface(CharacterSurface.Bag);
+                builder.BeginUvRegion(CharacterUvRegions.Bag);
+            }
+
+            // The base, a shade wider than the sack above it, because a bag that stands up on a floor has
+            // a bottom.
+            builder.AddOrientedBox(lower + new Vector3(0f, -head * 0.26f, -depth * 0.03f),
+                new Vector3(halfWidth * 0.92f, head * 0.042f, depth * 0.32f),
+                Quaternion.Euler(7f, 0f, 0f), torsoWeight);
+
+            // Hand the builder back to the surface its caller was writing. Load-bearing, not ceremony.
+            builder.BeginSurface(CharacterSurface.Coat);
         }
 
         private static void BuildSleeveBand(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)

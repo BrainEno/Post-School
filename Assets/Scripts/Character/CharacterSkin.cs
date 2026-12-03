@@ -13,18 +13,32 @@ namespace PostSchool.Character
         Hair = 1,
         Coat = 2,
         Shirt = 3,
+
+        /// <summary>
+        /// The canvas a figure carries: the protagonist's navy backpack. Its own surface because it needs
+        /// its own dye --- the sheets are multiplied, never tinted, so "deep blue" has to be a material and
+        /// not painted ink --- while it still reads the <c>char_coat</c> page for its weave. Two surfaces on
+        /// one page is deliberate: the page is paper, the material is dye.
+        /// </summary>
+        Bag = 4,
+        Accent = 5,
     }
 
     /// <summary>Material set for one skinned character: body, hair, cloth and the single accent.</summary>
     public sealed class CharacterSkin
     {
-        public CharacterSkin(Material body, Material hair, Material coat, Material shirt, Material accent)
+        public CharacterSkin(Material body, Material hair, Material coat, Material shirt, Material accent,
+                             Material bag = null)
         {
             Body = body ?? throw new ArgumentNullException(nameof(body));
             Hair = hair ?? throw new ArgumentNullException(nameof(hair));
             Coat = coat ?? throw new ArgumentNullException(nameof(coat));
             Shirt = shirt ?? throw new ArgumentNullException(nameof(shirt));
             Accent = accent ?? throw new ArgumentNullException(nameof(accent));
+            // Optional on purpose: a figure that carries nothing has no bag material, and the slot falls
+            // back to the coat rather than to the body, so a missing bag is a slightly wrong cloth colour and
+            // never a skin-coloured backpack.
+            Bag = bag ?? coat;
         }
 
         public Material Body { get; }
@@ -32,6 +46,9 @@ namespace PostSchool.Character
         public Material Coat { get; }
         public Material Shirt { get; }
         public Material Accent { get; }
+
+        /// <summary>The backpack's cloth. Never null: see the constructor's fallback.</summary>
+        public Material Bag { get; }
 
         /// <summary>Materials in <see cref="CharacterSurface"/> order, padded with the body material.</summary>
         public Material[] ToMaterials(int submeshCount)
@@ -46,6 +63,8 @@ namespace PostSchool.Character
                     case CharacterSurface.Hair: materials[i] = Hair; break;
                     case CharacterSurface.Coat: materials[i] = Coat; break;
                     case CharacterSurface.Shirt: materials[i] = Shirt; break;
+                    case CharacterSurface.Bag: materials[i] = Bag; break;
+                    case CharacterSurface.Accent: materials[i] = Accent; break;
                     default: materials[i] = Body; break;
                 }
             }
@@ -76,6 +95,16 @@ namespace PostSchool.Character
         public static readonly Color ProtagonistCoat = Hex("7E6A55");
         public static readonly Color ProtagonistShirt = Hex("EFE8D6");
         public static readonly Color ProtagonistAccent = Hex("B8442F");
+
+        /// <summary>
+        /// The deep blue canvas backpack, and the one saturated colour on this figure that is not a mark.
+        ///
+        /// 0.196 grey against the protagonist's coat at 0.430 --- separated by far more than the 0.06 rule
+        /// the cast is held to, which is what lets a navy bag read as a thing carried rather than as another
+        /// dark mass on an already dark figure. Q and N carry nothing, and the script says so, so their
+        /// palettes have no bag colour at all: a fourth figure with a bag is one line here and nothing else.
+        /// </summary>
+        public static readonly Color ProtagonistBag = Hex("27344F");
 
         // Q: desaturated green-grey, pale, and a hair value two steps lighter than the protagonist's.
         public static readonly Color ClassmateSkin = Hex("C2B49C");
@@ -123,13 +152,15 @@ namespace PostSchool.Character
         /// </summary>
         public readonly struct FigurePalette
         {
-            public FigurePalette(Color skin, Color hair, Color coat, Color shirt, Color accent)
+            public FigurePalette(Color skin, Color hair, Color coat, Color shirt, Color accent,
+                                 Color bag = default)
             {
                 Skin = skin;
                 Hair = hair;
                 Coat = coat;
                 Shirt = shirt;
                 Accent = accent;
+                Bag = bag;
             }
 
             public Color Skin { get; }
@@ -137,6 +168,14 @@ namespace PostSchool.Character
             public Color Coat { get; }
             public Color Shirt { get; }
             public Color Accent { get; }
+
+            /// <summary>
+            /// The canvas a figure carries. <c>default</c> means "carries nothing", which
+            /// <see cref="WorldSurfaceLibrary.CreateCharacterSkin"/> reads as "no bag material, no bag
+            /// geometry": the absence is a fact in the palette rather than a null at a call site or a
+            /// boolean on a mesh builder.
+            /// </summary>
+            public Color Bag { get; }
         }
 
         /// <summary>The colour set for a silhouette. Every <see cref="FigureRole"/> must be answered here.</summary>
@@ -145,7 +184,8 @@ namespace PostSchool.Character
             switch (role)
             {
                 case FigureRole.Protagonist:
-                    return new FigurePalette(ProtagonistSkin, ProtagonistHair, ProtagonistCoat, ProtagonistShirt, ProtagonistAccent);
+                    return new FigurePalette(ProtagonistSkin, ProtagonistHair, ProtagonistCoat, ProtagonistShirt,
+                        ProtagonistAccent, ProtagonistBag);
                 case FigureRole.ClassmateQ:
                     return new FigurePalette(ClassmateSkin, ClassmateHair, ClassmateCoat, ClassmateShirt, ClassmateAccent);
                 case FigureRole.TeacherN:

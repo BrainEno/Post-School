@@ -125,6 +125,20 @@ namespace PostSchool.Prototype
         /// </summary>
         public event Action<string> NodeShown;
 
+        /// <summary>
+        /// How long the line currently on screen is, in characters. Nothing in the presenter needs this and
+        /// everything that animates a mouth does: the alternative is a lip-flap on a fixed timer, which is
+        /// what a face does when the animation and the text are not allowed to know about each other. Zero
+        /// when no line is showing, so a caller can fall back rather than divide by a blank.
+        /// </summary>
+        public int CurrentLineLength => _currentLineLength;
+
+        /// <summary>The speaker of the line on screen, verbatim from the script, or empty.</summary>
+        public string CurrentSpeaker => _currentSpeaker;
+
+        private int _currentLineLength;
+        private string _currentSpeaker = string.Empty;
+
         public void Begin()
         {
             if (IsActive) return;
@@ -211,6 +225,12 @@ namespace PostSchool.Prototype
         private void AnnounceNode()
         {
             string id = _runner != null && _runner.Current != null ? _runner.Current.id : null;
+            _currentLineLength = _runner != null && _runner.Current != null
+                ? (_runner.Current.text == null ? 0 : _runner.Current.text.Length)
+                : 0;
+            _currentSpeaker = _runner != null && _runner.Current != null
+                ? (_runner.Current.speaker ?? string.Empty)
+                : string.Empty;
             if (string.IsNullOrEmpty(id) || id == _lastAnnouncedNode) return;
             _lastAnnouncedNode = id;
             NodeShown?.Invoke(id);

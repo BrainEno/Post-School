@@ -57,6 +57,12 @@ namespace PostSchool.Prototype
         private CharacterController _playerCharacterController;
         private SkinnedFigure _protagonist;
         private HumanoidAnimator _protagonistAnimator;
+        // One face driver per figure, on purpose: the whole point of the profiles is that no two of them
+        // are alike, so there is nothing to share and no shared clock that could synchronise a blink.
+        private HumanoidFaceDriver _protagonistFace;
+        private HumanoidFaceDriver _qFace;
+        private HumanoidFaceDriver _teacherFace;
+        private HumanoidFaceDriver _imaginedFace;
         private SkinnedFigure _qFigure;
 
         /// <summary>The dialogue portrait, cut to while a panel is open (docs/VISUAL_FIDELITY_PLAN.md stage 1).</summary>
@@ -81,7 +87,13 @@ namespace PostSchool.Prototype
         private static readonly Vector3 QDestination = new Vector3(-1.9f, 0f, -0.1f);
 
         /// <summary>The set square on the podium, which one authored line tells Q to look at.</summary>
-        private static readonly Vector3 SetSquarePosition = new Vector3(2.1f, 0f, 2.9f);
+        /// <summary>
+        /// The mark the ruler's trigger is centred on when there is no layout to read. It used to be the
+        /// only copy of the ruler's position, which is why it could disagree with the podium; now
+        /// <see cref="ClassroomBuilder.SetSquareRestPosition"/> is the copy that matters and this is a
+        /// fallback for a headless build. Kept in the same file so the two cannot be read apart.
+        /// </summary>
+        private static readonly Vector3 SetSquarePosition = new Vector3(0f, 0f, 0f);
 
         /// <summary>The yaw Q is created with, before he walks to the desk.</summary>
         private const float ClassmateQFacing = 128f;
@@ -137,10 +149,19 @@ namespace PostSchool.Prototype
             CreateClassmateQ(new Vector3(-2.9f, 0f, 1.1f), ClassmateQFacing);
             CreateTeacherN();
             CreateImaginedTeacherB();
-            CreateInspectable("schoolbag", "书包（占位）", "【占位说明，待作者审定】这里可以检查书包。", PrimitiveType.Cube,
-                new Vector3(-1.62f, 0.24f, 0.5f), new Vector3(0.5f, 0.42f, 0.34f), _surfaces.Surface(SurfaceRole.Ink));
-            CreateInspectable("set_square", "三角尺（占位）", "【占位说明，待作者审定】这里可以检查一件课堂物品。", PrimitiveType.Cube,
-                new Vector3(SetSquarePosition.x, 0.79f, SetSquarePosition.z), new Vector3(0.62f, 0.05f, 0.14f), _surfaces.Surface(SurfaceRole.Paper));
+            // Neither prop is a cube any more, so neither owns a visible mesh here: the bag is geometry on
+            // the protagonist's own back (SkinnedFigureFactory.BuildBag) and the ruler is geometry on the
+            // lectern (ClassroomBuilder.BuildSetSquare). What the room needs from this file is only the
+            // reach — an invisible trigger with a stable id, parented to the thing it inspects so it
+            // cannot be left behind by the object it belongs to.
+            CreateInspectableVolume("schoolbag", "书包",
+                "【待作者审定】深蓝的帆布，洗到起毛。侧袋里插着一支没盖笔帽的笔，笔杆上咬过的牙印还在。",
+                _playerCharacterController.transform,
+                BagVolumeLocalPosition(), new Vector3(0.54f, 0.48f, 0.34f));
+            CreateInspectableVolume("set_square", "三角尺",
+                "【待作者审定】三十度那一角磨得发亮，尺面上五道刻度是用刻刀补的，补得歪。",
+                null, ClassroomBuilder.SetSquareRestPosition(_layout),
+                new Vector3(0.30f, 0.18f, 0.10f));
             // No "classroom_exit" placeholder: the curtain now occupies that doorway, and two triggers
             // in the same gap would fight over the interaction raycast.
 
@@ -362,6 +383,7 @@ namespace PostSchool.Prototype
             _qStudentRoot = _qFigure.Root;
             _qAnimator = _qStudentRoot.gameObject.AddComponent<HumanoidAnimator>();
             _qAnimator.Initialize(_qFigure);
+            _qFace = BindFaceDriver(_qStudentRoot.gameObject, _qFigure, FigureRole.ClassmateQ, _qFace);
             _qAnimator.ClipFinished -= HandleQBeatFinished;
             _qAnimator.ClipFinished += HandleQBeatFinished;
 
@@ -418,6 +440,7 @@ namespace PostSchool.Prototype
             _teacherRoot = _teacherFigure.Root;
             _teacherAnimator = _teacherRoot.gameObject.AddComponent<HumanoidAnimator>();
             _teacherAnimator.Initialize(_teacherFigure);
+            _teacherFace = BindFaceDriver(_teacherRoot.gameObject, _teacherFigure, FigureRole.TeacherN, _teacherFace);
             _teacherIdleClip = HumanoidClips.TeacherAtPodiumIdle();
             _teacherWalkClip = HumanoidClips.Walk(HumanoidGaits.Teacher(), HumanoidProportions.TeacherN());
 
@@ -475,6 +498,8 @@ namespace PostSchool.Prototype
                 _surfaces.CreateCharacterSkin(FigureRole.TeacherB));
 
             _imaginedTeacherRoot = _imaginedTeacherB.Root;
+            _imaginedFace = BindFaceDriver(_imaginedTeacherB.Root.gameObject, _imaginedTeacherB,
+                FigureRole.TeacherB, _imaginedFace);
 
             // The stretch: taller, narrower, and a little deeper than she should be. Applied to the
             // figure's own transform so the mesh and the bones agree and the skinning stays valid.
@@ -581,6 +606,11 @@ namespace PostSchool.Prototype
         /// </summary>
         private void OnDialogueNodeShown(string nodeId)
         {
+            // Every face hears every node: the speaker gets a jaw envelope and the listener turns its eyes
+            // toward whoever has the floor. This runs before the scene guard below because the guard belongs
+            // to Q's body beats, and a face does not stop because a beat is not scheduled.
+            ForwardNodeToFaces(nodeId);
+
             if (_activeScene != QuizScene.ClassroomOpening) return;
             if (_qAnimator == null || _qIdleClip == null) return;
 
@@ -617,6 +647,49 @@ namespace PostSchool.Prototype
         }
 
         /// <summary>
+        /// Hands the current line to every face in the scene. Null-safe and table-free on purpose: a figure that
+        /// has not been built yet (N's scene runs without Q, the curtain runs without anybody) must not
+        /// make a line of dialogue throw, and the failure mode of a missing driver is a still face rather
+        /// than a crash.
+        /// </summary>
+        private void ForwardNodeToFaces(string nodeId)
+        {
+            int characters = CurrentDialogueLineLength();
+            string speaker = _dialoguePresenter != null ? _dialoguePresenter.CurrentSpeaker : string.Empty;
+            _protagonistFace?.NotifyLine(speaker, characters);
+            _qFace?.NotifyLine(speaker, characters);
+            _teacherFace?.NotifyLine(speaker, characters);
+            _imaginedFace?.NotifyLine(speaker, characters);
+        }
+
+        /// <summary>
+        /// The length of the line being shown, or 0 when nothing is on screen. A profile falls back to its
+        /// authored cadence when it gets 0, which is what happens in N's scene until the presenter exposes
+        /// the node text here.
+        /// </summary>
+        private int CurrentDialogueLineLength()
+        {
+            if (_dialoguePresenter == null) return 0;
+            return _dialoguePresenter.CurrentLineLength;
+        }
+
+        /// <summary>
+        /// Puts a face on a figure, once. Kept as a method because four figures do the same three lines and
+        /// a fourth copy of "forgot to unsubscribe" is how a scene ends up with two drivers blinking at
+        /// each other on the same bones.
+        /// </summary>
+        private static HumanoidFaceDriver BindFaceDriver(GameObject owner, SkinnedFigure figure, FigureRole role,
+                                                         HumanoidFaceDriver existing)
+        {
+            if (owner == null || figure == null) return existing;
+
+            HumanoidFaceDriver driver = owner.GetComponent<HumanoidFaceDriver>();
+            if (driver == null) driver = owner.AddComponent<HumanoidFaceDriver>();
+            driver.Configure(figure, HumanoidFaceClip.Profile.ForRole(role));
+            return driver;
+        }
+
+        /// <summary>
         /// How far Q has to turn, in degrees, to face the set square from where he comes to a stop.
         /// Negative is to his right. Derived from the two objects rather than typed, so moving either
         /// the prop or his mark cannot leave him staring at the wrong piece of the room.
@@ -630,7 +703,8 @@ namespace PostSchool.Prototype
             toPlayer.y = 0f;
             float approachYaw = Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg;
 
-            Vector3 toTarget = SetSquarePosition - QDestination;
+            Vector3 square = _layout != null ? ClassroomBuilder.SetSquareRestPosition(_layout) : SetSquarePosition;
+            Vector3 toTarget = square - QDestination;
             float targetYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
 
             return Mathf.DeltaAngle(approachYaw, targetYaw);
@@ -758,6 +832,7 @@ namespace PostSchool.Prototype
                 _surfaces.CreateCharacterSkin(FigureRole.Protagonist));
             _protagonistAnimator = player.AddComponent<HumanoidAnimator>();
             _protagonistAnimator.Initialize(_protagonist);
+            _protagonistFace = BindFaceDriver(player, _protagonist, FigureRole.Protagonist, _protagonistFace);
 
             _wakeClip = HumanoidClips.WakeFromDesk();
             _idleClip = HumanoidClips.StandingIdle();
@@ -851,6 +926,54 @@ namespace PostSchool.Prototype
             _fixedShots.Configure(followCamera, _layout, player.transform);
         }
 
+        /// <summary>
+        /// Where the bag’s trigger sits, in the player’s local frame.
+        ///
+        /// The figure hangs 1 m below the capsule’s centre (see <c>CreatePlayerAndCamera</c>), and the
+        /// canvas sack is authored around <see cref="SkinnedFigureFactory.BagHandleRestPosition"/>, so the
+        /// one honest way to place this volume is to ask the model where its own bag is and shift by the
+        /// pivot. Typed numbers here were 12 cm off on the first try, which is more than the bag is wide.
+        /// </summary>
+        private static Vector3 BagVolumeLocalPosition()
+        {
+            HumanoidProportions p = HumanoidProportions.Protagonist();
+            Vector3 handle = SkinnedFigureFactory.BagHandleRestPosition(p);
+            return new Vector3(handle.x, handle.y - p.headLength * 0.62f - 1f, handle.z - p.chestDepth * 0.10f);
+        }
+
+        /// <summary>
+        /// An inspectable that is a volume rather than an object.
+        ///
+        /// The props this slice shows are parts of other meshes — a bag worn by a character, a ruler
+        /// leaning on a lectern — and a second renderer on top of them is how you get a cube inside a
+        /// backpack. So the interaction is a trigger box and nothing else, and where a parent is given it
+        /// is parented, so the reach moves with the thing it reaches for.
+        /// </summary>
+        private void CreateInspectableVolume(string id, string displayName, string description, Transform parent,
+                                              Vector3 position, Vector3 size)
+        {
+            GameObject volume = new GameObject(displayName);
+            if (parent != null) volume.transform.SetParent(parent, false);
+
+            if (parent != null) volume.transform.localPosition = position;
+            else volume.transform.position = position;
+
+            BoxCollider trigger = volume.AddComponent<BoxCollider>();
+            trigger.size = size;
+            trigger.isTrigger = true;
+
+            volume.SetActive(false);
+            Inspectable inspectable = volume.AddComponent<Inspectable>();
+            inspectable.Configure(id, displayName, description);
+            inspectable.Inspected += OnInspectableUsed;
+            volume.SetActive(true);
+        }
+
+        /// <summary>
+        /// The old shape-drawing overload, kept for a prop that has no geometry of its own yet. Every use
+        /// of it should be listed in docs/CLASSROOM_ART.md's placeholder table; if it is not, it is a prop
+        /// nobody decided to draw.
+        /// </summary>
         private void CreateInspectable(string id, string displayName, string description, PrimitiveType primitiveType, Vector3 position, Vector3 scale, Material material)
         {
             GameObject prop = GameObject.CreatePrimitive(primitiveType);

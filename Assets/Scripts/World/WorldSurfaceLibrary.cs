@@ -132,6 +132,15 @@ namespace PostSchool.World
             Material shirt = Create(role + " Shirt", palette.Shirt, 0.04f, 0f);
             Material accent = Create(role + " Accent", palette.Accent, 0.12f, 0f);
 
+            // A figure that carries nothing has no bag colour in its palette and so gets no material at all:
+            // the absence is read off the palette, so the mesh builder's "does this role have a bag" test is
+            // one comparison rather than a fourth boolean argument.
+            Material bag = palette.Bag == default(Color) ? null : Create(role + " Bag", palette.Bag, 0.05f, 0f);
+            if (bag != null)
+            {
+                BindCharacterSheet(bag, CharacterSurface.Bag);
+            }
+
             // Stage 3's atlas UV only says something if a sheet is bound to wear it: the mesh now
             // samples a different block of paper per part, and with no sheet on the material every block
             // is the same flat colour. Same arrangement as the room -- the palette owns hue, the sheet
@@ -142,7 +151,7 @@ namespace PostSchool.World
             BindCharacterSheet(coat, CharacterSurface.Coat);
             BindCharacterSheet(shirt, CharacterSurface.Shirt);
 
-            return new CharacterSkin(body, hair, coat, shirt, accent);
+            return new CharacterSkin(body, hair, coat, shirt, accent, bag);
         }
 
         private readonly HashSet<string> _warnedSheets = new HashSet<string>();

@@ -81,6 +81,16 @@ jobs:
         # already installs.
         run: python3 tools/character_detail_budget.py --height 1080
 
+      - name: Check the cast's face, hands and what they carry
+        # The 3D cast grew seven bones this round (jaw, two eyes, two lids, two hands) and a backpack that
+        # is a surface of its own. None of it can be looked at here: what a sandbox can do is read the C#
+        # and re-measure the claims -- every bone hung off the right parent and placed in head-lengths or
+        # hand-lengths rather than metres, every UV region written under the surface whose sheet it wears
+        # (the mistake the atlas refuses at runtime and nobody would notice until a sleeve wore a face),
+        # the bag hanging off the shoulders it is strapped to, the handle inside the arm's reach, and the
+        # four face profiles being four schedules whose speakers exist in the shipped dialogue files.
+        run: python3 tools/character_anatomy_check.py --verbose
+
       - name: Check that authored detail survives the play camera
         # Every Box(...)/Part(...) size in ClassroomBuilder.cs projected through the camera the game
         # actually plays with, at the release target. A mark under one pixel is not detail, and no C#

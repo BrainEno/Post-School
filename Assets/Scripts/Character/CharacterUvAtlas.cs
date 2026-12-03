@@ -169,7 +169,10 @@ namespace PostSchool.Character
             // wraps an arm, ruling where cloth hangs, and a block each for the lapel and the stitched
             // edge at a cuff or hem.
             new CharacterUvRegion(CharacterUvRegions.CoatTorso, CharacterSurface.Coat, CharacterUvBand.Chest, 0, 2, 4, 6),
-            new CharacterUvRegion(CharacterUvRegions.Bag, CharacterSurface.Coat, CharacterUvBand.Hips, 0, 0, 4, 2),
+            // The bag wears the coat page's weave but its own material, so the region's surface is Bag: that
+            // is what makes BeginUvRegion's "region belongs to the current surface" refusal fire if the mesh
+            // ever opens the wrong submesh here.
+            new CharacterUvRegion(CharacterUvRegions.Bag, CharacterSurface.Bag, CharacterUvBand.Hips, 0, 0, 4, 2),
             new CharacterUvRegion(CharacterUvRegions.Sleeves, CharacterSurface.Coat, CharacterUvBand.Arms, 4, 4, 2, 4),
             new CharacterUvRegion(CharacterUvRegions.Trousers, CharacterSurface.Coat, CharacterUvBand.Legs, 6, 4, 2, 4),
             new CharacterUvRegion(CharacterUvRegions.Skirt, CharacterSurface.Coat, CharacterUvBand.Legs, 4, 0, 2, 4),
@@ -243,6 +246,9 @@ namespace PostSchool.Character
                 case CharacterSurface.Hair: return "char_hair";
                 case CharacterSurface.Coat: return "char_coat";
                 case CharacterSurface.Shirt: return "char_marks";
+                // Dyed by its own material, papered by the coat page: two surfaces, one sheet, because the
+                // sheet is a weave and not a garment.
+                case CharacterSurface.Bag: return "char_coat";
                 default: return null;
             }
         }
@@ -276,7 +282,11 @@ namespace PostSchool.Character
         public const string Lapels = "Lapels";
         public const string Cuffs = "Cuffs";
 
-        /// <summary>The shoulder bag: a box on the hip, canvas rather than coat cloth.</summary>
+        /// <summary>
+        /// The backpack's canvas. One block for the whole object — sack, flap, pocket, straps — because the
+        /// weave is the same weave wherever it is, and because a second block would cost the atlas a row of
+        /// detail it spends better on the face.
+        /// </summary>
         public const string Bag = "Bag";
 
         public const string FaceMarks = "FaceMarks";
