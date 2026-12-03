@@ -126,12 +126,55 @@ namespace PostSchool.World
             // The colours come from the role table, not from a boolean: a figure added to FigureRole
             // without a palette now fails here, loudly, instead of silently being painted as Q.
             CharacterSkinPalette.FigurePalette palette = CharacterSkinPalette.ForRole(role);
-            return new CharacterSkin(
-                Create(role + " Body", palette.Skin, 0.06f, 0f),
-                Create(role + " Hair", palette.Hair, 0.1f, 0f),
-                Create(role + " Coat", palette.Coat, 0.05f, 0f),
-                Create(role + " Shirt", palette.Shirt, 0.04f, 0f),
-                Create(role + " Accent", palette.Accent, 0.12f, 0f));
+            Material body = Create(role + " Body", palette.Skin, 0.06f, 0f);
+            Material hair = Create(role + " Hair", palette.Hair, 0.1f, 0f);
+            Material coat = Create(role + " Coat", palette.Coat, 0.05f, 0f);
+            Material shirt = Create(role + " Shirt", palette.Shirt, 0.04f, 0f);
+            Material accent = Create(role + " Accent", palette.Accent, 0.12f, 0f);
+
+            // Stage 3's atlas UV only says something if a sheet is bound to wear it: the mesh now
+            // samples a different block of paper per part, and with no sheet on the material every block
+            // is the same flat colour. Same arrangement as the room -- the palette owns hue, the sheet
+            // owns value -- and the same rule that a missing file degrades to flat colour instead of
+            // breaking the build.
+            BindCharacterSheet(body, CharacterSurface.Skin);
+            BindCharacterSheet(hair, CharacterSurface.Hair);
+            BindCharacterSheet(coat, CharacterSurface.Coat);
+            BindCharacterSheet(shirt, CharacterSurface.Shirt);
+
+            return new CharacterSkin(body, hair, coat, shirt, accent);
+        }
+
+        private readonly HashSet<string> _warnedSheets = new HashSet<string>();
+
+        /// <summary>
+        /// Binds the sheet a skinned surface was authored to wear, named by
+        /// <see cref="CharacterUvAtlas.SheetResource"/>. tools/texture_forge.py owns the other copy of
+        /// that mapping and its --audit fails when the two disagree, exactly as it does for the room's
+        /// <see cref="SheetResource"/>.
+        /// </summary>
+        private void BindCharacterSheet(Material material, CharacterSurface surface)
+        {
+            string resource = CharacterUvAtlas.SheetResource(surface);
+            if (string.IsNullOrEmpty(resource)) return;
+
+            Texture2D texture = Resources.Load<Texture2D>(ArtFolder + "/" + resource);
+            if (texture == null)
+            {
+                // Not swallowed: a figure without its sheets is the old flat look, and the only way to
+                // tell the two apart at a glance is a line in the player-visible log.
+                if (_warnedSheets.Add(resource))
+                {
+                    Debug.LogWarning(
+                        $"No forged sheet at Resources/{ArtFolder}/{resource}.png; the figure's " +
+                        $"{surface} surface stays flat colour. Generate the sheets with " +
+                        "`python3 tools/texture_forge.py --paint`.");
+                }
+
+                return;
+            }
+
+            BindBaseMap(material, texture);
         }
 
         /// <summary>
@@ -170,6 +213,16 @@ namespace PostSchool.World
             Texture2D texture = Resources.Load<Texture2D>(ArtFolder + "/" + resource);
             if (texture == null) return false;
 
+            return BindBaseMap(material, texture);
+        }
+
+        /// <summary>
+        /// Puts a sheet in whichever base-colour slot the active shader exposes. One copy for the room's
+        /// surfaces and the figures', because URP names the slot <c>_BaseMap</c> and the built-in pipeline
+        /// names it <c>_MainTex</c>, and a sheet bound to neither is a sheet that does not exist.
+        /// </summary>
+        private static bool BindBaseMap(Material material, Texture2D texture)
+        {
             if (material.HasProperty("_BaseMap"))
             {
                 material.SetTexture("_BaseMap", texture);

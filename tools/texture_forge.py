@@ -42,6 +42,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ART_DIR = ROOT / "Assets" / "Resources" / "Art"
 PALETTE_FILE = ROOT / "Assets" / "Scripts" / "World" / "ClassroomArtPalette.cs"
 SURFACE_LIB = ROOT / "Assets" / "Scripts" / "World" / "WorldSurfaceLibrary.cs"
+ATLAS_FILE = ROOT / "Assets" / "Scripts" / "Character" / "CharacterUvAtlas.cs"
+FIGURE_FACTORY = ROOT / "Assets" / "Scripts" / "Character" / "SkinnedFigureFactory.cs"
+CHARACTER_PALETTE_FILE = ROOT / "Assets" / "Scripts" / "Character" / "CharacterSkin.cs"
 DEFAULT_SIZE = 512
 
 # --- the bounds the audit enforces -------------------------------------------------------------
@@ -69,6 +72,22 @@ CHROMA_DRIFT = 3.0
 # A cut-out's silhouette must be a hard scissor edge: at most this many pixels of alpha ramp.
 CUT_EDGE_RAMP_PX = 1
 CUT_MIN_COVERAGE = 0.25
+
+# --- the character sheets: one block of paper per body part ---------------------------------------
+#
+# The room wears one pattern per face; a figure needs several patterns at once, and stage 3's atlas UV
+# (Assets/Scripts/Character/CharacterUvAtlas.cs) is what makes that possible. The rules below are the
+# atlas half of the same contract: a region may not overlap its neighbour, may not be smaller than two
+# pitches of its own treatment, may not leave its bleed margin inked, and may not be the same value as
+# its neighbours -- a sheet whose blocks are all the same grey is the pre-atlas bug wearing a table.
+REGION_INK_FLOOR = 0.02       # a block with no ink in it is a region nothing will ever see
+REGION_MIN_PITCH = 2          # texels per stroke: one texel is gone at any mip level past the first
+REGION_MIN_REPEATS = 2        # a pattern has to repeat inside its block or it is a smudge, not a weave
+REGION_MEAN_SPREAD = 0.02     # ...and two blocks have to differ by at least this much, or the atlas is
+                              # decorative: the whole point of a per-part rect is that a sleeve is not a face
+REGION_HUE_DRIFT_DEGREES = 2.0  # ...and multiplying may take light away, but not change what colour it is
+REGION_LEVELS = 6             # distinct values one region may be built from: the ladder, not a gradient
+ATLAS_CELLS = 8               # the grid CharacterUvAtlas authors rects in; 64 cells to a sheet
 
 # --- the sheets --------------------------------------------------------------------------------
 
@@ -212,6 +231,84 @@ def _hash2(x: np.ndarray, y: np.ndarray, seed: int) -> np.ndarray:
 # -- recipes -------------------------------------------------------------------------------------
 
 
+# --- painting an atlas sheet -----------------------------------------------------------------------
+
+
+def region_box(size: int, cells: int, region: dict, bleed: int) -> tuple[int, int, int, int]:
+    """A region's cell rect, as image columns and rows, with the bleed margin taken off.
+
+    The row axis is flipped: PNG row 0 is the top of the image and Unity samples v from the bottom, so
+    a block authored at UV y=0 has to be painted in the last rows of the file. Get that wrong and the
+    parts trade art -- the eyes wear the shirt's ruling while the shirt wears the face's -- which every
+    geometry check in this repository still passes, because none of them looks at where a texel came from.
+    """
+    cell = size / cells
+    x0 = int(round(region["x"] * cell)) + bleed
+    x1 = int(round((region["x"] + region["w"]) * cell)) - bleed
+    top = size - int(round((region["y"] + region["h"]) * cell))
+    bottom = size - int(round(region["y"] * cell))
+    return x0, top, x1, bottom - bleed
+
+
+def paint_region(sheet: Sheet, treatment: str, box: tuple[int, int, int, int], pitch: int,
+                 level: float, duty: float = 0.25) -> None:
+    """Draw one block's treatment inside its own rect, hard-edged and in the shared value ladder."""
+    x0, y0, x1, y1 = box
+    width, height = x1 - x0, y1 - y0
+    if width < pitch * 2 or height < pitch * 2:
+        raise SystemExit(f"region {box} is smaller than two repeats of a {pitch} texel treatment")
+
+    if treatment in ("ruling", "strokes"):
+        sheet.hatch(x0, x1, y0, y1, pitch, level, vertical=treatment == "strokes", duty=duty)
+        return
+    if treatment == "crosshatch":
+        sheet.hatch(x0, x1, y0, y1, pitch, level, vertical=False, duty=duty)
+        sheet.hatch(x0, x1, y0, y1, pitch, level, vertical=True, duty=duty)
+        return
+    if treatment == "weave":
+        x, y = sheet._grid()
+        inside = (x >= x0) & (x < x1) & (y >= y0) & (y < y1)
+        heavy = level - 0.035
+        sheet.paint(inside & ((x % pitch == 0) | (y % pitch == 0)), level)
+        sheet.paint(inside & ((x % (pitch * 2) == 0) | (y % (pitch * 2) == 0)), heavy)
+        return
+    if treatment == "stitch":
+        # A seam is a line of dashes, not a band: two rows of ink with paper between them, which is what
+        # survives being 40 mm tall on a cuff at a classroom distance.
+        mid = (y0 + y1) // 2
+        sheet.hatch(x0, x1, mid - pitch, mid - pitch + 2, pitch, level, vertical=False, duty=0.5)
+        sheet.hatch(x0, x1, mid + pitch - 2, mid + pitch + 2, pitch, level, vertical=False, duty=0.5)
+        return
+    if treatment == "knot":
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        sheet.blot(cx, cy, width * 0.42, height * 0.42, level, power=4)
+        sheet.blot(cx - width * 0.10, cy - height * 0.10, width * 0.12, height * 0.12, 1.0, power=2)
+        return
+    raise SystemExit(f"no treatment named {treatment!r} in this forge")
+
+
+def paint_character_sheet(surface: str, size: int, atlas: dict | None = None,
+                          regions: dict[str, dict] | None = None) -> Sheet:
+    """One sheet, every body part in its own block, and paper in the bleed margins between them."""
+    atlas = atlas or atlas_regions()
+    regions = regions or character_regions()
+    sheet = Sheet(size)
+    # The rows are authored at the sheet size the C# declares, and a pitch is only meaningful relative to
+    # it: paint the same table at 128 with 12-texel ruling and every block holds one stripe instead of a
+    # weave. So pitch and bleed travel with the canvas, exactly as the room's sheets do -- and at 512 the
+    # scale is one, which is what keeps the committed bytes reproducible.
+    scale = size / float(atlas["sheetTexels"])
+    bleed = max(1, int(round(atlas["bleed"] * scale)))
+    for region in atlas["regions"]:
+        if region["surface"] != surface:
+            continue
+        spec = regions[region["name"]]
+        box = region_box(size, atlas["cells"], region, bleed)
+        pitch = max(2, int(round(spec["pitch"] * scale)))
+        paint_region(sheet, spec["treatment"], box, pitch, spec["level"], spec.get("duty", 0.25))
+    return sheet
+
+
 def grid_paper(size: int) -> Sheet:
     """方格纸: sixteen squares to the sheet, a heavier line every second one.
 
@@ -331,6 +428,30 @@ SHEETS = {
         "mean_min": 0.80, "mean_max": 1.005,
         "note": "\u9ed1\u677f \u2014 eraser sweeps left at full palette",
     },
+    "char_skin": {
+        "fn": lambda size: paint_character_sheet("Skin", size), "tile_cm": 0.0, "tiled": False,
+        "mean_min": 0.90, "mean_max": 1.005, "atlas": "Skin",
+        "bind": "CharacterUvAtlas.SheetResource (fidelity plan stage 3)",
+        "note": "\u808c\u80a4\u7d19 \u2014 atlas: head, hands, boots, pedestal",
+    },
+    "char_hair": {
+        "fn": lambda size: paint_character_sheet("Hair", size), "tile_cm": 0.0, "tiled": False,
+        "mean_min": 0.88, "mean_max": 1.005, "atlas": "Hair",
+        "bind": "CharacterUvAtlas.SheetResource (fidelity plan stage 3)",
+        "note": "\u9aea\u7d19 \u2014 atlas: mass, strands, bun, tie",
+    },
+    "char_coat": {
+        "fn": lambda size: paint_character_sheet("Coat", size), "tile_cm": 0.0, "tiled": False,
+        "mean_min": 0.86, "mean_max": 1.005, "atlas": "Coat",
+        "bind": "CharacterUvAtlas.SheetResource (fidelity plan stage 3)",
+        "note": "\u8863\u7269\u7d19 \u2014 atlas: torso, sleeves, trousers, skirt, lapel, cuff, bag",
+    },
+    "char_marks": {
+        "fn": lambda size: paint_character_sheet("Shirt", size), "tile_cm": 0.0, "tiled": False,
+        "mean_min": 0.90, "mean_max": 1.005, "atlas": "Shirt",
+        "bind": "CharacterUvAtlas.SheetResource (fidelity plan stage 3)",
+        "note": "\u6392\u7dda\u886c\u886b\u7d19 \u2014 atlas: drawn marks stay near paper, cloth takes ink",
+    },
     "cut_paper": {
         "fn": cut_paper, "tile_cm": 0.0, "tiled": False,
         "mean_min": 0.90, "mean_max": 1.005,
@@ -355,6 +476,107 @@ def surface_roles() -> dict[str, str]:
         "Wainscot": "hatch_ramp",
         "Curtain": "hatch_ramp",
         "Blackboard": "slate_board",
+    }
+
+
+def atlas_regions(atlas_file: Path = ATLAS_FILE) -> dict:
+    """Read the part-to-block table out of the C# the builder uses.
+
+    The rects are not copied into Python. A budget held twice drifts, and the drift shows up as a sheet
+    whose art sits somewhere other than the part that asked for it -- which looks like a bad texture and
+    is really two tables that no longer agree. Parsing the rows is what lets this audit hold the geometry
+    and the art to one set of numbers.
+    """
+    text = atlas_file.read_text(encoding="utf-8")
+    marker = "private static readonly List<CharacterUvRegion> _regions"
+    if marker not in text:
+        raise SystemExit(f"{atlas_file}: no `{marker}` table here, so this is not the atlas file the audit "
+                         "reads. An unreadable input is reported as one, and never as a verdict about the "
+                         "art")
+    start = text.index(marker)
+    end = text.find("/// <summary>Every authored region", start)
+    if end < 0:
+        raise SystemExit(f"{atlas_file}: the region table has no closing doc comment, so the rows below it "
+                         "cannot be found without guessing where they stop")
+    body = text[start:end]
+    constants = dict(re.findall(r'public const string (\w+)\s*=\s*"([^"]+)"', text))
+    rows = re.findall(
+        r"new CharacterUvRegion\(CharacterUvRegions\.(\w+), CharacterSurface\.(\w+), "
+        r"CharacterUvBand\.(\w+), (\d+), (\d+), (\d+), (\d+)\)", body)
+    if not rows:
+        raise SystemExit(f"{atlas_file}: no `new CharacterUvRegion(...)` rows to audit -- either the "
+                         "table is empty or its rows are not written in the form the audit reads")
+    out = []
+    for name, surface, band, x, y, w, h in rows:
+        out.append({"name": constants.get(name, name), "const": name, "surface": surface, "band": band,
+                    "x": int(x), "y": int(y), "w": int(w), "h": int(h)})
+    sheet_edge = re.search(r"public const int SheetTexels\s*=\s*(\d+)", text)
+    cells = re.search(r"public const int Cells\s*=\s*(\d+)", text)
+    bleed = re.search(r"public const int BleedTexels\s*=\s*(\d+)", text)
+    return [{
+        "regions": out,
+        "bands": sorted({row["band"] for row in out}),
+        "sheetTexels": int(sheet_edge.group(1)) if sheet_edge else DEFAULT_SIZE,
+        "cells": int(cells.group(1)) if cells else ATLAS_CELLS,
+        "bleed": int(bleed.group(1)) if bleed else 2,
+    }][0]
+
+
+def character_bindings(atlas_file: Path = ATLAS_FILE) -> dict[str, str]:
+    """Parse CharacterUvAtlas.SheetResource's ``case CharacterSurface.X: return "sheet";`` table."""
+    text = atlas_file.read_text(encoding="utf-8")
+    start = text.index("public static string SheetResource(CharacterSurface surface)")
+    body = text[start:text.index("\n    }", start)]
+    found = {}
+    for surface, sheet in re.findall(r'case\s+CharacterSurface\.(\w+)\s*:\s*return\s+"(\w+)"', body):
+        found[surface] = sheet
+    if not found:
+        raise SystemExit(f"{atlas_file}: no CharacterSurface bindings in SheetResource; the atlas would "
+                         "ship sheets nothing asks for")
+    return found
+
+
+def character_regions() -> dict[str, str]:
+    """Which block of which sheet each body part wears, on the forge's side of the contract.
+
+    ``pitch`` is in texels and ``duty`` how much of a pitch a stroke takes, so a block's ink -- and not
+    only its level -- is what separates a pleated skirt from a woven torso; ``level`` comes off the shared
+    pencil ladder, because a sheet that gradients is a sheet the audit refuses. ``span`` is the metres of
+    body the block is stretched across, which is what converts a pitch in texels into a feature size in
+    millimetres for tools/character_detail_budget.py -- the character half of the same budget the room's
+    marks are held to.
+    """
+    return {
+        # Skin: the body's own paper. Light, and denser where a hand or a boot is.
+        "Head": {"treatment": "ruling", "pitch": 12, "duty": 0.3, "level": 0.93, "span": 0.26},
+        "Hands": {"treatment": "crosshatch", "pitch": 8, "duty": 0.24, "level": 0.90, "span": 0.675},
+        "Boots": {"treatment": "crosshatch", "pitch": 5, "duty": 0.28, "level": 0.84, "span": 0.80},
+        "UnderBody": {"treatment": "crosshatch", "pitch": 10, "duty": 0.2, "level": 0.92, "span": 0.16},
+
+        # Hair: direction is the whole content, so every block here is strokes along one axis.
+        "HairMass": {"treatment": "strokes", "pitch": 7, "duty": 0.35, "level": 0.86, "span": 0.245},
+        "HairStrands": {"treatment": "strokes", "pitch": 3, "duty": 0.4, "level": 0.80, "span": 0.20},
+        "Bun": {"treatment": "crosshatch", "pitch": 6, "duty": 0.26, "level": 0.86, "span": 0.10},
+        "HairTie": {"treatment": "knot", "pitch": 12, "duty": 0.25, "level": 0.78, "span": 0.05},
+
+        # Coat: cloth. A weave where the body is, ruling where it hangs, a fold at the lapel, a stitch
+        # line at the cuff, and canvas on the bag -- five different acts on one garment sheet, which is
+        # the thing the pre-atlas mesh could not do at all.
+        "CoatTorso": {"treatment": "weave", "pitch": 12, "duty": 0.25, "level": 0.92, "span": 0.48},
+        "Sleeves": {"treatment": "weave", "pitch": 7, "duty": 0.22, "level": 0.945, "span": 0.675},
+        "Trousers": {"treatment": "strokes", "pitch": 12, "duty": 0.3, "level": 0.90, "span": 0.80},
+        "Skirt": {"treatment": "strokes", "pitch": 22, "duty": 0.45, "level": 0.82, "span": 0.30},
+        "Lapels": {"treatment": "crosshatch", "pitch": 5, "duty": 0.3, "level": 0.84, "span": 0.12},
+        "Cuffs": {"treatment": "stitch", "pitch": 8, "duty": 0.5, "level": 0.78, "span": 0.06},
+        "Bag": {"treatment": "weave", "pitch": 9, "duty": 0.3, "level": 0.88, "span": 0.17},
+
+        # The drawn marks and the shirt. FaceMarks stays near paper on purpose: the marks read because
+        # the palette colour behind them is the lightest in the cast, so darkening this block would put
+        # the eyes and brows away. The other three are cloth and are allowed ink.
+        "FaceMarks": {"treatment": "ruling", "pitch": 24, "duty": 0.2, "level": 0.975, "span": 0.26},
+        "ShirtFront": {"treatment": "ruling", "pitch": 14, "duty": 0.28, "level": 0.93, "span": 0.30},
+        "CollarTabs": {"treatment": "crosshatch", "pitch": 9, "duty": 0.24, "level": 0.90, "span": 0.07},
+        "Buttons": {"treatment": "knot", "pitch": 14, "duty": 0.25, "level": 0.80, "span": 0.33},
     }
 
 
@@ -650,6 +872,8 @@ def audit(size: int, art_dir: Path, palette: dict[str, tuple[float, float, float
         if name not in used and not spec.get("bind"):
             rows.append({"sheet": name, "issues": ["no SurfaceRole binds this sheet; it will never be seen"]})
 
+    rows.extend(audit_atlas(size, art_dir))
+
     code = csharp_bindings()
     wanted = surface_roles()
     for role in sorted(set(code) | set(wanted)):
@@ -661,6 +885,209 @@ def audit(size: int, art_dir: Path, palette: dict[str, tuple[float, float, float
                     f"{code.get(role) or 'nothing'} while the forge says {wanted.get(role) or 'nothing'}"
                 ],
             })
+    return rows
+
+
+# --- auditing the atlas ----------------------------------------------------------------------------
+
+
+def method_bodies(text: str) -> dict[str, str]:
+    """Every ``private static ... NAME(...)`` body in a file, keyed by name, braces matched."""
+    out: dict[str, str] = {}
+    for match in re.finditer(r"private\s+static\s+[\w<>\[\],\s]+?\s(\w+)\s*\([^;]*?\)\s*(?:\n\s*)*\{",
+                             text):
+        start = text.index("{", match.end() - 1)
+        depth = 0
+        for i in range(start, len(text)):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    out[match.group(1)] = text[start:i + 1]
+                    break
+    return out
+
+
+def factory_regions(factory_file: Path = FIGURE_FACTORY) -> dict:
+    """Which region each part claims, read out of the builder calls in SkinnedFigureFactory.
+
+    The atlas only means anything if every part is *in* it, so this is checked at the level the plan
+    cares about: a method that adds geometry before naming a region would tile the whole sheet again, and
+    that is the exact bug stage 3 was opened to close. A helper that adds geometry without a region is
+    allowed only when every method that calls it has one -- AddFaceMark draws on a face that already
+    declared its block.
+    """
+    text = factory_file.read_text(encoding="utf-8")
+    bodies = method_bodies(text)
+    claims: dict[str, list[str]] = {}
+    problems: list[str] = []
+    geometry = re.compile(r"builder\.(Add(?:OrientedBox|Box|Quad|Tube|Ellipsoid))\(")
+    region_call = re.compile(r"BeginUvRegion\(CharacterUvRegions\.(\w+)\)")
+
+    for name, body in bodies.items():
+        current = None
+        unregioned = 0
+        for line in body.splitlines():
+            found = region_call.search(line)
+            if found:
+                current = found.group(1)
+                claims.setdefault(current, []).append(name)
+                continue
+            if geometry.search(line) and current is None:
+                unregioned += 1
+        # A method that never names a region is judged below, by whoever calls it; a method that names
+        # one *after* it started writing is the bug this gate exists for, and it is judged here.
+        if unregioned and current is not None:
+            problems.append(f"{shown(factory_file)}: {name} writes {unregioned} vertices before naming "
+                            "an atlas region, so those parts tile the whole sheet")
+
+    for name, body in bodies.items():
+        if geometry.search(body) and region_call.search(body):
+            continue
+        if geometry.search(body):
+            callers = [other for other, other_body in bodies.items()
+                       if other != name and re.search(rf"\b{re.escape(name)}\(", other_body)]
+            if not callers:
+                problems.append(f"{shown(factory_file)}: {name} adds geometry, claims no region and is "
+                                "called from nowhere")
+                continue
+            for caller in callers:
+                if not region_call.search(bodies[caller]):
+                    problems.append(f"{shown(factory_file)}: {name} leans on {caller} for its region, "
+                                    "but {caller} does not declare one either")
+
+    return {"claims": claims, "problems": problems, "bodies": bodies}
+
+
+def character_surface_sheets() -> dict[str, str]:
+    """Which sheet one CharacterSurface wears, from the registry the painter uses."""
+    return {spec["atlas"]: name for name, spec in SHEETS.items() if "atlas" in spec}
+
+
+def audit_atlas(size: int, art_dir: Path, atlas: dict | None = None, regions: dict | None = None,
+                factory_file: Path = FIGURE_FACTORY) -> list[dict]:
+    """The atlas budget: the C# table, the treatments, the committed bytes and the parts, in one pass.
+
+    Rows are per sheet, so a failure names the paper that is wrong. Nothing here restates a rect: the
+    cells come from the C# the builder reads, and the treatments from the one table the painter reads.
+    """
+    atlas = atlas or atlas_regions()
+    regions = regions or character_regions()
+    cells, bleed = atlas["cells"], atlas["bleed"]
+    rows: list[dict] = []
+
+    names_table = [r["name"] for r in atlas["regions"]]
+    if len(names_table) != len(set(names_table)):
+        dupes = sorted({n for n in names_table if names_table.count(n) > 1})
+        rows.append({"sheet": "atlas", "issues": [f"a region is declared twice: {', '.join(dupes)}"]})
+
+    unknown = [n for n in names_table if n not in regions]
+    orphan = [n for n in regions if n not in names_table]
+    if unknown or orphan:
+        rows.append({"sheet": "atlas", "issues": [
+            f"{', '.join(unknown)} is in CharacterUvAtlas with no treatment in the forge" if unknown else "",
+            f"{', '.join(orphan)} has a treatment but no block in CharacterUvAtlas" if orphan else "",
+        ]})
+
+    factory = factory_regions(factory_file)
+    claimed = set(factory["claims"])
+    unclaimed = sorted(set(names_table) - claimed)
+    if unclaimed:
+        rows.append({"sheet": "atlas", "issues": [
+            f"{', '.join(unclaimed)} is in the table but no part claims it: art authored for a body part "
+            "that will never sample it"]})
+    rows.extend({"sheet": "atlas", "issues": [problem]} for problem in factory["problems"])
+
+    # Tiling: every surface's sheet must be exactly covered, or a part samples paper and a block is dead.
+    for surface in sorted({r["surface"] for r in atlas["regions"]}):
+        seen: dict[tuple[int, int], str] = {}
+        clash = []
+        for region in atlas["regions"]:
+            if region["surface"] != surface:
+                continue
+            for cx in range(region["x"], region["x"] + region["w"]):
+                for cy in range(region["y"], region["y"] + region["h"]):
+                    if (cx, cy) in seen:
+                        clash.append(f"{region['name']} and {seen[(cx, cy)]} both take cell ({cx},{cy})")
+                    seen[(cx, cy)] = region["name"]
+        missing = cells * cells - len(seen)
+        if missing:
+            clash.append(f"{missing} cells of the {surface} sheet are claimed by nobody: a part that "
+                         "samples paper, or art that no geometry ever asks for")
+        if clash:
+            rows.append({"sheet": character_surface_sheets().get(surface, surface), "issues": clash})
+
+    binding = character_bindings()
+    wanted = character_surface_sheets()
+    for surface in sorted(set(binding) | set(wanted)):
+        if binding.get(surface) != wanted.get(surface):
+            rows.append({"sheet": binding.get(surface) or wanted.get(surface) or "-", "issues": [
+                f"{surface}: CharacterUvAtlas.SheetResource binds "
+                f"{binding.get(surface) or 'nothing'} while the forge paints {wanted.get(surface) or 'nothing'}"]})
+
+    for surface, sheet_name in sorted(wanted.items()):
+        path = art_dir / f"{sheet_name}.png"
+        row: dict = {"sheet": sheet_name, "issues": []}
+        if not path.exists():
+            rows.append({**row, "issues": [f"{shown(path)} is not forged; run --paint"]})
+            continue
+        arr = read_png(path)[..., :3]
+        if arr.shape[0] != size or arr.shape[1] != size:
+            row["issues"].append(f"shape {arr.shape[0]}x{arr.shape[1]}, expected {size}x{size}")
+            rows.append(row)
+            continue
+
+        means = []
+        for region in [r for r in atlas["regions"] if r["surface"] == surface]:
+            spec = regions[region["name"]]
+            x0, y0, x1, y1 = region_box(size, cells, region, bleed)
+            block = arr[y0:y1, x0:x1]
+            if block.size == 0:
+                row["issues"].append(f"{region['name']}: no pixels inside its rect at this size")
+                continue
+            grey = block[..., 0]
+            means.append(round(float(grey.mean()), 3))
+            if float((grey <= 1.0 - INK_STEP).mean()) < REGION_INK_FLOOR:
+                row["issues"].append(
+                    f"{region['name']}: {float((grey <= 1.0 - INK_STEP).mean()):.1%} of the block is ink, "
+                    f"under {REGION_INK_FLOOR:.0%} -- a region with no art in it is a part that keeps "
+                    "wearing flat colour")
+            values = len(set(grey.round(3).ravel().tolist()))
+            if values > REGION_LEVELS:
+                row["issues"].append(f"{region['name']}: {values} levels in one block, bound "
+                                     f"{REGION_LEVELS}; the atlas is flat pencil, not a gradient")
+            # The bleed ring: the texels the geometry is not allowed to sample have to be paper, or a
+            # neighbour's ink arrives as a tint when mipmaps average the edge.
+            ring = np.concatenate([arr[max(y0 - bleed, 0):y0, x0:x1, 0].ravel(),
+                                   arr[y1:min(y1 + bleed, size), x0:x1, 0].ravel(),
+                                   arr[y0:y1, max(x0 - bleed, 0):x0, 0].ravel(),
+                                   arr[y0:y1, x1:min(x1 + bleed, size), 0].ravel()])
+            if ring.size and float((ring <= 1.0 - INK_STEP).mean()) > 0.0:
+                row["issues"].append(f"{region['name']}: {int((ring <= 1.0 - INK_STEP).sum())} inked texels "
+                                     "in its bleed margin, which mipmaps will pull into the neighbour")
+            pitch = spec["pitch"]
+            if pitch < REGION_MIN_PITCH:
+                row["issues"].append(f"{region['name']}: treatment pitch {pitch} texels; a one-texel "
+                                     "stroke is gone at the first mip level")
+            repeats = min((x1 - x0), (y1 - y0)) / max(pitch, 1)
+            if repeats < REGION_MIN_REPEATS:
+                row["issues"].append(f"{region['name']}: only {repeats:.1f} repeats of a {pitch} texel "
+                                     f"treatment fit the block (bound {REGION_MIN_REPEATS}); a pattern "
+                                     "that cannot repeat reads as a smudge")
+        if len(set(means)) < 3:
+            row["issues"].append(f"its blocks share {len(set(means))} mean values; the atlas exists so a "
+                                 "sleeve and a face are not the same paper, and a sheet whose regions are "
+                                 "all one grey does not buy that")
+        if means and max(means) - min(means) < REGION_MEAN_SPREAD:
+            row["issues"].append(
+                f"its blocks span {max(means) - min(means):.3f} of value, under "
+                f"{REGION_MEAN_SPREAD}: at that spread the parts differ by less than one pencil step and "
+                "no viewer can tell a sleeve from a torso")
+        row["regionMeans"] = means
+        row["tile_cm"] = 0.0
+        row["blocks"] = len(means)
+        rows.append(row)
     return rows
 
 
@@ -729,16 +1156,22 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"paper-world sheets: {len(rows)} row(s) from {shown(args.out)}")
     for row in rows:
-        if not row["issues"]:
-            print(f"  {row['sheet']:<16} tile {row.get('tile_cm', 0):>5} cm   "
-                  f"DeltaE {row.get('delta_e', 0):>4}   flat {row.get('flat_coverage', 0):.0%}")
+        if row["issues"]:
+            continue
+        if "blocks" in row:
+            means = "/".join(f"{m:.3f}" for m in row["regionMeans"])
+            print(f"  {row['sheet']:<16} atlas {row['blocks']:>3} blocks  means {means}")
+            continue
+        print(f"  {row['sheet']:<16} tile {row.get('tile_cm', 0):>5} cm   "
+              f"DeltaE {row.get('delta_e', 0):>4}   flat {row.get('flat_coverage', 0):.0%}")
     for row in bad:
         for issue in row["issues"]:
             print(f"  FAIL {row['sheet']}: {issue}")
     if bad:
         print(f"\n{len(bad)} sheet(s) fail the paper-world contract.")
         return 1
-    print("\nPASS: every sheet is hard-edged, tint-neutral, in its palette family, and bound to a surface.")
+    print("\nPASS: every sheet is hard-edged, tint-neutral, in its palette family, and bound to a"
+          " surface; every character block is claimed, tiled, inked, and different from its neighbours.")
     return 0
 
 

@@ -55,9 +55,9 @@
 
 ### Stage 3 · 角色：图集、细节预算，以及"各有特色的走法"
 
-- [ ] 皮肤网格的 UV 仍是**每部件 0–1 平铺**，四张纸面贴图因此还没作用在角色身上：`SkinnedMeshBuilder` 把每个部件各自铺满一张图（袖子与脸各拿一张图的同一块地方），所以"衣服有布纹、脸有排线"这件事在角色身上仍然只是计划。**下一步第一件**：把 `SkinnedMeshBuilder` 改成图集 UV，部件→子矩形写在一张表里，与 `tools/texture_forge.py` 的 `--audit` 共用同一份预算。
+- [x] **图集 UV（2026-11-29）**：`Assets/Scripts/Character/CharacterUvAtlas.cs` 是部件→子矩形的那张表——512² 的纸、`8 x 8` 的格子（一格 64 texel）、2 texel 出血圈，19 块，另带一个 `CharacterUvBand`（这块布在身上哪儿）。`SkinnedMeshBuilder` 不再给每部件整张 0–1：`BeginUvRegion(name)` 只认表里的名字、只认属于当前 surface 的名字，`Build()` 拒绝出任何还有"没认领顶点"的 mesh，`SkinnedFigureFactory` 因此有 35 处认领。角色改穿自己那四张纸（`char_skin / char_hair / char_coat / char_marks`，同支 `tools/texture_forge.py` 画的），`--audit` 从此既审房间那四张也审这张图集：格子不许重叠、不许留空、每块必须有墨、出血圈必须是纸、邻块灰阶必须分得开。见 `docs/CLASSROOM_ART.md` 十二。
 - [x] **走法（2026-12-03 先落了这一半）**：`HumanoidGait` 数据档案 + `HumanoidPoses.WalkContact/WalkPass` 生成四键周期 + 每人一条走法，主角的手臂摆幅锁在 5°（Q 16°、N 12°）而步幅正常——「手臂摆动幅度很小，走路显得很拘束」在几何上是"手整周期都在身前"。`tools/gait_check.py` 量的是打滑毫米数、落地间隙、三人走法的像素差，以及那条 5° 的上限。见 `docs/CLASSROOM_ART.md` 十一。
-- [ ] 细节预算表（哪里 3 px、哪里 40 px）只写了环境那一半（`legibility` 台账）；角色半边未做，等图集 UV 之后才有意义。
+- [x] **细节预算表的角色半边（同一轮）**：`tools/character_detail_budget.py`。texel 数读 C# 的格子、毫米由 forge 表的 `pitch x span` 算出、像素由房间自己的机位算术算出（`portrait_framing_check` 管肖像、`detail_legibility_check` 管房间那几支），"哪块布能被哪支机位看见"由 band 在 rig 上的高度区间决定。四条规则：不到 3 px 的墨必须登记进 `legibility.characterRegions`（与房间同一本台账、同一套复查）；纸不许被拉伸（一屏像素吃掉 <0.5 个 texel 就失败，只在这套图资产的用途机位上判：Head band 判肖像、其余判跟随机位）；纹样不得粗过它包的部位；forge 写的 `span` 必须与 rig 搭出来的身体对上（9/19 块能量，其余明说"写了没量"）。它当场逮到 `HairMass` 的 strokes 在肖像里只有 2.62 px（比它上面的发丝层还细，两层等于一层，已改 4t→7t）、`Hands / Boots / Sleeves / Buttons` 四行的 `span` 是照部位名写的而不是照那块布实际包的东西写的，以及 audit 那条"重复两次"的规则把"一格 64 texel"吞掉了。
 
 ### Stage 4 · 教室的"制度性具体物"（环境的密度）
 
@@ -71,9 +71,9 @@
 
 ### Stage 5 · UI 字面清晰度（业主截图里就有的两个缺陷）
 
-- **对白面板顶部第一句被切掉半行**（截图里"Q。怎么？睡傻了？…"被面板上沿切断）。这是 `DialoguePresenter`/`PrototypeUiFactory` 的排版越界，属缺陷而非风格，Stage 5 第一件事就是修它并加一条 EditMode 量测（文本块 rect 必须落在面板 rect 内）。
+- [x] **对白面板顶部第一句被切掉半行**（截图里"Q。怎么？睡傻了？…"被面板上沿切断）已修：`DialoguePresenter` 改成按**整行**切句（一行放不下就整行移到下一行，不再半途截断），并新增 `tools/dialogue_panel_check.py`——它独立重算面板 rect 与行距（行距取自随包字体的垂直度量，不是抄一个常数），第一行/最后一行都必须整行落在面板内；`--height 566` 应如实 FAIL，这条门靠这个失败成立。
 - 字体：UI 现在用 `UiTypeface` 向操作系统要中文字体（`Microsoft YaHei` 等），legacy `Text` 在 18–24 px 下由系统光栅化，再由 `CanvasScaler`（参考分辨率 1600×900）缩放 → 字形被重采样，发虚。**要么**把参考分辨率与字号按"1 px = 1 屏幕像素"的整数关系对齐，**要么**引入一份 OFL 授权的中文正文字体（如 Noto Sans SC）随包发布——后者需要 owner 同意并在 `docs/ASSET_PROVENANCE.md` 记条目（离线打样脚本已经用同一款字体，两边字形也就此统一）。
-- 门：`docs/CHARACTER_SHEET_UI.md` 里已有的灰度对比阈值测试继续跑；新增一条"字号 × 缩放后的实际像素高度 ≥ N"的静态检查。
+- 门：`docs/CHARACTER_SHEET_UI.md` 里已有的灰度对比阈值测试继续跑；新增一条"字号 × 缩放后的实际像素高度 ≥ N"的静态检查（`dialogue_panel_check.py` 的字号带就是这条：20–34 px、默认 25，行距 1.000–1.448 em）。
 
 ## 三、与仓库既有规则的冲突（必须先解决，不能绕过）
 
@@ -94,21 +94,28 @@
 
 **已落地（2026-11-29 那一轮）**：Stage 0 的 MSAA 与可读性门、Stage 1 的对白肖像机位、Stage 2 的四张纸面贴图与 `WorldSurfaceLibrary` 的绑定，加上把这三样接进 `static-checks` 的门与本文件。Stage 1 的探索期固定镜头随后落地（见 `docs/CLASSROOM_ART.md` 十）。
 
-**2026-12-03 追加**：Stage 3 的**走法那一半**（每人一条 `HumanoidGait`、生成的四键周期、`GaitPlayer` 用地面实测速度缩放 tempo、`tools/gait_check.py`）与 Stage 4 的**噪声带 + 具体物**（噪声带改为需要偿还的台账、投影机/幕布/光斑、讲桌抽屉与点名册细节、板擦与粉笔盒、椅子双横档与课桌脚踏撑）。**Stage 3 的图集 UV 与角色细节预算、Stage 4 的窗帘明暗与走廊可见部分、Stage 5（对白面板第一句被切 + 字体）仍未开工。**
+**2026-12-03 追加**：Stage 3 的**走法那一半**（每人一条 `HumanoidGait`、生成的四键周期、`GaitPlayer` 用地面实测速度缩放 tempo、`tools/gait_check.py`）与 Stage 4 的**噪声带 + 具体物**（噪声带改为需要偿还的台账、投影机/幕布/光斑、讲桌抽屉与点名册细节、板擦与粉笔盒、椅子双横档与课桌脚踏撑）。**Stage 3 的图集 UV 与角色细节预算、Stage 4 的窗帘明暗与走廊可见部分、Stage 5（对白面板第一句被切 + 字体）仍未开工。**（下一轮补掉了其中三处，见下面的 2026-11-29 追加——这段留着不删，是为了让"哪一轮说过什么"可读。）
+
+**2026-11-29 追加（本轮）**：Stage 3 剩下的那半边落地——`CharacterUvAtlas.cs` 的图集 UV（19 块格子 + `SkinnedMeshBuilder` 的两处拒绝 + `Build()` 对未认领顶点的拒绝 + 角色自己的四张 `char_*` 纸 + `WorldSurfaceLibrary.CreateCharacterSkin` 的绑定）、`tools/texture_forge.py` 把图集一起审、以及 `tools/character_detail_budget.py` 这张角色预算表。Stage 5 的两条（对白面板第一句被切 → 整行切句 + `dialogue_panel_check.py`；字体 → 随包 OFL Noto Sans SC + `font_provenance_check.py`）也在同一轮落地，欠的只剩"业主批不批这 10 MB"。Stage 4 的窗帘明暗与走廊可见部分仍未开工。`tools/skinned_figure_preview.py --uv` 也一并补上了（`CharacterUvBand` 就是为那张图加的字段）：左列格子、右列已提交的页，实线框 = forge 真正涂墨的盒子、红虚线 = 格子搬进文件坐标的结果,两圈重合才说明翻转没错。
 
 离线跑过、逐条可复算（不是照抄上一轮的数字）：
 
 | 命令 | 结果 |
 |---|---|
-| `python3 tools/check_unity_project.py --check` | 通过（结构、GUID/meta 配对、JSON） |
-| `python3 -m unittest discover -s tests/ci -p 'test_*.py'` | 全绿，223 条（新增：走法门 26、可读性台账 16） |
+| `python3 tools/check_unity_project.py --check` | 通过（326 个受版本控制的文件、`Assets/` 下 223 个；结构、GUID/meta 配对、JSON） |
+| `python3 -m unittest discover -s tests/ci -p 'test_*.py'` | 全绿，248 条（新增：角色图集预算门 24、图集翻转的镜像不变量 1） |
 | `python3 tools/detail_legibility_check.py --height 1080` | 91 处测量（group 扫描修好后从 68 涨上来）、9 处点名"只有 Unity 能解"、1 px 门槛通过、1–3 px 的 7 处全部登记且经镜头复查 |
 | `python3 tools/gait_check.py` | 三条走法：打滑 0 / 1 / 3 mm/s，支撑脚离地 ±0.0 mm，手行程 92 / 265 / 208 mm，主角臂摆 5° 在帽内 |
 | 同一条 `--height 566`（业主截图那种尺寸） | 1 px = 14.9 mm：一处都不再低于 1 px（粉笔线 1.20 px 是最小值），但 21 处落在 1–3 px 且台账救不了、只剩 5 处还挣得到豁免——豁免是按目标高度算的，半尺寸下"这台显示器看不见"就是看不见。`--height 360` 更进一步：7 处低于 1 px、39 条 FAIL 全数打出来 |
-| `python3 tools/texture_forge.py --audit` | 4 张贴图：级数 3–12、ΔE ≤ 2.8、彩度 ≤ 3、墨量 6%–69%，硬边与"只乘不染色"全过 |
+| `python3 tools/texture_forge.py --audit` | 12 行：房间四张 + 角色四张 + 四张图集视图。房间侧仍是级数 3–12、ΔE ≤ 2.8、彩度 ≤ 3、硬边与"只乘不染色"全过；图集侧 19 块全部被认领、恰好铺满所属那张纸、每块过墨量下限、出血圈是纸、每块 ≥2 次重复、≤6 级、同页块间灰阶跨度 ≥0.02 |
+| `python3 tools/texture_forge.py --paint` | 重画八张纸，与已提交字节逐字节一致（图集的 pitch/bleed 现在随尺寸缩放，64/128 的小样也画得出来；512 下缩放比 = 1） |
+| `python3 tools/skinned_figure_preview.py --uv docs/images/character-atlas-uv.png` | 画出八格对照（四页 × 格子/已提交页）；需要 matplotlib（不入库），退出码 0 只说明图画出来了,图对不对由人看 |
+| `python3 tools/character_detail_budget.py --height 1080` | 19 块全过：最细的一处（`HairStrands` strokes 3t / 2.4 mm）在肖像里 3.24 px；台账 `legibility.characterRegions` 为空（本轮无欠账）；采样列最低 0.91（`Bun`），Head band 判肖像、其余判跟随机位 |
+| `python3 tools/dialogue_panel_check.py` | 6 条全过（面板 736×837、视口 443.6 px、字号带 20–34 px、行距 1.000–1.448 em、四支稿子三种尺寸两种行距重放）；`--height 566` 如实报 1 failing（12.6 设备像素） |
+| `python3 tools/font_provenance_check.py` | 7 条全过（10.07 MB / sha256 `d45f67f0a7c0ca3f…`、Noto Sans SC Regular weight 400、30898 字、4388 字节 OFL、本轮 717 个码位全覆盖） |
 | `python3 tools/portrait_framing_check.py --height 1080` | 头 339 px、1 px = 0.73 mm、机位 1.30 m；`--height 360` 如实报出 113 px 的坍塌 |
 | `python3 tools/mesh_visibility_check.py` | 通过（几何与面部标记没动） |
 
-**未验证：Unity 侧一切。** 沙箱没有 Unity / dotnet / mono，所以（本轮的同类问题还包括：`HumanoidGait` / `GaitPlayer` / `HumanoidPoses.WalkContact` 是否编译，走法在 Play Mode 里读不读得出"拘束"，`ClassroomBuilder` 的新物件会不会与既有的座位排除区抢地方——`check_unity_project.py` 的结构规则过了，但它不看渲染） `TryBindSheet` 的 `_BaseMap` 路径、`_BaseColor` 与贴图相乘后的实际色感、`DialogueShotCamera` 的构图是否把 Q 的脸拍成"人"、`FixedShotDirector` 切机位时有没有与跟随机位抢帧、四支探索镜头的角度本身好不好看、手写的 `Assets/Resources/Art/*.png.meta` 会不会被 Editor 按默认值重写、MSAA 4× 的帧时间，五条都只经过人工读码。按仓库规矩：**没有实测就不写性能结论，没有跑过就不写"通过"**。
+**未验证：Unity 侧一切。** 沙箱没有 Unity / dotnet / mono，所以（本轮的同类问题还包括：`HumanoidGait` / `GaitPlayer` / `HumanoidPoses.WalkContact` 是否编译，走法在 Play Mode 里读不读得出"拘束"，`ClassroomBuilder` 的新物件会不会与既有的座位排除区抢地方——`check_unity_project.py` 的结构规则过了，但它不看渲染） `TryBindSheet` 的 `_BaseMap` 路径、`_BaseColor` 与贴图相乘后的实际色感、`DialogueShotCamera` 的构图是否把 Q 的脸拍成"人"、`FixedShotDirector` 切机位时有没有与跟随机位抢帧、四支探索镜头的角度本身好不好看、手写的 `Assets/Resources/Art/*.png.meta` 会不会被 Editor 按默认值重写、MSAA 4× 的帧时间，五条都只经过人工读码。**本轮新增的同类问题**：`CharacterUvAtlas.cs` / `SkinnedMeshBuilder.cs` / `SkinnedFigureFactory.cs` / `WorldSurfaceLibrary.cs` 是否编译；512² 的一页在教室距离读起来是布还是糊（预算表证的是"每块采到的是彼此不同的区域、尺寸对得上"，不是"好看"——`Bun` 0.91 与 `HairStrands` 0.93 就是最该先看的地方）；`_BaseMap` 还是 `_MainTex`（退回写了，装的是哪个 shader 只有 Unity 知道）；手写的 `char_*.png.meta` 与 `CharacterUvAtlas.cs.meta` 第一次导入会不会被改写；`DialogueShotCamera` 的构图下 `char_marks` 那圈近纸排线会不会把脸弄脏。按仓库规矩：**没有实测就不写性能结论，没有跑过就不写"通过"**。
 
 **下一个动作在业主手上**：Game 视图 Scale 调回 1×、固定 1920×1080，重看一遍序章 —— 这一步同时是 Stage 0 的验收与 Stage 2 的评审现场（`docs/images/paper-world-sheets.png` 只回答尺度与色层，不回答墙上好不好看）。批过之后再选：补 Stage 1 剩下的探索期固定镜头，还是开 Stage 3。

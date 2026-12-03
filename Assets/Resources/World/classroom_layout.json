@@ -201,7 +201,7 @@
     ]
   },
   "legibility": {
-    "note": "Marks that stay thinner than three pixels on the play camera, and the authored shot that pays for each one. detail_legibility_check.py refuses a thin mark that is not listed here, and refuses an entry whose shot no longer makes the mark legible, so the ledger cannot rot into a list of excuses. Sizes are written in millimetres because that is the number the builder owns, and the tool re-reads the box and fails if the two disagree.",
+    "note": "Marks that stay thinner than three pixels on the play camera, and the authored shot that pays for each one. detail_legibility_check.py refuses a thin mark that is not listed here, and refuses an entry whose shot no longer makes the mark legible, so the ledger cannot rot into a list of excuses. Sizes are written in millimetres because that is the number the builder owns, and the tool re-reads the box and fails if the two disagree. \"exemptions\" is the room's half; \"characterRegions\" is the same ledger for the atlas blocks on a figure, measured by tools/character_detail_budget.py. That one is empty right now, which is a result and not an omission: the thinnest ink on the cast (the strand pass on hair) already clears three pixels in the dialogue portrait on its own, so nothing owes a framing that has to pay for it.",
     "exemptions": [
       {
         "name": "Chalk Line Bottom",
@@ -245,7 +245,8 @@
         "shot": "board_and_podium",
         "why": "The broken half, authored 2 mm smaller than the whole stick on purpose: at six and a half pixels the size difference is the only thing that says broken, so the thinness is load-bearing and the shot is what shows it."
       }
-    ]
+    ],
+    "characterRegions": []
   },
 
   "shots": [

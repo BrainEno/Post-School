@@ -8,7 +8,7 @@
 
 - **引擎：** Unity Editor `6000.3.29f1`（revision `96d2fe17529c`），使用 Universal Render Pipeline（URP）。请不要自行升级 Unity 版本。
 - **当前可运行入口：** `Assets/Scenes/PostSchool_Prototype.unity`。该场景已列入项目的构建场景设置；本指南先带你在 Editor 里直接运行，不要求先生成独立游戏安装包。
-- **目前能体验：** 教室原型、主角从课桌醒来的程序化动作、Q 走近主角、序章对白（面板打开时会**硬切到 Q 的肖像机位**，头约占画面 1/3）、教室内移动与简单互动（走到黑板前、讲台边、西窗与幕布下时会**硬切到四个作者机位**之一）、五项属性分配，以及原型存档/读取。`Paper/Wainscot/Curtain/Blackboard` 四面已乘上本仓库自绘的纸面贴图（`Assets/Resources/Art/`，由 `tools/texture_forge.py` 生成），其余面仍是色板纯色——这是美术方向要的空，不是漏做。
+- **目前能体验：** 教室原型、主角从课桌醒来的程序化动作、Q 走近主角、序章对白（面板打开时会**硬切到 Q 的肖像机位**，头约占画面 1/3；正文用随包分发的 OFL 中文黑体 `NotoSansSC_400Regular`，面板第一行不再被上沿切半行）、教室内移动与简单互动（走到黑板前、讲台边、西窗与幕布下时会**硬切到四个作者机位**之一）、五项属性分配，以及原型存档/读取。`Paper/Wainscot/Curtain/Blackboard` 四面已乘上本仓库自绘的纸面贴图（`Assets/Resources/Art/`，由 `tools/texture_forge.py` 生成），四个角色的 Skin / Hair / Coat / Shirt 另乘各自的四张图集（`char_skin / char_hair / char_coat / char_marks`，每个身体部位取自己那块格子），其余面仍是色板纯色——这是美术方向要的空，不是漏做。
 - **阶段定性：** 2026-11-29 业主把项目从"第一个原型"改判为**垂直切片**（见 `docs/VISUAL_FIDELITY_PLAN.md` §四），因此贴图与镜头这类"最终美术方向上的东西"允许推进；但**人物与教室仍是程序化生成的**，不是成品美术，也不是完整游戏。序章中只有已获作者授权的 `q_wake` 摘录是作者原文，其余未完成对白或物件说明可能是明确标记的占位文案。
 - **验证边界：** 自动化静态检查、Python 检查器测试、五条画面门（`--audit` 贴图审计 / `portrait_framing_check` 肖像承诺 / `fixed_shot_check` 镜头有没有挣到像素 / `detail_legibility_check` 像素预算与薄标记台账 / `gait_check` 走法与速度对不对得上，都是**离线算出来的性质**，不看观感）与 Unity Editor 中的实际游玩是不同层级。报告结果时请说明具体跑了哪一种；没有打开 Unity 实测时，不要说 Unity 编译或游戏运行已通过，也不要说画面观感被接受。
 
@@ -70,6 +70,9 @@ python3 tools/portrait_framing_check.py --height 1080
 python3 tools/fixed_shot_check.py --height 1080
 python3 tools/detail_legibility_check.py --height 1080
 python3 tools/gait_check.py
+python3 tools/character_detail_budget.py --height 1080
+python3 tools/dialogue_panel_check.py
+python3 tools/font_provenance_check.py
 ```
 
 Windows 上如果 `python3` 命令不存在，可尝试：
@@ -82,9 +85,12 @@ py -3 tools/portrait_framing_check.py --height 1080
 py -3 tools/fixed_shot_check.py --height 1080
 py -3 tools/detail_legibility_check.py --height 1080
 py -3 tools/gait_check.py
+py -3 tools/character_detail_budget.py --height 1080
+py -3 tools/dialogue_panel_check.py
+py -3 tools/font_provenance_check.py
 ```
 
-第一条检查 Unity 项目文件/资源结构，第二条测试这个检查器本身，第三条审计 `Assets/Resources/Art/` 里的纸面贴图是否仍在美术约束内（硬边、不改变色相、确实有墨），第四条算对白肖像机位是否兑现"头 ≥ 300 px"的承诺，第五条查 `classroom_layout.json` 里那四支探索期固定镜头——机位摆得下、地板踩得到、而且**比跟随机位多拍到像素**（`--map` 会把平面图打在终端上），第六条算"教室里手写的标记在真实镜头下有几个像素"：低于 1 px 直接失败，**1–3 px 也直接失败**，除非 `classroom_layout.json` 的 `legibility.exemptions` 台账为那一处写明了它靠哪支镜头挣回可读性——台账会被复查（标记要真在那支镜头的画面里、要真达到 3 px、声明的毫米数要与 `Box` 里的数一致），所以"薄"是一个必须写下理由、且会过期的决定，不是永久身份。第七条查三个角色的走法：步幅×步频必须真的等于它自称的速度（差值就是脚底打滑的毫米数）、支撑脚必须落地、三个人的走法在跟随机位的最近距离上要差得出像素、主角的手臂摆幅必须锁在契约里（`手臂摆动幅度很小`）。看到退出状态为成功且七行都通过，只表示上述检查通过，**不等于** Unity 已经成功编译或运行，更**不等于**画面观感被接受。贴图与镜头的观感必须由业主在 Editor 里看：`python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png` 可以重画那张对照图。
+第一条检查 Unity 项目文件/资源结构，第二条测试这个检查器本身，第三条审计 `Assets/Resources/Art/` 里的纸面贴图是否仍在美术约束内（硬边、不改变色相、确实有墨），从这一轮起同一条命令还审计角色图集：`CharacterUvAtlas.cs` 写下的格子必须互不重叠、铺满那四张 `char_*.png`、每块有墨且邻块分得开，第四条算对白肖像机位是否兑现"头 ≥ 300 px"的承诺，第五条查 `classroom_layout.json` 里那四支探索期固定镜头——机位摆得下、地板踩得到、而且**比跟随机位多拍到像素**（`--map` 会把平面图打在终端上），第六条算"教室里手写的标记在真实镜头下有几个像素"：低于 1 px 直接失败，**1–3 px 也直接失败**，除非 `classroom_layout.json` 的 `legibility.exemptions` 台账为那一处写明了它靠哪支镜头挣回可读性——台账会被复查（标记要真在那支镜头的画面里、要真达到 3 px、声明的毫米数要与 `Box` 里的数一致），所以"薄"是一个必须写下理由、且会过期的决定，不是永久身份。第七条查三个角色的走法：步幅×步频必须真的等于它自称的速度（差值就是脚底打滑的毫米数）、支撑脚必须落地、三个人的走法在跟随机位的最近距离上要差得出像素、主角的手臂摆幅必须锁在契约里（`手臂摆动幅度很小`）。第八条把这套预算搬到角色身上：每块图集格子按 `pitch x span` 换算成毫米，再投到"看得见那块布"的机位上——不到 3 px 的墨必须在 `legibility.characterRegions` 台账里写明它靠哪支镜头挣回可读性（同样会被复查），而贴图不能被拉伸成一屏一个 texel 的方块。第九条量对白面板自己的矩形：第一行与最后一行都必须整个落在面板内，行距取自随包字体的垂直度量——把 `--height` 换成 566 应如实 FAIL，这条门靠这个失败才成为门。第十条守唯一随包分发的第三方素材：OFL 中文字体的字节必须是上游发布的那份（sha256）、许可文本必须在且未改、`fsType` 必须允许嵌入、本轮台词用到的字必须在覆盖表里。看到退出状态为成功且十条都通过，只表示上述检查通过，**不等于** Unity 已经成功编译或运行，更**不等于**画面观感被接受。贴图与镜头的观感必须由业主在 Editor 里看：`python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png` 可以重画那张对照图；`python3 tools/skinned_figure_preview.py --uv docs/images/character-atlas-uv.png` 重画角色图集那张（左列格子、右列已提交的 PNG，两圈框重合才说明翻转没错，需要 matplotlib）。
 
 ### B. 在 Unity 里人工试玩（验证画面和真实操作）
 

@@ -231,6 +231,7 @@ namespace PostSchool.Character
 
         private static void BuildLegsSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Boots);
             for (int side = 0; side < 2; side++)
             {
                 string foot = side == 0 ? HumanoidBones.FootLeft : HumanoidBones.FootRight;
@@ -245,6 +246,7 @@ namespace PostSchool.Character
 
         private static void BuildPelvisSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.UnderBody);
             // Pedestal under the hips: hidden by the coat, visible if the coat is ever removed.
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             BoneWeight4 hipsWeight = field.Single(HumanoidBones.Hips);
@@ -253,6 +255,7 @@ namespace PostSchool.Character
 
         private static void BuildArmsSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Hands);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -271,6 +274,7 @@ namespace PostSchool.Character
 
         private static void BuildHeadSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Head);
             BoneWeight4 headWeight = field.Single(HumanoidBones.Head);
             Vector3 headBone = p.RestPosition(HumanoidBones.Head);
             Vector3 skullCenter = headBone + new Vector3(0f, p.headLength * 0.52f, 0.004f);
@@ -298,6 +302,7 @@ namespace PostSchool.Character
 
         private static void BuildHeadHair(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p, FigureRole role)
         {
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
             BoneWeight4 headWeight = field.Single(HumanoidBones.Head);
             Vector3 headBone = p.RestPosition(HumanoidBones.Head);
             Vector3 skullCenter = headBone + new Vector3(0f, p.headLength * 0.52f, 0.004f);
@@ -322,6 +327,8 @@ namespace PostSchool.Character
                 builder.AddEllipsoid(hairCenter, new Vector3(p.headRadius * 1.09f, p.headLength * 0.47f, p.headRadius * 1.1f), 18, 10, _ => headWeight);
             }
 
+            builder.BeginUvRegion(CharacterUvRegions.HairStrands);
+
             // Fringe: two slabs at the brow, one longer than the other. The asymmetry is the point.
             builder.AddQuad(skullCenter + new Vector3(0.014f, p.headLength * 0.28f, p.headRadius * 0.95f), Vector3.right, Vector3.up, 0.054f, 0.026f, headWeight, 0.002f);
             builder.AddQuad(skullCenter + new Vector3(-0.032f, p.headLength * 0.33f, p.headRadius * 0.92f), Vector3.right, Vector3.up, 0.038f, 0.034f, headWeight, 0.002f);
@@ -340,6 +347,8 @@ namespace PostSchool.Character
                         Vector3.forward, Vector3.up, p.headRadius * 0.42f, 0.005f, headWeight, 0.001f);
                 }
             }
+
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
 
             if (role == FigureRole.TeacherB)
             {
@@ -384,6 +393,7 @@ namespace PostSchool.Character
 
         private static void BuildHeadFace(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p, FigureRole role)
         {
+            builder.BeginUvRegion(CharacterUvRegions.FaceMarks);
             BoneWeight4 headWeight = field.Single(HumanoidBones.Head);
             float eyeY = p.headLength * 0.06f;
 
@@ -446,6 +456,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherFace(SkinnedMeshBuilder builder, HumanoidProportions p, BoneWeight4 headWeight)
         {
+            builder.BeginUvRegion(CharacterUvRegions.FaceMarks);
             float browY = p.headLength * 0.145f;
             float eyeX = p.headRadius * 0.365f;
             float eyeHalfWidth = p.headRadius * 0.20f;
@@ -506,20 +517,27 @@ namespace PostSchool.Character
         private static void BuildTeacherBHair(SkinnedMeshBuilder builder, HumanoidProportions p,
                                               BoneWeight4 headWeight, Vector3 skullCenter, Vector3 hairCenter)
         {
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
             // Pulled back and tight: a shell that follows the skull closely, wider only at the back.
             builder.AddEllipsoid(hairCenter + new Vector3(0f, 0f, -p.headRadius * 0.05f),
                 new Vector3(p.headRadius * 1.06f, p.headLength * 0.46f, p.headRadius * 1.06f), 18, 10, _ => headWeight);
+
+            builder.BeginUvRegion(CharacterUvRegions.Bun);
 
             // The coil: low on the occiput, not on top of the crown. An ellipsoid squashed on z so it
             // sits against the back of the head instead of balancing on it.
             Vector3 bun = hairCenter + new Vector3(0f, -p.headLength * 0.10f, -p.headRadius * 1.02f);
             builder.AddEllipsoid(bun, new Vector3(p.headRadius * 0.62f, p.headLength * 0.17f, p.headRadius * 0.5f), 14, 8, _ => headWeight);
 
+            builder.BeginUvRegion(CharacterUvRegions.HairTie);
+
             // The hairpin, through the coil at a slight angle. Two thin boxes rather than one, so it
             // reads as a pin and not as a ridge.
             builder.AddOrientedBox(bun + new Vector3(0f, 0f, -p.headRadius * 0.18f),
                 new Vector3(p.headRadius * 0.70f, 0.0016f, 0.0016f),
                 Quaternion.Euler(0f, 0f, 12f), headWeight);
+
+            builder.BeginUvRegion(CharacterUvRegions.HairStrands);
 
             // Two strays, one each side, falling in front of the ears. The only loose thing on her.
             for (int side = 0; side < 2; side++)
@@ -528,6 +546,8 @@ namespace PostSchool.Character
                 builder.AddQuad(skullCenter + new Vector3(sign * p.headRadius * 0.74f, -p.headLength * 0.16f, p.headRadius * 0.56f),
                     Vector3.right, Vector3.up, 0.0032f, p.headLength * 0.13f, headWeight, 0.0004f);
             }
+
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
 
             // A widow's peak, because the hairline is where a pulled-back bun becomes a face.
             builder.AddQuad(skullCenter + new Vector3(0f, p.headLength * 0.30f, p.headRadius * 0.90f),
@@ -553,6 +573,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherBFace(SkinnedMeshBuilder builder, HumanoidProportions p, BoneWeight4 headWeight)
         {
+            builder.BeginUvRegion(CharacterUvRegions.FaceMarks);
             HeadShells(p, out Vector3 skullCenter, out _, out _, out _);
 
             float eyeX = p.headRadius * 0.30f;          // close together
@@ -642,6 +663,7 @@ namespace PostSchool.Character
 
         private static void BuildTorsoCoat(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p, FigureRole role)
         {
+            builder.BeginUvRegion(CharacterUvRegions.CoatTorso);
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             Vector3 chest = p.RestPosition(HumanoidBones.Chest);
@@ -699,6 +721,7 @@ namespace PostSchool.Character
 
         private static void BuildLegsTrousers(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Trousers);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -736,6 +759,7 @@ namespace PostSchool.Character
 
         private static void BuildArmsCoat(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Sleeves);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -809,6 +833,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildQStomach(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.CoatTorso);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             BoneWeight4 weight = field.Blend(HumanoidBones.Spine, HumanoidBones.Hips, 0.75f, 0.25f);
 
@@ -824,6 +849,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherBSkirt(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Skirt);
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             Vector3 knee = p.RestPosition(HumanoidBones.ShinLeft);
             float length = (hips.y - knee.y) + 0.075f;
@@ -860,6 +886,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherBCuffs(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -887,6 +914,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildCardiganHem(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             Vector3 hem = hips + new Vector3(0f, -0.135f, 0f);
@@ -967,6 +995,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildCardiganCuffs(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -985,6 +1014,7 @@ namespace PostSchool.Character
 
         private static void BuildCoatSkirt(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Skirt);
             // Waist to below the knee, hips-weighted with a little thigh so it swings when walking.
             Vector3 waist = p.RestPosition(HumanoidBones.Spine);
             Vector3 hem = p.RestPosition(HumanoidBones.Hips) + new Vector3(0f, -0.31f, 0f);
@@ -1016,6 +1046,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildSuitJacket(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.CoatTorso);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             Vector3 chest = p.RestPosition(HumanoidBones.Chest);
             float depth = p.chestDepth + 0.010f;
@@ -1038,6 +1069,8 @@ namespace PostSchool.Character
                 }
             }
 
+            builder.BeginUvRegion(CharacterUvRegions.Lapels);
+
             // Lapels: folded back, so they sit at an angle and stand proud of the panel under them. The
             // rotation is what makes them read as a fold rather than as a stripe.
             for (int side = 0; side < 2; side++)
@@ -1046,6 +1079,8 @@ namespace PostSchool.Character
                 builder.AddOrientedBox(chest + new Vector3(sign * 0.056f, 0.012f, depth + 0.004f),
                     new Vector3(0.036f, 0.0016f, 0.030f), Quaternion.Euler(0f, 0f, sign * -26f), chestWeight);
             }
+
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
 
             // Cuffs: the jacket's sleeve ends above the wrist, so there is a band where the shirt shows.
             for (int side = 0; side < 2; side++)
@@ -1067,6 +1102,7 @@ namespace PostSchool.Character
 
         private static void BuildBag(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Bag);
             // The bag is a separate object in the world; here it is hips-weighted geometry so the
             // silhouette carries it without a second renderer.
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
@@ -1080,6 +1116,7 @@ namespace PostSchool.Character
 
         private static void BuildSleeveBand(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             Vector3 shoulder = p.RestPosition(HumanoidBones.UpperArmRight);
             Vector3 elbow = p.RestPosition(HumanoidBones.ForearmRight);
             Vector3 band = Vector3.Lerp(shoulder, elbow, 0.38f);
@@ -1096,13 +1133,16 @@ namespace PostSchool.Character
             // Collar points and a placket. Only the protagonist wears a school shirt under an adult coat.
             if (role == FigureRole.Protagonist)
             {
+                builder.BeginUvRegion(CharacterUvRegions.ShirtFront);
                 builder.AddQuad(chest + new Vector3(0f, 0.02f, depth + 0.004f), Vector3.right, Vector3.up, 0.036f, 0.12f, chestWeight);
+                builder.BeginUvRegion(CharacterUvRegions.CollarTabs);
                 builder.AddQuad(chest + new Vector3(-0.05f, 0.072f, depth + 0.003f), Vector3.right, Vector3.up, 0.046f, 0.03f, chestWeight);
                 builder.AddQuad(chest + new Vector3(0.05f, 0.072f, depth + 0.003f), Vector3.right, Vector3.up, 0.046f, 0.03f, chestWeight);
             }
             else if (role == FigureRole.ClassmateQ)
             {
                 // Q: a high, buttoned collar with no gap. Nothing showing.
+                builder.BeginUvRegion(CharacterUvRegions.CollarTabs);
                 builder.AddQuad(chest + new Vector3(0f, 0.085f, depth + 0.004f), Vector3.right, Vector3.up, 0.052f, 0.026f, chestWeight);
             }
             else
@@ -1110,9 +1150,12 @@ namespace PostSchool.Character
                 // N: two collar points standing away from the throat and a placket between them, with
                 // the cardigan left open over all of it. This is the brightest cloth in the room and it
                 // is the thing that marks her out as staff, so it gets the whole front of the sternum.
+                builder.BeginUvRegion(CharacterUvRegions.CollarTabs);
                 builder.AddQuad(chest + new Vector3(-0.030f, 0.068f, depth + 0.005f), Vector3.right, Vector3.up, 0.030f, 0.034f, chestWeight);
                 builder.AddQuad(chest + new Vector3(0.030f, 0.068f, depth + 0.005f), Vector3.right, Vector3.up, 0.030f, 0.034f, chestWeight);
+                builder.BeginUvRegion(CharacterUvRegions.ShirtFront);
                 builder.AddQuad(chest + new Vector3(0f, -0.008f, depth + 0.004f), Vector3.right, Vector3.up, 0.017f, 0.088f, chestWeight);
+                builder.BeginUvRegion(CharacterUvRegions.Buttons);
                 // Two buttons, spaced by hand rather than evenly: nothing on this figure is machine.
                 builder.AddEllipsoid(chest + new Vector3(0.002f, -0.030f, depth + 0.006f), new Vector3(0.005f, 0.005f, 0.004f), 8, 4, _ => chestWeight);
                 builder.AddEllipsoid(chest + new Vector3(-0.001f, -0.062f, depth + 0.006f), new Vector3(0.005f, 0.005f, 0.004f), 8, 4, _ => chestWeight);
