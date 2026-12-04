@@ -297,7 +297,13 @@ namespace PostSchool.Character
             _state = _profile.seed == 0u ? 1u : _profile.seed;
         }
 
-        public Profile Profile => _profile;
+        /// <summary>
+        /// The temperament this clip is running. Named <c>Spec</c> and not <c>Profile</c> because the nested
+        /// type it returns lives in this class too, and a member cannot share a name with a type it owns:
+        /// <c>public Profile Profile</c> is CS0102, and the assembly does not build. Unity found this one;
+        /// the note is here so nobody "simplifies" the name back.
+        /// </summary>
+        public Profile Spec => _profile;
 
         /// <summary>Read by the tests and by the sheet: how shut the eyes are, 0 open to 1 shut.</summary>
         public float BlinkAmount { get; private set; }

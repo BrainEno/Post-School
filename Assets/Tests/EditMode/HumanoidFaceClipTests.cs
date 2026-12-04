@@ -16,6 +16,7 @@ namespace PostSchool.Tests.EditMode
     public sealed class HumanoidFaceClipTests
     {
         private GameObject _root;
+        private GameObject _secondRoot;
         private ProceduralSkeleton _skeleton;
 
         [SetUp]
@@ -29,6 +30,17 @@ namespace PostSchool.Tests.EditMode
         public void TearDown()
         {
             if (_root != null) Object.DestroyImmediate(_root);
+            if (_secondRoot != null) Object.DestroyImmediate(_secondRoot);
+        }
+
+        /// <summary>
+        /// A second skeleton, on a root the TearDown can find. A test that builds a figure and leaves it in
+        /// the scene is a test the next one inherits, and "Q blinks" then measures whoever is left standing.
+        /// </summary>
+        private ProceduralSkeleton SecondSkeleton(HumanoidProportions proportions)
+        {
+            _secondRoot = new GameObject("Face Test Root (second)");
+            return HumanoidRig.Create(_secondRoot.transform, proportions, out _);
         }
 
         [Test]
@@ -52,8 +64,7 @@ namespace PostSchool.Tests.EditMode
         {
             HumanoidFaceClip clip = new HumanoidFaceClip(HumanoidFaceClip.Profile.ProtagonistFace());
 
-            ProceduralSkeleton faceless = HumanoidRig.Create(new GameObject("Faceless").transform,
-                HumanoidProportions.Classmate(), out _);
+            ProceduralSkeleton faceless = SecondSkeleton(HumanoidProportions.Classmate());
             // Not a shrug: the point is that a rig regression is a build-time failure and not a cast that
             // quietly stops acting. The faceless skeleton here is the same one the classmate uses, so the
             // only way this can pass is if the bones were removed --- which is the case worth catching.
@@ -65,9 +76,8 @@ namespace PostSchool.Tests.EditMode
             else
             {
                 clip.Bind(faceless);
-                Assert.IsNotNull(clip.Profile);
+                Assert.IsNotNull(clip.Spec);
             }
-            Object.DestroyImmediate(faceless.Root.gameObject);
         }
 
         [Test]
@@ -120,8 +130,7 @@ namespace PostSchool.Tests.EditMode
             HumanoidFaceClip q = new HumanoidFaceClip(HumanoidFaceClip.Profile.QFace());
             HumanoidFaceClip player = new HumanoidFaceClip(HumanoidFaceClip.Profile.ProtagonistFace());
             q.Bind(_skeleton);
-            player.Bind(HumanoidRig.Create(new GameObject("second").transform,
-                HumanoidProportions.Protagonist(), out _));
+            player.Bind(SecondSkeleton(HumanoidProportions.Protagonist()));
 
             q.NotifyLine("q", 0);
             player.NotifyLine("q", 0);
