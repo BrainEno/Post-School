@@ -90,12 +90,12 @@
 | `Assets/Scripts/Character/HumanoidPose.cs` | 姿势表（骨骼 → 局部旋转）+ 根高度偏移；全部关键姿势在这里 |
 | `Assets/Scripts/Character/HumanoidClip.cs` | 手写关键帧片段：`WakeFromDesk` / `StandingIdle` / `ClassmateIdle` / `ClassmateWalk` |
 | `Assets/Scripts/Character/HumanoidAnimator.cs` | 播放器：采样、crossfade、`Time.unscaledDeltaTime`（对话暂停时也能演） |
-| `Assets/Scripts/Character/CharacterSkin.cs` | 五槽材质（body/hair/coat/shirt/accent）+ 两角色色板 |
+| `Assets/Scripts/Character/CharacterSkin.cs` | 六槽材质（body/hair/coat/shirt/accent/bag：bag 可空，空则退回 coat，绝不退回 body）+ 四角色色板 |
 | `Assets/Scripts/Character/ProceduralStudentModelFactory.cs` | **LEGACY**，只给 `VisualCalibrationSceneBuilder` 当对照，游戏内不再调用 |
 | `Assets/Resources/Dialogue/classroom_teacher_n.json` / `_revisit.json` | N 的两段对白（第一节课 / 之后的短对话），`status: owner_authored_excerpt`，待作者审定 |
 | `tools/teacher_n_proof.py` | 她的证明图：蒙皮复算 + 排版，出 `docs/images/teacher-n-proof.png` |
 
-`PrototypeSceneBootstrap` 的改动：删掉旧的硬编码灰盒教室（4 张桌 A–D、占位黑板）、旧 14 槽 `MaterialAt` 调色板、旧 `BuildProtagonistPoseRig`；改为读布局 → 建教室 → `SkinnedCharacterBuilder.Create` 生成主角与 Q → `HumanoidAnimator.Play(WakeFromDesk)` → 起身结束接 `StandingIdle`。序章不再手写"转五个枢轴"的协程，改为等片段的**自己的时钟**（`while (_protagonistAnimator.IsPlaying ...)`），所以改关键帧时间不会和剧情脱节。Q 的走近动画只驱动根节点位移，腿部动作交给 `WalkCycle` 片段——这是蒙皮角色的正确分工（片段管姿势，代码管位移）。未命名同学、书包、三角尺、出口四个占位交互物**重摆了位置**，全部挪到前区空场，不再和 24 套桌椅或讲桌重叠。
+`PrototypeSceneBootstrap` 的改动：删掉旧的硬编码灰盒教室（4 张桌 A–D、占位黑板）、旧 14 槽 `MaterialAt` 调色板、旧 `BuildProtagonistPoseRig`；改为读布局 → 建教室 → `SkinnedCharacterBuilder.Create` 生成主角与 Q → `HumanoidAnimator.Play(WakeFromDesk)` → 起身结束接 `StandingIdle`。序章不再手写"转五个枢轴"的协程，改为等片段的**自己的时钟**（`while (_protagonistAnimator.IsPlaying ...)`），所以改关键帧时间不会和剧情脱节。Q 的走近动画只驱动根节点位移，腿部动作交给 `WalkCycle` 片段——这是蒙皮角色的正确分工（片段管姿势，代码管位移）。未命名同学、出口两个占位交互物**重摆了位置**，全部挪到前区空场，不再和 24 套桌椅或讲桌重叠。书包与三角尺不再是占位：前者是主角背上的一层布（见第八节），后者立在讲台的横梁前，`PrototypeSceneBootstrap` 只留一个跟着几何走的触发框——它的摆位由 `ClassroomBuilder.SetSquareRestPosition(_layout)` 算出来，所以搬动讲台不会让 Q 看向别处。
 
 碰撞：地板、天花板、四面墙各一组盒体，**两个门洞都留空**，玩家可以走进任何一个门；门楣上方有盒体挡住越顶。**24 套桌椅现在都有实体碰撞**（每张桌一个盒体、每把椅子一个盒体，覆盖座面到椅背），醒来桌与讲桌同样是障碍。碰撞体挂在摆放组上而不是每个零件上，物体数量不涨。代价是玩家会被椅子挡住，这是作者要的"真的能撞到东西"。
 
@@ -648,3 +648,64 @@ Stage 1 的前一半把相机推到人脸前 1.30 m；这一半把它推到**房
 - 两张 `docs/images/campus-shell-*.png` 本轮**没有**重新生成:这台机器没有中文字体,重画会把每个标签变成方框。要重画请在中文字体齐的机器上跑 `python3 tools/campus_shell_proof.py docs/images`。
 - **但那两张图里的透视那张已经过期了**,这点必须写清楚:图纸的着色顺序由 `shell_model.marks()` 的发射顺序决定(共面的玻璃与墙只能靠稳定排序的先后分胜负),而这一轮把发射顺序固定成了"体量 → 窗洞 → 门廊 → 屋顶"。在装了中文字体的机器上重画,`campus-shell-views.png` 会多出窗框的凸起、檐口与女儿墙的顶面——**那不是新画了东西,是本来就该压在墙上面的那些面不再被墙盖住**。平面图则逐字节未变,这正是"只改语义之外的东西没被改到"的证据。谁重画谁负责看一次那张图,门不看观感。
 - 这条门量的是"标记在读者那里有多大",因此它对**美不美**完全无感:15 个家族里 10 个只在纸上成立,门判它通过,业主可能判它无聊。真正的下一步仍是 Stage 4 那句话——把玩家放到中庭里,让那些机位存在。
+
+
+## 十一、脸、手，和背上那块布（本轮：主角与 Q 按成熟游戏标准重做）
+
+Owner 的要求写得很具体：以《极乐迪斯科》的标准判断这两个角色到底是不是建模、够不够细，然后优化建模、绑骨骼、每人一套动画；书包、高高的讲台、三角尺要照剧本做出来；教室美术风格向后现代优化。这一节的每一句话都对应仓库里一段能跑的代码或一个能失败的闸门——没有任何一条是 Unity 里看过之后写的，因为这个沙箱没有 Unity。
+
+### 判断：他们已经是被蒙皮的模型，缺的不是"3D"
+
+`SkinnedMeshBuilder` 造的是有环拓扑的管子（不是首尾相接的胶囊串），每个顶点带 4 根骨骼的权重，UV 走 `CharacterUvAtlas` 的区块表，`Build()` 会拒绝任何有顶点没进区块的网格。动画是 `HumanoidClip` + `HumanoidAnimator`（crossfade、`Time.unscaledDeltaTime`、故意不建 Unity Animator 资产）。所以"角色不是 3D 的"这个判断是错的，写在这里以免下一轮又从头证明一次。
+
+按同一把尺子量，真正缺的是三样，本轮都补了：
+
+1. **脸和手没有骨头**。极乐迪斯科那套东西九成靠脸的静止与动起来，而这副骨骼当时只有 19 根：脖子以上是一整块。现在 26 根——`Jaw`、`Eye_L/R`、`Lid_L/R`、`Fingers_L/R`——`HumanoidBones.Facial` 是"姿势可以不管的脸部骨头"名单，走路片段因此不会被眨眼污染。
+2. **脸是画上去的，画上去的东西不能动**。`AddFaceMark` 把墨投到颅骨表面上，这套做法保留（它是这个美术风格的根），但 marks 现在分别挂在 `Eye_L`/`Eye_R`/`Lid_L`/`Lid_R`/`Jaw` 上：眼皮是盖在眼睛上的一条、比眼球宽 4 mm（正好包住的眼皮会在唯一需要看见它的时刻消失），嘴唇线挂在下颌上。所以"说话"是一个骨头转 7°，不是又一张贴图。
+3. **手是没有的**。手套状的一段管子。现在每只手三片手指加一根拇指，挂在 `Fingers_L/R` 上，权重 0.68 归手指、0.32 归手掌——只绑自己的骨头会在手腕转弯时留在原地，那是"手腕处断开的手"这个经典毛病的成因。
+
+### 每人一套动画
+
+`HumanoidFaceClip`（+ `HumanoidFaceDriver`，与 `HumanoidAnimator` 同一条 `LateUpdate` 规矩：脸部骨头是颈骨的子节点，跑在身体之前就会用上一帧的头去量视线）驱动这 7 根骨头。四份档案不是同一份改数字：
+
+| 档案 | 平均眨眼间隔 | 闭眼时长 | 两眼不对称 | 漂移周期 | 扫视间隔 | 每秒音节 | 手 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 主角 | 4.1 s | 0.14 s | 0.26 | 9.7 s | 2.6 s | 3.1 | 半握着书包带（0.22） |
+| Q | 2.7 s | 0.10 s | 0.10 | 5.3 s | 1.4 s | 4.6 | 在桌上敲（2.2 Hz，幅度 0.42） |
+| N | 5.4 s | 0.11 s | 0.06 | 11.1 s | 3.4 s | 2.6 | 摊着（0.62） |
+| B（想象中的） | 6.8 s | 0.24 s | 0.30 | 13.7 s | 5.1 s | 1.9 | 几乎不张开（0.05） |
+
+随机用的是档案自带的 xorshift 种子（不是 `UnityEngine.Random`）：一份种子＝一条眨眼时间表，所以两个角色同时眨眼在结构上不可能发生，而截图与测试可以复现同一张脸。说话的人动嘴、听话的人把眼睛转向他并少眨（`listeningYawDegrees` 是**偏开**的：一直直视在参考作品里是通缉照，不是倾听）。
+
+台词归谁，读的是脚本里的 `speaker` 字段，不是节点 id：`classroom_opening.json` 有一句主角的话 id 以 `q_` 开头，而 `imagination_biology_teacher.json` 里 Q 的话挂在 `n_` 下——按 id 前缀分配嘴，会把台词安错人。`tools/character_anatomy_check.py` 会把四个档案的 `speakerKey` 与所有已发行脚本里的说话人对账：多出一个没人有脸的说话人，闸门就红。
+
+### 深蓝帆布书包：一层布，不是一个立方体
+
+以前是 `builder.AddBox` 加两片 quad、挂髋骨，注释写着"书包是场景里的另一个物体"，而场景里那个是 `PrototypeSceneBootstrap` 手摆的 `PrimitiveType.Cube`，显示名叫「书包（占位）」。现在：
+
+* 它是**一个新的材质面** `CharacterSurface.Bag`（`Accent` 挪到 5，submesh 顺序仍等于枚举顺序）。必须是一个面，因为贴图是**乘**上去的、不是染上去的——"深蓝"只能是一种材质色；`char_coat` 那张纸继续共用，因为纸是纸、染是染（`texture_forge.py` 的铺满检查因此从"按材质分组"改成"按纸分组"，一张纸两块染是省下的一行像素，不是一个洞）。色值 `#27344F` 存在 `CharacterSkinPalette.ProtagonistBag`，只有主角拿得到：别的角色 `palette.Bag == default` → 不生成材质 → 不生成几何。
+* 几何是** taper 的两只箱 + 一根封顶的管子当袋口 + 悬空的翻盖（离布面几毫米，这个缝隙就是"盖在开口上"与"粘上的盖子"的全部区别）+ 前袋与它的缝线 + 底部 + 提手 + 两根压在肩上的背带**。背带是 `Chest`/`Shoulder_*` 混合权重：绑髋的包在躯干转动时不动，看起来像带子被锯断。
+* 提手的高度由 `SkinnedFigureFactory.BagHandleRestPosition(p)` 给出，几何与检查都读这一行；`tools/character_anatomy_check.py` 用 `gait_check` 的同一套手臂长度算出"不弯腰能碰到"的包络（0.55 × 臂长），四个身形逐一量过：主角 0.215 m 对 0.292 m。
+* 交互物 `schoolbag` 不再是场景里的方块，而是一个**跟着玩家走的触发框**，位置从同一行 `BagHandleRestPosition` 推出来（角色挂在胶囊中心下方 1 m，这个偏移写在 `BagVolumeLocalPosition()` 里）。手写数字第一次就偏了 12 cm——比整个包还宽。
+
+### 高高的讲台，与立在它上面的三角尺
+
+`ClassroomBuilder.BuildPodium` 原本只有 `Body` + `Top` + 一本书。`podium.height`（1.02 m）继续是**台面**的唯一数字（所有镜头与可读性闸门量的都是它），"高"改由立在它上面的东西给：横梁、立柱、粉笔槽、两根**什么都不承重的壁柱**、底座阴影缝、以及一级 160 mm 的台基。
+
+三角尺是真的 30-60-90：斜边 300 mm，短边正好是斜边的一半，长边写为 `hypotenuse * 0.8660254f`。它由三条**够厚的边条**构成——一个三角尺看得见的部分本来就是外缘与内孔之间那一圈，三条厚边条留下的正是这个，既不是实心三角也不是铁框——加上长边上五道 3 mm 刻度（没有刻度它只是"一个三角形"）。它按 `SetSquareLeanDegrees = 12°` 向后仰着靠在横梁上：6 mm 厚的板直立在斜台面上，是玩家脑子里会倒的东西。`SetSquareSize`/`SetSquareRestPosition` 是唯一的出处：Q 的转头角度（`SetSquareYawFromQ`）与 inspect 触发框都从它们算，剧本那句「Q看向讲台上的三角尺」第一次有了几何。
+
+### 后现代那几笔
+
+不做整个房间的翻新（那需要一个风格决定，是 Owner 的），只在这个角落放三个可检查的手法：
+
+1. **不承重的装饰**：壁柱凸出 14 mm、上下都不到顶，纯粹给正面一个竖向节奏——扁平着色里"家具"和"立面"的差别就是有没有可分解的竖线。
+2. **错位的材料**：台基的踏步铺 `SurfaceRole.Paper`，也就是课桌上练习本用的方格纸。把一种材料从它的语境里搬到另一处、而它的意义还在——这个房间本来就是它画在上面的那张纸。
+3. **把版式露出来**：横梁上角是套准十字与色条（`Chalk`），横梁底下一条裁切线。印刷品才有这些东西，教室没有；讲台于是被当作"排过版的版面"而不是"打好的家具"展示。
+
+`Set Square Tick` 从 1.5 mm 改到 3 mm、色条从 6 mm 改到 26 mm，都是被 `tools/detail_legibility_check.py` 逼的：它有一条比"三像素"更狠的规则——**在房间里任何机位都到不了 1 px 的几何是白花的三角形**。看不见的细节不是克制。
+
+### 这一轮的闸门
+
+`tools/character_anatomy_check.py`（+ `tests/ci/test_character_anatomy.py`，12 条）静态重放 `BeginSurface`/`BeginUvRegion` 的顺序。它抓到两个我本来会提交的东西：`Bag` 区块写在 `Coat` 面之下（`BeginUvRegion` 在运行时会抛，症状却是"袖子长了张脸"），以及 `Buttons` 其实是 `Shirt` 面的区块、所以带扣不能自成一个 accent 面。它也钉住：脸部骨头的静止位置必须用 `headLength`/`headRadius`（手指用 `hand`）表达、不能用米；`BuildBag` 不许再退回髋骨；四份脸谱必须真的互不相同（12 个字段里相同多于 3 个就失败）；讲台上的三角尺与触发框必须同源。
+
+`tools/texture_forge.py --audit` 现在按**纸**而不是按材质检查铺满，`char_coat` 从 6 块变 7 块；`tools/character_detail_budget.py` 与九个视觉闸门全绿，`python3 -m unittest discover -s tests/ci` 在写这一节时是 320 条通过。仍然没有任何一条是 Unity 里看过的：蒙皮权重、翻页式平面、以及"这样好不好看"，都还是 Owner 的判定。

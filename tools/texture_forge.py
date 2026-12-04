@@ -287,11 +287,19 @@ def paint_region(sheet: Sheet, treatment: str, box: tuple[int, int, int, int], p
     raise SystemExit(f"no treatment named {treatment!r} in this forge")
 
 
-def paint_character_sheet(surface: str, size: int, atlas: dict | None = None,
+def paint_character_sheet(surface, size: int, atlas: dict | None = None,
                           regions: dict[str, dict] | None = None) -> Sheet:
-    """One sheet, every body part in its own block, and paper in the bleed margins between them."""
+    """One sheet, every body part in its own block, and paper in the bleed margins between them.
+
+    ``surface`` is one surface or a tuple of them, because a sheet is paper and a surface is a dye: the
+    coat's grey and the backpack's navy are two materials multiplied by the same six-by-eight ruling, so
+    the painter that lays blocks down has to accept both. Keeping the plural only here -- and not in the
+    C#, where a material slot and a sheet are still one-to-one by ``SheetResource`` -- is what lets a
+    second garment share paper without the atlas being rebuilt.
+    """
     atlas = atlas or atlas_regions()
     regions = regions or character_regions()
+    wanted = (surface,) if isinstance(surface, str) else tuple(surface)
     sheet = Sheet(size)
     # The rows are authored at the sheet size the C# declares, and a pitch is only meaningful relative to
     # it: paint the same table at 128 with 12-texel ruling and every block holds one stripe instead of a
@@ -300,7 +308,7 @@ def paint_character_sheet(surface: str, size: int, atlas: dict | None = None,
     scale = size / float(atlas["sheetTexels"])
     bleed = max(1, int(round(atlas["bleed"] * scale)))
     for region in atlas["regions"]:
-        if region["surface"] != surface:
+        if region["surface"] not in wanted:
             continue
         spec = regions[region["name"]]
         box = region_box(size, atlas["cells"], region, bleed)
@@ -441,10 +449,14 @@ SHEETS = {
         "note": "\u9aea\u7d19 \u2014 atlas: mass, strands, bun, tie",
     },
     "char_coat": {
-        "fn": lambda size: paint_character_sheet("Coat", size), "tile_cm": 0.0, "tiled": False,
-        "mean_min": 0.86, "mean_max": 1.005, "atlas": "Coat",
+        "fn": lambda size: paint_character_sheet(("Coat", "Bag"), size), "tile_cm": 0.0, "tiled": False,
+        "mean_min": 0.86, "mean_max": 1.005, "atlas": ("Coat", "Bag"),
         "bind": "CharacterUvAtlas.SheetResource (fidelity plan stage 3)",
-        "note": "\u8863\u7269\u7d19 \u2014 atlas: torso, sleeves, trousers, skirt, lapel, cuff, bag",
+        # Two dyes on one paper, and the note says so out loud: the coat's cloth and the backpack's canvas
+        # are different materials, and the weave that makes them both is the same ruling. A reader who wants
+        # a third garment on this sheet has to add a surface to the tuple above and a case to SheetResource,
+        # which is the whole contract -- there is no fifth character sheet to forget about.
+        "note": "\u8863\u7269\u7d19 \u2014 atlas: torso, sleeves, trousers, skirt, lapel, cuff, canvas bag",
     },
     "char_marks": {
         "fn": lambda size: paint_character_sheet("Shirt", size), "tile_cm": 0.0, "tiled": False,
@@ -961,8 +973,39 @@ def factory_regions(factory_file: Path = FIGURE_FACTORY) -> dict:
 
 
 def character_surface_sheets() -> dict[str, str]:
-    """Which sheet one CharacterSurface wears, from the registry the painter uses."""
-    return {spec["atlas"]: name for name, spec in SHEETS.items() if "atlas" in spec}
+    """Which sheet one CharacterSurface wears, from the registry the painter uses.
+
+    Several surfaces may answer to one sheet -- the coat and the bag both wear 衣物纸 -- so this is a map
+    from dye to paper and not a bijection. ``audit_atlas`` reads it as the binding the C# has to agree
+    with, which is what makes "bound on one side only" a failure instead of a sheet nobody sees.
+    """
+    found: dict[str, str] = {}
+    for name, spec in SHEETS.items():
+        atlas = spec.get("atlas")
+        if atlas is None:
+            continue
+        for surface in (atlas if isinstance(atlas, tuple) else (atlas,)):
+            found[surface] = name
+    return found
+
+
+def character_sheet_surfaces() -> dict[str, tuple[str, ...]]:
+    """Which surfaces wear one sheet, the other way round from
+    :func:`character_surface_sheets`.
+
+    The audit measures a sheet once, over every block bound to it, because a second surface sharing the
+    paper is not a second sheet to measure: char_coat carries the coat and the backpack, and checking it
+    twice -- once with six blocks and once with one -- would report one shared mean where there are seven
+    different papers.
+    """
+    found: dict[str, list[str]] = {}
+    for name, spec in SHEETS.items():
+        atlas = spec.get("atlas")
+        if atlas is None:
+            continue
+        for surface in (atlas if isinstance(atlas, tuple) else (atlas,)):
+            found.setdefault(name, []).append(surface)
+    return {name: tuple(surfaces) for name, surfaces in found.items()}
 
 
 def audit_atlas(size: int, art_dir: Path, atlas: dict | None = None, regions: dict | None = None,
@@ -999,13 +1042,18 @@ def audit_atlas(size: int, art_dir: Path, atlas: dict | None = None, regions: di
             "that will never sample it"]})
     rows.extend({"sheet": "atlas", "issues": [problem]} for problem in factory["problems"])
 
-    # Tiling: every surface's sheet must be exactly covered, or a part samples paper and a block is dead.
-    for surface in sorted({r["surface"] for r in atlas["regions"]}):
+    # Tiling: every sheet must be exactly covered by the blocks that wear it, or a part samples paper and a
+    # block is dead. Grouped by paper, not by material: two dyes on one sheet (the coat's grey cloth and
+    # the backpack's navy canvas) is a saving, and grouping by surface would call it half-empty paper
+    # twice over. The cells a block takes are the same cells whoever multiplies them.
+    sheets_of = character_surface_sheets()
+    by_sheet: dict[str, list[dict]] = {}
+    for region in atlas["regions"]:
+        by_sheet.setdefault(sheets_of.get(region["surface"], region["surface"]), []).append(region)
+    for sheet_name, sheet_regions in sorted(by_sheet.items()):
         seen: dict[tuple[int, int], str] = {}
         clash = []
-        for region in atlas["regions"]:
-            if region["surface"] != surface:
-                continue
+        for region in sheet_regions:
             for cx in range(region["x"], region["x"] + region["w"]):
                 for cy in range(region["y"], region["y"] + region["h"]):
                     if (cx, cy) in seen:
@@ -1013,10 +1061,10 @@ def audit_atlas(size: int, art_dir: Path, atlas: dict | None = None, regions: di
                     seen[(cx, cy)] = region["name"]
         missing = cells * cells - len(seen)
         if missing:
-            clash.append(f"{missing} cells of the {surface} sheet are claimed by nobody: a part that "
+            clash.append(f"{missing} cells of the {sheet_name} sheet are claimed by nobody: a part that "
                          "samples paper, or art that no geometry ever asks for")
         if clash:
-            rows.append({"sheet": character_surface_sheets().get(surface, surface), "issues": clash})
+            rows.append({"sheet": sheet_name, "issues": clash})
 
     binding = character_bindings()
     wanted = character_surface_sheets()
@@ -1026,7 +1074,7 @@ def audit_atlas(size: int, art_dir: Path, atlas: dict | None = None, regions: di
                 f"{surface}: CharacterUvAtlas.SheetResource binds "
                 f"{binding.get(surface) or 'nothing'} while the forge paints {wanted.get(surface) or 'nothing'}"]})
 
-    for surface, sheet_name in sorted(wanted.items()):
+    for sheet_name, painted in sorted(character_sheet_surfaces().items()):
         path = art_dir / f"{sheet_name}.png"
         row: dict = {"sheet": sheet_name, "issues": []}
         if not path.exists():
@@ -1039,7 +1087,7 @@ def audit_atlas(size: int, art_dir: Path, atlas: dict | None = None, regions: di
             continue
 
         means = []
-        for region in [r for r in atlas["regions"] if r["surface"] == surface]:
+        for region in [r for r in atlas["regions"] if r["surface"] in painted]:
             spec = regions[region["name"]]
             x0, y0, x1, y1 = region_box(size, cells, region, bleed)
             block = arr[y0:y1, x0:x1]

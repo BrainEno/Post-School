@@ -643,6 +643,226 @@ namespace PostSchool.World
             // The teacher's chair, turned away from the room.
             BuildChair(group, "Podium Chair", new Vector3(podium.positionX, 0f, podium.positionZ - 0.9f),
                 Quaternion.Euler(0f, 168f, 0f), layout, surfaces, true);
+
+            BuildLecternUpstandings(group, layout, surfaces);
+            BuildSetSquare(group, layout, surfaces);
+        }
+
+        // ------------------------------------------------------- the lectern, and what stands on it
+        //
+        // The owner's brief names two things the room was missing: 高高的讲台 and 三角尺. Both were
+        // placeholders — the ruler was a Cube in the bootstrap at a hand-typed position, the lectern was
+        // these two boxes. What follows keeps `podium.height` as the one number for the writing surface
+        // (every shot and legibility gate measures that number) and gets the *height of the silhouette*
+        // from what stands on and behind it, which is how the reference photos read anyway: a lectern is
+        // tall because of its back rail and the things displayed on it, not because the desk is high.
+
+        /// <summary>Where the triangle ruler stands, derived from the lectern it stands on.</summary>
+        public static Vector3 SetSquareRestPosition(ClassroomLayout layout)
+        {
+            PodiumPlacement podium = layout.podium;
+            return new Vector3(podium.positionX + podium.width * 0.16f,
+                podium.height + SetSquareSize(layout).y * 0.42f + RAIL_THICKNESS * 0.5f,
+                podium.positionZ + podium.depth * 0.28f);
+        }
+
+        /// <summary>
+        /// The ruler's bounding box, at 1:1. A 30-60-90 set square: the short leg is exactly half the
+        /// hypotenuse, which is the property that makes it a 30-60-90 and the property
+        /// <c>tools/classroom_prop_check.py</c> re-derives, so the props cannot silently become a generic
+        /// triangle the first time somebody nudges a number.
+        /// </summary>
+        public static Vector3 SetSquareSize(ClassroomLayout layout)
+        {
+            const float hypotenuse = 0.30f;
+            float shortLeg = hypotenuse * 0.5f;
+            return new Vector3(hypotenuse * 0.8660254f, shortLeg, RULER_THICKNESS);
+        }
+
+        /// <summary>How far the ruler leans back, degrees off vertical. 12 degrees: enough to stand.</summary>
+        public const float SetSquareLeanDegrees = 12f;
+
+        private const float RAIL_THICKNESS = 0.026f;
+        private const float RULER_THICKNESS = 0.006f;
+
+        /// <summary>
+        /// The parts that make the lectern a lectern rather than a cabinet: the back rail the ruler leans
+        /// against, the chalk tray under the lip, the two pilasters that carry nothing, and the shadow gap
+        /// at the base.
+        ///
+        /// The pilasters are the postmodern gesture, and they are here for a practical reason too: a
+        /// 1.7 m box with a slab on top reads as flat furniture at the play camera's 10 degrees of tilt.
+        /// Applied ornament that supports nothing gives the front face a vertical rhythm to resolve, at
+        /// zero cost in collision and one box each. They are also the thing that says "this is a stage
+        /// property": the room is quoting a classroom, and the quote is allowed to show its seams.
+        /// </summary>
+        private static void BuildLecternUpstandings(Transform parent, ClassroomLayout layout, IClassroomSurfaceProvider surfaces)
+        {
+            PodiumPlacement podium = layout.podium;
+            float top = podium.height + 0.07f;
+            float front = podium.positionZ - podium.depth * 0.5f;
+
+            // The back rail, standing off the top on two posts. This is what the ruler leans against and
+            // what makes the silhouette taller than the desk without raising the writing surface.
+            float railHeight = 0.30f;
+            Box("Podium Rail", parent, new Vector3(podium.positionX, top + railHeight * 0.5f,
+                    podium.positionZ + podium.depth * 0.42f),
+                new Vector3(podium.width * 0.94f, railHeight, RAIL_THICKNESS), surfaces.Surface(SurfaceRole.Wood));
+            for (int side = 0; side < 2; side++)
+            {
+                float sign = side == 0 ? -1f : 1f;
+                Box("Podium Rail Post " + side, parent, new Vector3(podium.positionX + sign * podium.width * 0.44f,
+                        top + railHeight * 0.5f, podium.positionZ + podium.depth * 0.30f),
+                    new Vector3(0.030f, railHeight, 0.030f), surfaces.Surface(SurfaceRole.Ink));
+            }
+
+            // The chalk tray, hung under the front lip and open at the top. Two boxes, because a tray is
+            // a floor and a wall; one box is a shelf.
+            Box("Podium Chalk Tray", parent, new Vector3(podium.positionX, top - 0.055f, front - 0.070f),
+                new Vector3(podium.width * 0.86f, 0.012f, 0.070f), surfaces.Surface(SurfaceRole.Wood));
+            Box("Podium Chalk Tray Lip", parent, new Vector3(podium.positionX, top - 0.030f, front - 0.104f),
+                new Vector3(podium.width * 0.86f, 0.038f, 0.010f), surfaces.Surface(SurfaceRole.Ink));
+            // Three broken sticks, named one at a time. A concatenated name ("Chalk " + i) is what the
+            // legibility gate then has to print, and a mark whose name is an expression cannot be
+            // registered in the ledger: the ledger and the builder have to be able to say the same
+            // sentence about the same box. 26 mm is not a compromise with the gate, either --- chalk in a
+            // tray is never a whole stick, and a 26 mm stump is what the stump at the back of the drawer
+            // actually is.
+            Box("Chalk A", parent, new Vector3(podium.positionX - 0.15f, top - 0.032f, front - 0.070f),
+                new Vector3(0.062f, 0.026f, 0.026f), surfaces.Surface(SurfaceRole.Chalk),
+                Quaternion.Euler(0f, -9f, 0f));
+            Box("Chalk B", parent, new Vector3(podium.positionX - 0.03f, top - 0.031f, front - 0.066f),
+                new Vector3(0.055f, 0.026f, 0.026f), surfaces.Surface(SurfaceRole.Chalk),
+                Quaternion.Euler(0f, 6f, 0f));
+            Box("Chalk C", parent, new Vector3(podium.positionX + 0.09f, top - 0.033f, front - 0.072f),
+                new Vector3(0.044f, 0.026f, 0.026f), surfaces.Surface(SurfaceRole.Chalk),
+                Quaternion.Euler(0f, 17f, 0f));
+
+            // Registration marks, at the two upper corners of the rail: a crosshair and a bar, in ink, on
+            // the same plane. Any printer's sheet has them and no classroom does, which is the point --- the
+            // lectern is presented as a plate that was laid out, not as furniture that was built. They are
+            // 26 mm because a register mark smaller than the room's line weight is a smudge, and at the
+            // podium's own authored shot (podium_register, 1 px = 1.01 mm) they measure 25 px.
+            for (int side = 0; side < 2; side++)
+            {
+                float sign = side == 0 ? -1f : 1f;
+                string hand = side == 0 ? "Left" : "Right";
+                Vector3 cross = new Vector3(podium.positionX + sign * podium.width * 0.40f,
+                    top + railHeight - 0.058f, podium.positionZ + podium.depth * 0.42f - RAIL_THICKNESS * 0.5f - 0.004f);
+                Box("Podium Register Cross " + hand, parent, cross,
+                    new Vector3(0.026f, 0.026f, 0.006f), surfaces.Surface(SurfaceRole.Ink));
+                // The colour bar under it, 26 mm high. It started at 6 mm, and the legibility gate called
+                // that "never reaches one pixel, at any camera position in the room": geometry nobody can
+                // see is not restraint, it is a triangle budget spent for nothing.
+                Box("Podium Register Bar " + hand, parent, cross + new Vector3(0f, -0.040f, 0f),
+                    new Vector3(0.052f, 0.026f, 0.006f), surfaces.Surface(SurfaceRole.Chalk));
+            }
+
+            // The trim line, drawn under the rail: where the plate would be cut.
+            Box("Podium Trim Line", parent, new Vector3(podium.positionX, top + 0.010f,
+                    podium.positionZ + podium.depth * 0.42f - RAIL_THICKNESS * 0.5f - 0.004f),
+                new Vector3(podium.width * 0.90f, 0.026f, 0.004f), surfaces.Surface(SurfaceRole.Ink));
+
+            // Pilasters: a third of the front face wide, inset by nothing, in the same wood as the body.
+            // They read as applied because they protrude by 14 mm and stop short of the top and bottom.
+            for (int side = 0; side < 2; side++)
+            {
+                float sign = side == 0 ? -1f : 1f;
+                Box("Podium Pilaster " + side, parent, new Vector3(podium.positionX + sign * podium.width * 0.33f,
+                        podium.height * 0.50f + 0.06f, front - 0.014f),
+                    new Vector3(0.100f, podium.height * 0.82f, 0.028f), surfaces.Surface(SurfaceRole.Wood));
+            }
+
+            // The base gap: the body of a lectern is usually on feet, and the shadow under it is what
+            // stops a tall case from reading as a wall that grew here. Dark, thin, and set in.
+            Box("Podium Base Shadow", parent, new Vector3(podium.positionX, 0.045f, front - 0.004f),
+                new Vector3(podium.width * 0.86f, 0.090f, 0.020f), surfaces.Surface(SurfaceRole.Shadow));
+
+            // The dais. One step, 160 mm, wide enough that the teacher's mark sits on it and the room can
+            // see that the front band is a stage. The step edge is ink: it is the line the player's eye
+            // trips over, which is the point of a step in a flat-shaded room.
+            Box("Podium Dais", parent, new Vector3(podium.positionX, 0.080f, podium.positionZ - 0.62f),
+                new Vector3(podium.width + 1.30f, 0.160f, 1.60f), surfaces.Surface(SurfaceRole.Wood));
+            // The tread is dressed in 方格纸 --- the same sheet the exercise books on the desks wear. That is
+            // the postmodern act in this corner of the room, and it is a cheap one: a material lifted out of
+            // one context and laid in another, where it keeps its meaning anyway, because the room is
+            // already made of the paper it is drawn on and the step is where you walk onto the stage.
+            Box("Podium Dais Tread", parent, new Vector3(podium.positionX, 0.164f, podium.positionZ - 0.62f),
+                new Vector3(podium.width + 1.26f, 0.012f, 1.52f), surfaces.Surface(SurfaceRole.Paper));
+            Box("Podium Dais Edge", parent, new Vector3(podium.positionX, 0.173f, podium.positionZ - 1.42f),
+                new Vector3(podium.width + 1.26f, 0.026f, 0.026f), surfaces.Surface(SurfaceRole.Ink));
+        }
+
+        /// <summary>
+        /// The triangle ruler: three bars thick enough to be the material between the outer edge and the
+        /// hole, and five ticks on the long leg.
+        ///
+        /// A set square is not a solid triangle, and it is not a wire outline either: what you see of one
+        /// is the annulus between its outside and its hole, so three thick bars along the outer edges leave
+        /// exactly that and nothing else. The ticks are what make it a ruler rather than a geometry cutout;
+        /// at the play camera they are 1.5 mm wide and read as a grey comb, which is what a comb of pencil
+        /// ticks looks like on white plastic.
+        ///
+        /// The frame the bars are authored in is the ruler's own: right angle at the origin, long leg
+        /// along +x, short leg along +y, hypotenuse closing it. The group is then leaned back
+        /// <see cref="SetSquareLeanDegrees"/> off vertical, which is both how it stands and how it stays
+        /// standing against the rail.
+        /// </summary>
+        private static void BuildSetSquare(Transform parent, ClassroomLayout layout, IClassroomSurfaceProvider surfaces)
+        {
+            Vector3 size = SetSquareSize(layout);
+            float longLeg = size.x;
+            float shortLeg = size.y;
+            const float bar = 0.048f;
+
+            Transform group = new GameObject("Set Square").transform;
+            group.SetParent(parent, false);
+            group.localPosition = SetSquareRestPosition(layout);
+            group.localRotation = Quaternion.Euler(-SetSquareLeanDegrees, 0f, 0f);
+
+            Material acrylic = surfaces.Surface(SurfaceRole.Paper);
+            Material edge = surfaces.Surface(SurfaceRole.Ink);
+
+            // The long leg, the short leg, and the hypotenuse. The hypotenuse's angle is exactly 30 degrees
+            // for a 30-60-90, and atan2 of the two legs is used rather than the literal so the angle and
+            // the leg lengths cannot disagree.
+            Bar("Set Square Long Leg", group, new Vector3(longLeg * 0.5f, bar * 0.5f, 0f),
+                new Vector3(longLeg, bar, size.z), acrylic, Quaternion.identity);
+            Bar("Set Square Short Leg", group, new Vector3(bar * 0.5f, shortLeg * 0.5f, 0f),
+                new Vector3(bar, shortLeg, size.z), acrylic, Quaternion.identity);
+            float hypotenuse = Mathf.Sqrt(longLeg * longLeg + shortLeg * shortLeg);
+            float hypotenuseAngle = Mathf.Atan2(shortLeg, -longLeg) * Mathf.Rad2Deg;
+            Bar("Set Square Hypotenuse", group, new Vector3(longLeg * 0.5f, shortLeg * 0.5f, 0f),
+                new Vector3(hypotenuse, bar, size.z), acrylic,
+                Quaternion.Euler(0f, 0f, 180f - hypotenuseAngle));
+
+            // Five ticks along the long leg, from the corner that is not the right angle.
+            for (int tick = 1; tick <= 5; tick++)
+            {
+                float x = longLeg - tick * 0.042f;
+                Bar("Set Square Tick " + tick, group, new Vector3(x, bar + 0.004f, size.z * 0.51f),
+                    new Vector3(0.003f, 0.011f, size.z * 0.34f), edge, Quaternion.identity);
+            }
+
+            // No inner edge is drawn on purpose. The hole of a set square is bounded by the bars' own inner
+            // faces, and a fourth bar floating in the middle of it reads as a triangle inside a triangle:
+            // the mistake every "make it more detailed" pass makes, and the reason the annulus is left to
+            // be an absence rather than a thing.
+        }
+
+        /// <summary>
+        /// A bar of the ruler: a cube with no collider.
+        ///
+        /// <see cref="Part"/> is the room’s existing no-collider primitive, and the reason it is the right
+        /// one here is the interaction raycast. A Box would put a solid collider on the ruler, and the
+        /// player’s inspect ray would hit the ruler’s own collider a millimetre in front of the trigger
+        /// that carries its <c>Inspectable</c> --- the symptom being that the one prop the script tells the
+        /// player to look at is the one prop in the room that does nothing when you look at it.
+        /// </summary>
+        private static void Bar(string name, Transform parent, Vector3 position, Vector3 size, Material material,
+                                Quaternion rotation)
+        {
+            Part(parent, name, PrimitiveType.Cube, position, size, material, rotation.eulerAngles);
         }
 
         // --------------------------------------------------------------- seating

@@ -122,3 +122,18 @@
 **未验证：Unity 侧一切。** 沙箱没有 Unity / dotnet / mono，所以（本轮的同类问题还包括：`HumanoidGait` / `GaitPlayer` / `HumanoidPoses.WalkContact` 是否编译，走法在 Play Mode 里读不读得出"拘束"，`ClassroomBuilder` 的新物件会不会与既有的座位排除区抢地方——`check_unity_project.py` 的结构规则过了，但它不看渲染） `TryBindSheet` 的 `_BaseMap` 路径、`_BaseColor` 与贴图相乘后的实际色感、`DialogueShotCamera` 的构图是否把 Q 的脸拍成"人"、`FixedShotDirector` 切机位时有没有与跟随机位抢帧、四支探索镜头的角度本身好不好看、手写的 `Assets/Resources/Art/*.png.meta` 会不会被 Editor 按默认值重写、MSAA 4× 的帧时间，五条都只经过人工读码。**本轮新增的同类问题**：`CharacterUvAtlas.cs` / `SkinnedMeshBuilder.cs` / `SkinnedFigureFactory.cs` / `WorldSurfaceLibrary.cs` 是否编译；512² 的一页在教室距离读起来是布还是糊（预算表证的是"每块采到的是彼此不同的区域、尺寸对得上"，不是"好看"——`Bun` 0.91 与 `HairStrands` 0.93 就是最该先看的地方）；`_BaseMap` 还是 `_MainTex`（退回写了，装的是哪个 shader 只有 Unity 知道）；手写的 `char_*.png.meta` 与 `CharacterUvAtlas.cs.meta` 第一次导入会不会被改写；`DialogueShotCamera` 的构图下 `char_marks` 那圈近纸排线会不会把脸弄脏。按仓库规矩：**没有实测就不写性能结论，没有跑过就不写"通过"**。
 
 **下一个动作在业主手上**：Game 视图 Scale 调回 1×、固定 1920×1080，重看一遍序章 —— 这一步同时是 Stage 0 的验收与 Stage 2 的评审现场（`docs/images/paper-world-sheets.png` 只回答尺度与色层，不回答墙上好不好看）。批过之后再选：补 Stage 1 剩下的探索期固定镜头，还是开 Stage 3。
+
+
+---
+
+## 追加：把"脸"接进管线（2026-12-03 这一轮）
+
+计划里的阶段没有预言面部骨头，因为那时的问题是"角色是不是模型"。现在的问题是"角色能不能演"，于是加了七根骨头、一份 `CharacterSurface.Bag`、四个脸部档案、以及一个把这些都当几何来读的闸门 `tools/character_anatomy_check.py`。
+
+三条经验写在这里，因为它们会重复发生：
+
+* **一张纸可以有两种染**。`char_coat` 同时穿外套灰与书包深蓝，代价是 `texture_forge.py` 的铺满检查必须按纸分组；按材质分组会把"共用一张纸"读成"两张纸都空了一半"，然后有人会把书包挪去第五张纸，把 512² 的预算花在没必要的地方。
+* **一个区块属于一张纸，不属于一种材质**。`Buttons` 在 `Shirt` 面上，所以"给它一个新的 accent 面"不是一步优化，是一次运行时异常。凡是想新增材质面，先问 atlas 表里哪块纸愿意收它。
+* **动画要能挂在几何上，不然它就只是数据**。`BagHandleRestPosition`、`SetSquareRestPosition`、`SetSquareLeanDegrees` 都是被两处以上读取的：网格、触发框、Q 的视线。单一出处是这一轮唯一让"剧本说他在看三角尺"和"他确实在看"成为同一件事的机制。
+
+仍未验证的一栏照旧：Unity 里的实际观感、蒙皮在极端姿势下是否撕裂、以及后现代那三笔是否过头——需要 Owner 在 Play 模式里判。
