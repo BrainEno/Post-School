@@ -29,7 +29,7 @@ namespace PostSchool.Prototype
         private const string ImaginationResourcePath = "Dialogue/imagination_biology_teacher";
         private const string TeacherRevisitResourcePath = "Dialogue/classroom_teacher_n_revisit";
         private const string SheetTextResourcePath = "CharacterSheet/character_sheet_text_placeholder";
-        private const string InnerVoiceResourcePath = "Dialogue/inner_voice";
+        private const string InnerVoiceResourcePath = "CharacterSheet/inner_voice";
         private const string SaveFileName = "prototype-save.json";
         private const string ClassroomLayoutResourcePath = "World/classroom_layout";
 
