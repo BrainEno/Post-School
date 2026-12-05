@@ -299,9 +299,9 @@ namespace PostSchool.Prototype
                         CoreAttributeNames.TryParse(choice.checkAttribute, out CoreAttribute checkAttribute);
                         int current = _characterBuild.GetValue(checkAttribute);
                         bool meets = current >= choice.minimumValue;
-                        string mark = meets ? "✓ " : "✗ ";
+                        string mark = meets ? "✓ " : "- ";
                         string colour = meets ? "#D9B079" : "#A8A093";
-                        label = $\"{mark}<color={colour}>{CoreAttributeNames.DisplayName(checkAttribute)} {current}/{choice.minimumValue}</color>  {label}\";
+                        label = $"{mark}<color={colour}>{CoreAttributeNames.DisplayName(checkAttribute)} {current}/{choice.minimumValue}</color>  {label}";
                     }
                     _choiceButtons[i].GetComponentInChildren<Text>().text = label;
                 }
