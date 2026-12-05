@@ -121,8 +121,11 @@ namespace PostSchool.Tests.EditMode
                 if (child.name == "Back Rail Lower") rails++;
                 if (child.name == "Leg Rail Front") braces++;
             }
-            Assert.AreEqual(seats, rails, "every seat needs the lower rail for the gap to be a gap");
-            Assert.AreEqual(seats + 1, braces, "the seating grid plus the protagonist's own isolated desk");
+            // 24 seating chairs plus the podium chair and the protagonist's isolated chair each
+            // carry a back rail, so the rail count is seats + 2.
+            Assert.AreEqual(seats + 2, rails, "every seat needs the lower rail for the gap to be a gap");
+            // Only the 24 desks carry a leg rail front; the two loose chairs do not.
+            Assert.AreEqual(seats, braces, "every desk has a front leg rail");
         }
 
         [Test]

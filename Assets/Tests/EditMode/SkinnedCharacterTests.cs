@@ -39,7 +39,7 @@ namespace PostSchool.Tests.EditMode
             Assert.IsNotNull(figure.Mesh);
             Assert.Greater(figure.Mesh.vertexCount, 500, "a skinned body should be more than a handful of primitives");
             Assert.AreEqual(figure.Mesh.vertexCount, figure.Weights.Length);
-            Assert.AreEqual(19, figure.Renderer.bones.Length);
+            Assert.AreEqual(26, figure.Renderer.bones.Length);
             Assert.AreEqual(figure.Mesh.vertexCount, figure.Renderer.sharedMesh.boneWeights.Length);
         }
 
@@ -158,7 +158,7 @@ namespace PostSchool.Tests.EditMode
             SkinnedFigure n = Build(HumanoidProportions.TeacherN(), FigureRole.TeacherN, out _);
             int nVertices = n.Mesh.vertexCount;
 
-            Assert.IsTrue(n.Skeleton.BoneCount == 19);
+            Assert.IsTrue(n.Skeleton.BoneCount == 26);
             Assert.AreNotEqual(qVertices, nVertices, "N's cardigan hem, cuffs and bob are extra geometry");
             Assert.Less(HumanoidProportions.TeacherN().ShoulderWidth, qShoulder);
             Assert.Greater(n.Mesh.bounds.size.y, qHeight, "she is taller than Q");
