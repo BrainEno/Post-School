@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using PostSchool.Character;
@@ -172,7 +173,7 @@ namespace PostSchool.Tests.EditMode
                 },
             };
             Assert.IsFalse(text.Validate(out string error));
-            StringAssert.Contains("missing", error);
+            StringAssert.Contains("exactly", error);
         }
 
         [Test]
