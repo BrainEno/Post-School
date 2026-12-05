@@ -162,20 +162,15 @@ namespace PostSchool.Tests.EditMode
         [Test]
         public void InnerVoiceTextRejectsMissingAttribute()
         {
-            string json = @"
+            InnerVoiceText text = new InnerVoiceText
             {
-                ""id"": ""inner_voice_test"",
-                ""status"": ""placeholder_pending_owner_text"",
-                ""voices"": [
-                    {
-                        ""attribute"": ""Physique"",
-                        ""voiceTitle"": ""体魄 · 身体在开口"",
-                        ""lines"": []
-                    }
-                ]
-            }";
-
-            InnerVoiceText text = InnerVoiceText.FromJson(json, "inner_voice_test");
+                id = "inner_voice_test",
+                status = "placeholder_pending_owner_text",
+                voices = new[]
+                {
+                    new InnerVoiceLine { attribute = "Physique", voiceTitle = "体魄 · 身体在开口" },
+                },
+            };
             Assert.IsFalse(text.Validate(out string error));
             StringAssert.Contains("missing", error);
         }
