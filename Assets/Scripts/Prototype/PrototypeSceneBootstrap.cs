@@ -29,6 +29,7 @@ namespace PostSchool.Prototype
         private const string ImaginationResourcePath = "Dialogue/imagination_biology_teacher";
         private const string TeacherRevisitResourcePath = "Dialogue/classroom_teacher_n_revisit";
         private const string SheetTextResourcePath = "CharacterSheet/character_sheet_text_placeholder";
+        private const string InnerVoiceResourcePath = "Dialogue/inner_voice";
         private const string SaveFileName = "prototype-save.json";
         private const string ClassroomLayoutResourcePath = "World/classroom_layout";
 
@@ -52,6 +53,7 @@ namespace PostSchool.Prototype
         private StoryState _storyState;
         private CharacterSheetView _characterSheet;
         private DialoguePresenter _dialoguePresenter;
+        private InnerVoice _innerVoice;
         private PlayerMovement _playerMovement;
         private PlayerInteractor _playerInteractor;
         private CharacterController _playerCharacterController;
@@ -200,6 +202,10 @@ namespace PostSchool.Prototype
             CreateInteractionPrompt(canvas.transform);
             _characterSheet = canvas.gameObject.AddComponent<CharacterSheetView>();
             _characterSheet.Initialize(canvas.transform, _characterBuild, sheetText, CompleteCharacterBuild);
+
+            InnerVoiceText innerVoiceText = LoadInnerVoiceText();
+            _innerVoice = new InnerVoice(_characterBuild, innerVoiceText.voices);
+
             _dialoguePresenter = canvas.gameObject.AddComponent<DialoguePresenter>();
             _openingRunner = new DialogueRunner(script, _storyState, _characterBuild);
             _teacherRunner = new DialogueRunner(teacherScript, _storyState, _characterBuild);
@@ -216,7 +222,7 @@ namespace PostSchool.Prototype
             _imaginationRunner = new DialogueRunner(
                 DialogueScript.FromJson(imaginationAsset.text), _storyState, _characterBuild, _insight);
             _teacherRevisitRunner = new DialogueRunner(revisitScript, _storyState, _characterBuild);
-            _dialoguePresenter.Initialize(canvas.transform, _openingRunner, PauseWorldForDialogue, HandleDialogueEnded);
+            _dialoguePresenter.Initialize(canvas.transform, _openingRunner, PauseWorldForDialogue, HandleDialogueEnded, _innerVoice, _characterBuild);
 
             // After the sheet exists, so the scene has the same build object the sheet spends points on.
             CreateCurtainInteraction(canvas);
@@ -238,6 +244,23 @@ namespace PostSchool.Prototype
         private void Update()
         {
             if (_interactionPrompt == null || _dialoguePresenter == null) return;
+
+            // C 键打开/关闭角色表：在对话和幕布场景之外可用，用于查看属性并花 earned points 加点。
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.cKey.wasPressedThisFrame && _characterSheet != null)
+            {
+                if (!_characterSheet.IsVisible)
+                {
+                    _characterSheet.SetVisible(true);
+                    _characterSheet.SetInteractive(true);
+                }
+                else
+                {
+                    _characterSheet.SetVisible(false);
+                }
+                return;
+            }
+
             if (_openingSequenceActive)
             {
                 _interactionPrompt.text = string.Empty;
@@ -1329,6 +1352,18 @@ namespace PostSchool.Prototype
             }
 
             return CharacterSheetText.FromJson(sheetAsset.text, SheetTextResourcePath);
+        }
+
+        private static InnerVoiceText LoadInnerVoiceText()
+        {
+            TextAsset innerVoiceAsset = Resources.Load<TextAsset>(InnerVoiceResourcePath);
+            if (innerVoiceAsset == null)
+            {
+                throw new InvalidOperationException(
+                    $"Missing inner voice text '{InnerVoiceResourcePath}'. Check Assets/Resources/{InnerVoiceResourcePath}.json and its import status.");
+            }
+
+            return InnerVoiceText.FromJson(innerVoiceAsset.text, InnerVoiceResourcePath);
         }
 
         private void HandleSaveLoadShortcuts()

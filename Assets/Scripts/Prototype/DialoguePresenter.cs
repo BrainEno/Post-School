@@ -17,6 +17,15 @@ namespace PostSchool.Prototype
         /// <summary>Left and right inset of the stream inside the viewport, in canvas units.</summary>
         private const float SidePadding = 8f;
 
+        /// <summary>Resource path for the inner-voice copy asset.</summary>
+        private const string InnerVoiceResourcePath = "Dialogue/inner_voice";
+
+        /// <summary>Colour used for inner-voice lines in the stream.</summary>
+        private static readonly Color InnerVoiceColour = new Color(0.71f, 0.55f, 0.35f, 1f);
+
+        /// <summary>Nodes whose inner voices have already been spoken, so a voice does not repeat.</summary>
+        private readonly HashSet<string> _spokenInnerVoiceNodes = new HashSet<string>(StringComparer.Ordinal);
+
         // One codepoint that is guaranteed to be in the shipped face and to occupy exactly one
         // full-width advance: the pitch the snap below needs is read off this line rather than assumed
         // from the font size, because Unity takes a line's height from the face's own vertical metrics.
@@ -40,6 +49,8 @@ namespace PostSchool.Prototype
 
         private readonly List<Button> _choiceButtons = new List<Button>();
         private DialogueRunner _runner;
+        private InnerVoice _innerVoice;
+        private CharacterBuild _characterBuild;
         private Action _onStarted;
         private Action _onEnded;
         private Image _panel;
@@ -55,10 +66,12 @@ namespace PostSchool.Prototype
 
         public bool IsActive => _panel != null && _panel.gameObject.activeSelf;
 
-        public void Initialize(Transform canvas, DialogueRunner runner, Action onStarted, Action onEnded)
+        public void Initialize(Transform canvas, DialogueRunner runner, Action onStarted, Action onEnded, InnerVoice innerVoice = null, CharacterBuild characterBuild = null)
         {
             if (canvas == null) throw new ArgumentNullException(nameof(canvas));
             _runner = runner ?? throw new ArgumentNullException(nameof(runner));
+            _innerVoice = innerVoice;
+            _characterBuild = characterBuild;
             _onStarted = onStarted ?? throw new ArgumentNullException(nameof(onStarted));
             _onEnded = onEnded ?? throw new ArgumentNullException(nameof(onEnded));
 
@@ -246,6 +259,21 @@ namespace PostSchool.Prototype
                 AppendEntry(text, entry);
             }
 
+            // Insert inner voices for the current node, each spoken once per node.
+            if (_innerVoice != null && _runner.Current != null)
+            {
+                string currentId = _runner.Current.id;
+                if (!_spokenInnerVoiceNodes.Contains(currentId))
+                {
+                    foreach (InnerVoiceLine line in _innerVoice.VoicesFor(currentId))
+                    {
+                        AppendInnerVoice(text, line);
+                        _innerVoice.Speak(line);
+                    }
+                    _spokenInnerVoiceNodes.Add(currentId);
+                }
+            }
+
             _stream.text = StreamHead + text + StreamTail;
             _status.text = _runner.HasLastAttributeCheck
                 ? string.Format(
@@ -264,7 +292,18 @@ namespace PostSchool.Prototype
                 _choiceButtons[i].gameObject.SetActive(visible);
                 if (visible)
                 {
-                    _choiceButtons[i].GetComponentInChildren<Text>().text = choices[i].text;
+                    DialogueChoice choice = choices[i];
+                    string label = choices[i].text;
+                    if (!string.IsNullOrWhiteSpace(choice.checkAttribute) && _characterBuild != null)
+                    {
+                        CoreAttributeNames.TryParse(choice.checkAttribute, out CoreAttribute checkAttribute);
+                        int current = _characterBuild.GetValue(checkAttribute);
+                        bool meets = current >= choice.minimumValue;
+                        string mark = meets ? "✓ " : "✗ ";
+                        string colour = meets ? "#D9B079" : "#A8A093";
+                        label = $\"{mark}<color={colour}>{CoreAttributeNames.DisplayName(checkAttribute)} {current}/{choice.minimumValue}</color>  {label}\";
+                    }
+                    _choiceButtons[i].GetComponentInChildren<Text>().text = label;
                 }
             }
 
@@ -380,6 +419,16 @@ namespace PostSchool.Prototype
             {
                 output.Append(safeText).Append("\n\n");
             }
+        }
+
+        private void AppendInnerVoice(StringBuilder output, InnerVoiceLine line)
+        {
+            string speaker = string.IsNullOrWhiteSpace(line.voiceTitle)
+                ? line.ParsedAttribute.ToString()
+                : Escape(line.voiceTitle);
+            string safeText = Escape(line.text);
+            output.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(InnerVoiceColour)).Append(">【内心声音 · ");
+            output.Append(speaker).Append("】").Append(safeText).Append("</color>\n\n");
         }
 
         private static string DisplaySpeaker(string speaker)
