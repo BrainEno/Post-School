@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using PostSchool.Character;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace PostSchool.Tests.EditMode
 {
     /// <summary>
-    /// Pins the face and hand track: that the bones it drives exist, that a blink actually closes, that the
-    /// four characters are four schedules, and that the clip leaves the body alone.
+    /// Pins the face and hand track: that the bones it drives exist and are each required, that a blink
+    /// actually reaches a fully shut frame, that the four characters are four schedules, and that the clip
+    /// leaves the body alone.
     ///
     /// These are the claims the sandbox cannot make by looking. Everything here is a number a player would
     /// describe in words --- "he never blinks", "they blink together", "his mouth is moving on her line" ---
@@ -16,19 +19,48 @@ namespace PostSchool.Tests.EditMode
     public sealed class HumanoidFaceClipTests
     {
         private GameObject _root;
+        private GameObject _secondRoot;
         private ProceduralSkeleton _skeleton;
 
         [SetUp]
         public void SetUp()
         {
+            _secondRoot = null;
             _root = new GameObject("Face Test Root");
             _skeleton = HumanoidRig.Create(_root.transform, HumanoidProportions.Protagonist(), out _);
         }
 
+        // NUnit runs TearDown even when a test fails, so every root created here is released by this
+        // method and by nothing else. The two fields are reset in SetUp because a fixture instance is
+        // reused across [Test] cases in some runners, and a stale reference would either destroy another
+        // test's rig or leave this one's behind.
         [TearDown]
         public void TearDown()
         {
+            if (_secondRoot != null) Object.DestroyImmediate(_secondRoot);
             if (_root != null) Object.DestroyImmediate(_root);
+            _secondRoot = null;
+            _root = null;
+            _skeleton = null;
+        }
+
+        /// <summary>
+        /// A second skeleton, on the one root the TearDown can find. It tears down its own predecessor
+        /// first: a helper that overwrites the field leaks the object it replaced, which is a figure left
+        /// standing in the scene for the next test to measure.
+        /// </summary>
+        private ProceduralSkeleton SecondSkeleton(HumanoidProportions proportions)
+        {
+            ReleaseSecondRoot();
+            _secondRoot = new GameObject("Face Test Root (second)");
+            return HumanoidRig.Create(_secondRoot.transform, proportions, out _);
+        }
+
+        private void ReleaseSecondRoot()
+        {
+            if (_secondRoot == null) return;
+            Object.DestroyImmediate(_secondRoot);
+            _secondRoot = null;
         }
 
         [Test]
@@ -47,45 +79,85 @@ namespace PostSchool.Tests.EditMode
                 + "clip that blinked them would blink a hand");
         }
 
+        /// <summary>
+        /// Every bone the clip drives is required, one at a time.
+        ///
+        /// The first version of this test asked for a "faceless" skeleton by building the classmate's rig,
+        /// on the theory that a second silhouette would come without a face. It does not:
+        /// <see cref="HumanoidRig.Create"/> walks <see cref="HumanoidBones.All"/> unconditionally and
+        /// proportions only change lengths, so the rig it returned had a jaw, the branch guarded by
+        /// <c>wouldThrow</c> never ran, and the test asserted that a property was non-null. That is the
+        /// shape of a test that can never fail, which is worse than no test.
+        ///
+        /// So the absence is built the way the rig builds presence: the public
+        /// <see cref="ProceduralSkeleton"/> constructor, given the same root and the same bone list with
+        /// one name taken out of it. Nothing is destroyed and no production rule is bent --- the skeleton
+        /// simply does not have the bone, exactly as it would not have it if someone dropped the bone from
+        /// HumanoidBones.All. The precondition (the bone is really gone) is asserted rather than tested for
+        /// and branched on, and the exception is required to name the bone, because a rig regression that
+        /// arrives as an unexplained InvalidOperationException is a half-hour of archaeology.
+        /// </summary>
         [Test]
-        public void BindRefusesASkeletonWithoutAFace()
+        public void BindRefusesASkeletonThatIsMissingAnyBoneItDrives()
         {
-            HumanoidFaceClip clip = new HumanoidFaceClip(HumanoidFaceClip.Profile.ProtagonistFace());
+            foreach (string owned in HumanoidFaceClip.Profile.OwnedBones)
+            {
+                List<string> names = new List<string>(_skeleton.BoneNames);
+                int index = names.IndexOf(owned);
+                Assert.IsTrue(index >= 0, "the rig is expected to carry " + owned + " before it is removed");
+                names.RemoveAt(index);
 
-            ProceduralSkeleton faceless = HumanoidRig.Create(new GameObject("Faceless").transform,
-                HumanoidProportions.Classmate(), out _);
-            // Not a shrug: the point is that a rig regression is a build-time failure and not a cast that
-            // quietly stops acting. The faceless skeleton here is the same one the classmate uses, so the
-            // only way this can pass is if the bones were removed --- which is the case worth catching.
-            bool wouldThrow = faceless.IndexOf(HumanoidBones.Jaw) < 0;
-            if (wouldThrow)
-            {
-                Assert.Throws<InvalidOperationException>(() => clip.Bind(faceless));
+                ProceduralSkeleton amputee = new ProceduralSkeleton(names, _skeleton.Root);
+                Assert.AreEqual(-1, amputee.IndexOf(owned),
+                    owned + " was not actually taken out of the skeleton, so the assertion below is "
+                    + "decoration and the test has stopped testing anything");
+
+                HumanoidFaceClip clip = new HumanoidFaceClip(HumanoidFaceClip.Profile.ProtagonistFace());
+                InvalidOperationException error =
+                    Assert.Throws<InvalidOperationException>(() => clip.Bind(amputee));
+                StringAssert.Contains(owned, error.Message,
+                    "the refusal has to name the bone it could not find");
             }
-            else
-            {
-                clip.Bind(faceless);
-                Assert.IsNotNull(clip.Profile);
-            }
-            Object.DestroyImmediate(faceless.Root.gameObject);
+        }
+
+        /// <summary>
+        /// The clip must still bind a complete skeleton and hand back the profile it was built with: the
+        /// name of that accessor is the second thing the reviewer of the first draft had to point at, so it
+        /// gets an assertion of its own rather than resting inside the test above.
+        /// </summary>
+        [Test]
+        public void BindKeepsTheProfileItWasGiven()
+        {
+            HumanoidFaceClip.Profile profile = HumanoidFaceClip.Profile.ProtagonistFace();
+            HumanoidFaceClip clip = new HumanoidFaceClip(profile);
+            clip.Bind(_skeleton);
+
+            Assert.AreSame(profile, clip.Spec, "Spec is the profile the clip was constructed with, not a copy");
         }
 
         [Test]
-        public void BlinkClosesAndOpensAgain()
+        public void BlinkReachesAFullyShutFrame()
         {
             HumanoidFaceClip clip = new HumanoidFaceClip(HumanoidFaceClip.Profile.ProtagonistFace());
             clip.Bind(_skeleton);
 
+            int lidIndex = _skeleton.IndexOf(HumanoidBones.LidLeft);
             float maxBlink = 0f;
+            float maxLidDegrees = 0f;
             int framesShut = 0;
             for (int frame = 0; frame < 900; frame++)
             {
                 clip.Tick(1f / 60f);
                 maxBlink = Mathf.Max(maxBlink, clip.BlinkAmount);
+                maxLidDegrees = Mathf.Max(maxLidDegrees, _skeleton.Bone(lidIndex).localRotation.eulerAngles.x);
                 if (clip.BlinkAmount > 0.5f) framesShut++;
             }
 
+            // Both numbers, and the reason for both: BlinkAmount is the authored intent and the lid angle is
+            // what a frame buffer receives. 900 frames is 15 s, and the protagonist's first blink is
+            // scheduled at most 8.2 s out, so a run that never closed its eyes is a real failure here.
             Assert.GreaterOrEqual(maxBlink, 0.99f, "a blink that never reaches 1 is a squint");
+            Assert.GreaterOrEqual(maxLidDegrees, 15f, "the lid did not travel far enough to be seen closing");
             Assert.Greater(framesShut, 0, "900 frames is 15 seconds; the profile blinks every 2-9 s");
             Assert.LessOrEqual(framesShut, 60, "a third of a second shut is a wince, not a blink");
         }
@@ -120,8 +192,7 @@ namespace PostSchool.Tests.EditMode
             HumanoidFaceClip q = new HumanoidFaceClip(HumanoidFaceClip.Profile.QFace());
             HumanoidFaceClip player = new HumanoidFaceClip(HumanoidFaceClip.Profile.ProtagonistFace());
             q.Bind(_skeleton);
-            player.Bind(HumanoidRig.Create(new GameObject("second").transform,
-                HumanoidProportions.Protagonist(), out _));
+            player.Bind(SecondSkeleton(HumanoidProportions.Protagonist()));
 
             q.NotifyLine("q", 0);
             player.NotifyLine("q", 0);
@@ -192,8 +263,12 @@ namespace PostSchool.Tests.EditMode
 
             HumanoidFaceClip clip = new HumanoidFaceClip(HumanoidFaceClip.Profile.TeacherBFace());
             clip.Bind(_skeleton);
+
+            // B is the slowest face in the cast and her first blink can be scheduled 13.6 s out
+            // (6.8 s x 2.0 of jitter), so 15 s of frames would sometimes prove nothing: 25 s covers the
+            // worst case the profile can draw.
             bool moved = false;
-            for (int frame = 0; frame < 600; frame++)
+            for (int frame = 0; frame < 1500; frame++)
             {
                 clip.Tick(1f / 60f);
                 moved |= clip.BlinkAmount > 0.5f || clip.JawOpen > 0.5f;

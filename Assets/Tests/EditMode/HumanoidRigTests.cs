@@ -30,9 +30,9 @@ namespace PostSchool.Tests.EditMode
         public void SkeletonHasNineteenBonesInDocumentedOrder()
         {
             ProceduralSkeleton skeleton = CreateSkeleton(HumanoidProportions.Protagonist());
-            Assert.AreEqual(19, skeleton.BoneCount);
+            Assert.AreEqual(26, skeleton.BoneCount);
             Assert.AreEqual(HumanoidBones.Hips, skeleton.BoneNames[0]);
-            Assert.AreEqual(HumanoidBones.FootRight, skeleton.BoneNames[18]);
+            Assert.AreEqual(HumanoidBones.FootRight, skeleton.BoneNames[25]);
         }
 
         [Test]

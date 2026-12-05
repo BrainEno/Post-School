@@ -297,7 +297,13 @@ namespace PostSchool.Character
             _state = _profile.seed == 0u ? 1u : _profile.seed;
         }
 
-        public Profile Profile => _profile;
+        /// <summary>
+        /// The temperament this clip is running. Named <c>Spec</c> and not <c>Profile</c> because the nested
+        /// type it returns lives in this class too, and a member cannot share a name with a type it owns:
+        /// <c>public Profile Profile</c> is CS0102, and the assembly does not build. Unity found this one;
+        /// the note is here so nobody "simplifies" the name back.
+        /// </summary>
+        public Profile Spec => _profile;
 
         /// <summary>Read by the tests and by the sheet: how shut the eyes are, 0 open to 1 shut.</summary>
         public float BlinkAmount { get; private set; }
@@ -449,8 +455,27 @@ namespace PostSchool.Character
                 return;
             }
 
-            // Up-fast, down-slow: a lid that opens as fast as it closes is a camera shutter.
-            BlinkAmount = t < 0.42f ? t / 0.42f : Mathf.Clamp01((1f - t) / 0.58f);
+            // Up-fast, hold, down-slow. Two things live here, and the hold is the one that was missing:
+            // a lid that opens as fast as it closes is a camera shutter, and a purely triangular ramp
+            // peaks *between* two samples. Measured on the triangle the widest value a 60 fps frame ever
+            // held was 0.90 --- the eye never quite shut on any frame the player is actually shown, which
+            // reads as a squint in a still and as nothing at all in motion. The hold is 0.26 of the blink,
+            // wide enough that the slowest, shortest blink in the cast (Q: 0.11 s, six frames) is certain
+            // to land at least one sample inside it.
+            const float shutAt = 0.26f;
+            const float openAt = 0.52f;
+            if (t < shutAt)
+            {
+                BlinkAmount = t / shutAt;
+            }
+            else if (t < openAt)
+            {
+                BlinkAmount = 1f;
+            }
+            else
+            {
+                BlinkAmount = Mathf.Clamp01((1f - t) / (1f - openAt));
+            }
         }
 
         private void TickGaze()
