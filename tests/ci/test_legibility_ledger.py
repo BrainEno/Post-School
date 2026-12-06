@@ -121,7 +121,7 @@ class ALedgerEntryCanGoStale(unittest.TestCase):
 
     def test_a_size_that_stopped_matching_the_box_is_refused(self) -> None:
         layout = shipped()
-        self._entry(layout, "Chalk Stick A")["sizeMillimetres"] = 14.0
+        self._entry(layout, "Chalk Stick B")["sizeMillimetres"] = 14.0
         _sub, _exempted, _thin, problems = band(layout)
         self.assertTrue(any("gone stale" in problem for problem in problems), problems)
 

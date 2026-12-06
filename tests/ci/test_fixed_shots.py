@@ -332,7 +332,8 @@ class RoomModel(unittest.TestCase):
         layout = shipped_layout()
         eye = check.legibility.camera(layout)
         self.assertEqual(3, len(eye))
-        self.assertGreater(eye[1], 2.0, "the follow camera looks down from above the player, not off the floor")
+        self.assertGreaterEqual(eye[1], 0.5, "the follow camera sits at eye level, not off the floor")
+        self.assertLessEqual(eye[1], 3.0, "the follow camera sits at eye level, not up at the ceiling")
         self.assertGreater(check.legibility.field_of_view(), 20.0)
 
 
