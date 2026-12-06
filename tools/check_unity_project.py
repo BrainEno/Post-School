@@ -403,13 +403,27 @@ def check_classroom_layout(files: dict[str, bytes]) -> list[Problem]:
     return problems
 
 
+def _plan_point(point: object) -> tuple[float, float] | None:
+    """Reads one Vector2 of the layout: x is world x, y is world z. Returns None if it is not one.
+
+    Unity fills a Vector2 by field name, so a point written as {"x": -4.5, "z": 10.95} loses its z
+    silently -- JsonUtility never looks at a key called "z", the point lands at z = 0, and only the
+    Editor notices, because a plan drawn from the same file reads the "z" and looks correct. A point
+    that writes "z", or omits "y", is therefore refused here rather than read as zero.
+    """
+    if not isinstance(point, dict) or "z" in point or "y" not in point:
+        return None
+    return (point.get("x", 0), point["y"])
+
+
 def _check_teacher_blocking(data: dict, fail, min_x: float, max_x: float, min_z: float, max_z: float) -> list[Problem]:
     """The substitute teacher walks in along a path and stands on a mark.
 
     Mirrors ClassroomLayout.ValidateTeacher. The interesting failure is not a wrong number: it is a
     path that looks fine on the plan and walks her through two rows of desks, which cannot be seen in
     review and cannot be tested without an Editor. So the run is clipped against each desk footprint
-    and the podium here, the same way the runtime does it.
+    and the podium here, the same way the runtime does it -- including the way the runtime reads the
+    points, which is the whole reason _plan_point exists.
     """
     problems: list[Problem] = []
 
@@ -438,10 +452,11 @@ def _check_teacher_blocking(data: dict, fail, min_x: float, max_x: float, min_z:
         problems.append(Problem(CLASSROOM_LAYOUT_FILE, "teacher entrySeconds must be between 0.5 and 12"))
 
     stand = teacher.get("stand") or {}
-    sx, sz = stand.get("x", 0), stand.get("y", None)
-    if sz is None:
+    stand_point = _plan_point(stand)
+    if stand_point is None:
         problems.append(Problem(CLASSROOM_LAYOUT_FILE, "teacher stand needs x and z (z is written as 'y' to match Vector2)"))
         return problems
+    sx, sz = stand_point
     if not (min_x + 0.4 <= sx <= max_x - 0.4 and min_z + 0.4 <= sz <= max_z - 0.4):
         problems.append(Problem(CLASSROOM_LAYOUT_FILE, "teacher stand is outside the room"))
     if sz > max_z - 0.55:
@@ -462,17 +477,23 @@ def _check_teacher_blocking(data: dict, fail, min_x: float, max_x: float, min_z:
         px, pz = podium.get("positionX", 0), podium.get("positionZ", 0)
         return (px - half_width, pz - half_depth, px + half_width, pz + half_depth)
 
+    parsed_path: list[tuple[float, float]] = []
     for index, point in enumerate(path):
-        px, pz = point.get("x", 0), point.get("z", None)
-        if pz is None:
-            problems.append(Problem(CLASSROOM_LAYOUT_FILE, f"teacher path point {index} has no z"))
+        parsed = _plan_point(point)
+        if parsed is None:
+            problems.append(Problem(
+                CLASSROOM_LAYOUT_FILE,
+                f"teacher path point {index} needs x and z (z is written as 'y' to match Vector2; Unity ignores a 'z' key)",
+            ))
             continue
+        px, pz = parsed
+        parsed_path.append(parsed)
         if not (min_x + 0.35 <= px <= max_x - 0.35 and min_z + 0.35 <= pz <= max_z - 0.35):
             problems.append(Problem(CLASSROOM_LAYOUT_FILE, f"teacher path point {index} is outside the room"))
 
-    for index in range(1, len(path)):
-        a = (path[index - 1].get("x", 0), path[index - 1].get("z", 0))
-        b = (path[index].get("x", 0), path[index].get("z", 0))
+    for index in range(1, len(parsed_path)):
+        a = parsed_path[index - 1]
+        b = parsed_path[index]
         for column in columns:
             for row in rows:
                 if _segment_hits_rect(a, b, desk_rect(column, row)):
@@ -567,6 +588,16 @@ def _check_missing_front_wall(data: dict, fail) -> list[Problem]:
     span = front.get("curtainWidth", 0)
     if span < width * 0.7:
         fail(f"the front curtain ({span} m) is too narrow to close a {width} m room")
+
+    # Width is not coverage. 70% of the room, centred, still leaves about a metre of bare dusk at each
+    # corner, and the room reads as walled from inside -- which is the whole premise of the scene. The
+    # Unity validator has always checked the two ends; this mirror used to stop at the width, so a
+    # layout could pass the cheap job and then throw on import in the Editor.
+    along = front.get("curtainCenterAlong", width / 2)
+    curtain_from, curtain_to = along - span / 2, along + span / 2
+    if curtain_from > 0.4 or curtain_to < width - 0.4:
+        fail(f"the front curtain leaves a gap at a corner: it runs {curtain_from:.1f} m to "
+             f"{curtain_to:.1f} m along a {width} m wall")
 
     doors = data.get("doors") or []
     exit_doors = [d for d in doors if isinstance(d, dict) and d.get("wall") == "front"]

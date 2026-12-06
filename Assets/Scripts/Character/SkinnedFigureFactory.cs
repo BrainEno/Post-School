@@ -57,12 +57,8 @@ namespace PostSchool.Character
             {
                 Vector3 centre = shell == 0 ? skullCenter : jawCenter;
                 Vector3 radius = shell == 0 ? skullRadius : jawRadius;
-                float u = (x - centre.x) / radius.x;
-                float v = (y - centre.y) / radius.y;
-                float inside = 1f - u * u - v * v;
-                if (inside <= 0f) continue;
+                if (!TryShellZ(centre, radius, y, x, out float z)) continue;
 
-                float z = centre.z + radius.z * Mathf.Sqrt(inside);
                 if (!found || z > best)
                 {
                     best = z;
@@ -75,12 +71,36 @@ namespace PostSchool.Character
         }
 
         /// <summary>
+        /// The front of one head shell at a height and a side offset. False when that point is off the
+        /// shell altogether, which the callers treat as "nothing to compare against" rather than zero.
+        /// </summary>
+        private static bool TryShellZ(Vector3 centre, Vector3 radius, float y, float x, out float z)
+        {
+            float u = (x - centre.x) / radius.x;
+            float v = (y - centre.y) / radius.y;
+            float inside = 1f - u * u - v * v;
+            if (inside <= 0f)
+            {
+                z = 0f;
+                return false;
+            }
+
+            z = centre.z + radius.z * Mathf.Sqrt(inside);
+            return true;
+        }
+
+        /// <summary>
         /// A flat mark stuck to the face at (x, y), clear of the skin by <paramref name="lift"/> metres.
         ///
-        /// The quad keeps its own half-extents and is pushed to the skin's z at its centre, then lifted.
-        /// A tall mark (the protagonist's seam runs a third of a head-length) also has to clear the skin
-        /// at its own top edge, because the head curves toward the camera as it rises; that extra lift
-        /// is measured rather than guessed.
+        /// The quad keeps its own half-extents and is pushed clear of the skin by the most forward point
+        /// of the surface anywhere under it, then lifted. "Under it" means the whole footprint, not the
+        /// centre column: a mark off to one side of the face has its inner edge over a part of the head
+        /// that bulges further forward, and clearing only the top and bottom edges left the protagonist's
+        /// and Q's eye slits buried by 5 mm on that inner edge -- half a mark, silently culled. The front
+        /// of each shell peaks at the shell's own centre, so the candidates are that centre when the
+        /// footprint reaches it, plus the four corners; <see cref="TryFrontZAcrossFace"/> does that.
+        /// A tall mark (the protagonist's seam runs a third of a head-length) is covered by the same
+        /// rule, which is where the old edge-only version did earn its keep.
         /// </summary>
         private static void AddFaceMark(SkinnedMeshBuilder builder, HumanoidProportions p, float x, float dy,
                                         float halfWidth, float halfHeight, BoneWeight4 weight, float lift = 0.0004f)
@@ -90,16 +110,63 @@ namespace PostSchool.Character
 
             if (!TryFaceSurface(p, y, x, out Vector3 surface)) return;
 
-            // Clear the curve at the top and bottom edges of the quad, not only at its centre.
             float clearance = 0f;
-            for (int edge = -1; edge <= 1; edge += 2)
+            if (TryFrontZAcrossFace(p, x - halfWidth, x + halfWidth, y - halfHeight, y + halfHeight, out float frontZ))
             {
-                if (!TryFaceSurface(p, y + edge * halfHeight, x, out Vector3 edgeSurface)) continue;
-                clearance = Mathf.Max(clearance, edgeSurface.z - surface.z);
+                clearance = Mathf.Max(0f, frontZ - surface.z);
             }
 
             Vector3 centre = new Vector3(x, y, surface.z + clearance + lift);
             builder.AddQuad(centre, Vector3.right, Vector3.up, halfWidth, halfHeight, weight);
+        }
+
+        /// <summary>
+        /// The front-most point of the skin anywhere inside a rectangle on the face, in the frame the
+        /// marks are drawn in. Returns false when no part of either shell stands behind the rectangle.
+        /// </summary>
+        private static bool TryFrontZAcrossFace(HumanoidProportions p, float xMin, float xMax, float yMin, float yMax, out float frontZ)
+        {
+            HeadShells(p, out Vector3 skullCenter, out Vector3 skullRadius, out Vector3 jawCenter, out Vector3 jawRadius);
+
+            bool found = false;
+            float best = 0f;
+            for (int shell = 0; shell < 2; shell++)
+            {
+                Vector3 center = shell == 0 ? skullCenter : jawCenter;
+                Vector3 radius = shell == 0 ? skullRadius : jawRadius;
+
+                // The peak of this shell, clamped into the footprint: if the mark covers the middle of
+                // the face this is the front-most point of all; if not, it is the edge nearest to it.
+                float peakX = Mathf.Clamp(center.x, xMin, xMax);
+                float peakY = Mathf.Clamp(center.y, yMin, yMax);
+                for (int candidate = 0; candidate < 5; candidate++)
+                {
+                    float x = candidate == 0 ? peakX : CandidateX(candidate, xMin, xMax);
+                    float y = candidate == 0 ? peakY : CandidateY(candidate, yMin, yMax);
+                    if (!TryShellZ(center, radius, y, x, out float z)) continue;
+
+                    if (!found || z > best)
+                    {
+                        best = z;
+                        found = true;
+                    }
+                }
+            }
+
+            frontZ = best;
+            return found;
+        }
+
+        /// <summary>Corner 1 and 3 are the low-x pair, 2 and 4 the high-x pair.</summary>
+        private static float CandidateX(int corner, float xMin, float xMax)
+        {
+            return corner == 1 || corner == 3 ? xMin : xMax;
+        }
+
+        /// <summary>Corner 1 and 2 are the low-y pair, 3 and 4 the high-y pair.</summary>
+        private static float CandidateY(int corner, float yMin, float yMax)
+        {
+            return corner == 1 || corner == 2 ? yMin : yMax;
         }
 
 
@@ -137,6 +204,9 @@ namespace PostSchool.Character
             BuildLegsSkin(builder, field, proportions);
             BuildPelvisSkin(builder, field, proportions);
             BuildArmsSkin(builder, field, proportions);
+            // Hands used to be mittens: one tube, capped, and nothing in the cast could open a hand or
+            // hold anything. The finger planes live on their own bone so a grip is a rotation.
+            BuildFingers(builder, field, proportions);
             BuildHeadSkin(builder, field, proportions);
 
             builder.BeginSurface(CharacterSurface.Hair);
@@ -164,6 +234,7 @@ namespace PostSchool.Character
 
         private static void BuildLegsSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Boots);
             for (int side = 0; side < 2; side++)
             {
                 string foot = side == 0 ? HumanoidBones.FootLeft : HumanoidBones.FootRight;
@@ -178,6 +249,7 @@ namespace PostSchool.Character
 
         private static void BuildPelvisSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.UnderBody);
             // Pedestal under the hips: hidden by the coat, visible if the coat is ever removed.
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             BoneWeight4 hipsWeight = field.Single(HumanoidBones.Hips);
@@ -186,6 +258,7 @@ namespace PostSchool.Character
 
         private static void BuildArmsSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Hands);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -204,6 +277,7 @@ namespace PostSchool.Character
 
         private static void BuildHeadSkin(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Head);
             BoneWeight4 headWeight = field.Single(HumanoidBones.Head);
             Vector3 headBone = p.RestPosition(HumanoidBones.Head);
             Vector3 skullCenter = headBone + new Vector3(0f, p.headLength * 0.52f, 0.004f);
@@ -231,6 +305,7 @@ namespace PostSchool.Character
 
         private static void BuildHeadHair(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p, FigureRole role)
         {
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
             BoneWeight4 headWeight = field.Single(HumanoidBones.Head);
             Vector3 headBone = p.RestPosition(HumanoidBones.Head);
             Vector3 skullCenter = headBone + new Vector3(0f, p.headLength * 0.52f, 0.004f);
@@ -255,6 +330,8 @@ namespace PostSchool.Character
                 builder.AddEllipsoid(hairCenter, new Vector3(p.headRadius * 1.09f, p.headLength * 0.47f, p.headRadius * 1.1f), 18, 10, _ => headWeight);
             }
 
+            builder.BeginUvRegion(CharacterUvRegions.HairStrands);
+
             // Fringe: two slabs at the brow, one longer than the other. The asymmetry is the point.
             builder.AddQuad(skullCenter + new Vector3(0.014f, p.headLength * 0.28f, p.headRadius * 0.95f), Vector3.right, Vector3.up, 0.054f, 0.026f, headWeight, 0.002f);
             builder.AddQuad(skullCenter + new Vector3(-0.032f, p.headLength * 0.33f, p.headRadius * 0.92f), Vector3.right, Vector3.up, 0.038f, 0.034f, headWeight, 0.002f);
@@ -273,6 +350,8 @@ namespace PostSchool.Character
                         Vector3.forward, Vector3.up, p.headRadius * 0.42f, 0.005f, headWeight, 0.001f);
                 }
             }
+
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
 
             if (role == FigureRole.TeacherB)
             {
@@ -317,6 +396,7 @@ namespace PostSchool.Character
 
         private static void BuildHeadFace(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p, FigureRole role)
         {
+            builder.BeginUvRegion(CharacterUvRegions.FaceMarks);
             BoneWeight4 headWeight = field.Single(HumanoidBones.Head);
             float eyeY = p.headLength * 0.06f;
 
@@ -327,7 +407,6 @@ namespace PostSchool.Character
             if (role == FigureRole.Protagonist)
             {
                 // One eye a slit, the other a hollow. Two different ages sharing one face.
-                AddFaceMark(builder, p, -0.032f, eyeY, 0.022f, 0.004f, headWeight);
                 HeadShells(p, out Vector3 protagonistSkull, out _, out _, out _);
                 if (TryFaceSurface(p, protagonistSkull.y + eyeY, 0.034f, out Vector3 hollowAt))
                 {
@@ -340,15 +419,42 @@ namespace PostSchool.Character
                 AddFaceMark(builder, p, 0.004f, -p.headLength * 0.02f, 0.0035f, p.headLength * 0.33f, headWeight);
                 AddFaceMark(builder, p, 0.021f, -p.headLength * 0.17f, 0.0028f, p.headLength * 0.13f, headWeight);
 
-                // Mouth: a short line, drawn low so the face reads as long.
-                AddFaceMark(builder, p, 0.002f, -p.headLength * 0.24f, 0.019f, 0.003f, headWeight);
+                // Mouth: a short line, drawn low so the face reads as long. It rides the jaw bone rather
+                // than the head, which is the whole reason a line of dialogue can open his face: the mark
+                // is the lower lip's shadow, and when the jaw turns the shadow moves with it.
+                AddFaceMark(builder, p, 0.002f, -p.headLength * 0.24f, 0.019f, 0.003f,
+                    field.Single(HumanoidBones.Jaw));
+
+                // The eyes, one on each bone, plus lids that close over them. The hollow under the right
+                // eye stays head-weighted: a socket is a dent in the skull, not something the eye does.
+                AddFaceMark(builder, p, -0.032f, eyeY, 0.022f, 0.004f, field.Single(HumanoidBones.EyeLeft));
+                AddFaceMark(builder, p, -0.032f, eyeY + p.headLength * 0.031f, 0.025f, 0.0022f,
+                    field.Single(HumanoidBones.LidLeft));
+                AddFaceMark(builder, p, 0.034f, eyeY + p.headLength * 0.031f, 0.025f, 0.0022f,
+                    field.Single(HumanoidBones.LidRight));
             }
             else if (role == FigureRole.ClassmateQ)
             {
-                // Q's face is almost blank: two level marks and a mouth that is exactly horizontal.
-                AddFaceMark(builder, p, -0.03f, eyeY, 0.018f, 0.003f, headWeight);
-                AddFaceMark(builder, p, 0.03f, eyeY, 0.018f, 0.003f, headWeight);
-                AddFaceMark(builder, p, 0f, -p.headLength * 0.2f, 0.017f, 0.0025f, headWeight);
+                // Q's face is almost blank: two level marks and a mouth that is exactly horizontal. The
+                // marks are still flat quads --- the drawn face is the house style and a sculpted eye would
+                // be the only rounded thing on him --- but each one now rides its own bone, so the blink
+                // and the gaze have something to turn. This is the trick the reference cast gets from
+                // painting on a still head: the paint does not have to be a volume to be an expression, it
+                // has to be able to move.
+                BoneWeight4 leftEyeWeight = field.Single(HumanoidBones.EyeLeft);
+                BoneWeight4 rightEyeWeight = field.Single(HumanoidBones.EyeRight);
+                BoneWeight4 jawWeight = field.Single(HumanoidBones.Jaw);
+
+                AddFaceMark(builder, p, -0.03f, eyeY, 0.018f, 0.003f, leftEyeWeight);
+                AddFaceMark(builder, p, 0.03f, eyeY, 0.018f, 0.003f, rightEyeWeight);
+                AddFaceMark(builder, p, 0f, -p.headLength * 0.2f, 0.017f, 0.0025f, jawWeight);
+
+                // Lids, over the marks they close on. They are wider than the eye by 4 mm because a lid
+                // that fits the eye exactly vanishes at the one moment it has to be seen.
+                AddFaceMark(builder, p, -0.03f, eyeY + p.headLength * 0.030f, 0.022f, 0.0022f,
+                    field.Single(HumanoidBones.LidLeft));
+                AddFaceMark(builder, p, 0.03f, eyeY + p.headLength * 0.030f, 0.022f, 0.0022f,
+                    field.Single(HumanoidBones.LidRight));
             }
             else if (role == FigureRole.TeacherB)
             {
@@ -379,6 +485,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherFace(SkinnedMeshBuilder builder, HumanoidProportions p, BoneWeight4 headWeight)
         {
+            builder.BeginUvRegion(CharacterUvRegions.FaceMarks);
             float browY = p.headLength * 0.145f;
             float eyeX = p.headRadius * 0.365f;
             float eyeHalfWidth = p.headRadius * 0.20f;
@@ -439,20 +546,27 @@ namespace PostSchool.Character
         private static void BuildTeacherBHair(SkinnedMeshBuilder builder, HumanoidProportions p,
                                               BoneWeight4 headWeight, Vector3 skullCenter, Vector3 hairCenter)
         {
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
             // Pulled back and tight: a shell that follows the skull closely, wider only at the back.
             builder.AddEllipsoid(hairCenter + new Vector3(0f, 0f, -p.headRadius * 0.05f),
                 new Vector3(p.headRadius * 1.06f, p.headLength * 0.46f, p.headRadius * 1.06f), 18, 10, _ => headWeight);
+
+            builder.BeginUvRegion(CharacterUvRegions.Bun);
 
             // The coil: low on the occiput, not on top of the crown. An ellipsoid squashed on z so it
             // sits against the back of the head instead of balancing on it.
             Vector3 bun = hairCenter + new Vector3(0f, -p.headLength * 0.10f, -p.headRadius * 1.02f);
             builder.AddEllipsoid(bun, new Vector3(p.headRadius * 0.62f, p.headLength * 0.17f, p.headRadius * 0.5f), 14, 8, _ => headWeight);
 
+            builder.BeginUvRegion(CharacterUvRegions.HairTie);
+
             // The hairpin, through the coil at a slight angle. Two thin boxes rather than one, so it
             // reads as a pin and not as a ridge.
             builder.AddOrientedBox(bun + new Vector3(0f, 0f, -p.headRadius * 0.18f),
                 new Vector3(p.headRadius * 0.70f, 0.0016f, 0.0016f),
                 Quaternion.Euler(0f, 0f, 12f), headWeight);
+
+            builder.BeginUvRegion(CharacterUvRegions.HairStrands);
 
             // Two strays, one each side, falling in front of the ears. The only loose thing on her.
             for (int side = 0; side < 2; side++)
@@ -461,6 +575,8 @@ namespace PostSchool.Character
                 builder.AddQuad(skullCenter + new Vector3(sign * p.headRadius * 0.74f, -p.headLength * 0.16f, p.headRadius * 0.56f),
                     Vector3.right, Vector3.up, 0.0032f, p.headLength * 0.13f, headWeight, 0.0004f);
             }
+
+            builder.BeginUvRegion(CharacterUvRegions.HairMass);
 
             // A widow's peak, because the hairline is where a pulled-back bun becomes a face.
             builder.AddQuad(skullCenter + new Vector3(0f, p.headLength * 0.30f, p.headRadius * 0.90f),
@@ -486,6 +602,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherBFace(SkinnedMeshBuilder builder, HumanoidProportions p, BoneWeight4 headWeight)
         {
+            builder.BeginUvRegion(CharacterUvRegions.FaceMarks);
             HeadShells(p, out Vector3 skullCenter, out _, out _, out _);
 
             float eyeX = p.headRadius * 0.30f;          // close together
@@ -575,6 +692,7 @@ namespace PostSchool.Character
 
         private static void BuildTorsoCoat(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p, FigureRole role)
         {
+            builder.BeginUvRegion(CharacterUvRegions.CoatTorso);
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             Vector3 chest = p.RestPosition(HumanoidBones.Chest);
@@ -632,6 +750,7 @@ namespace PostSchool.Character
 
         private static void BuildLegsTrousers(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Trousers);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -669,6 +788,7 @@ namespace PostSchool.Character
 
         private static void BuildArmsCoat(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Sleeves);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -716,6 +836,7 @@ namespace PostSchool.Character
             {
                 case FigureRole.Protagonist:
                     BuildCoatSkirt(builder, field, p);
+                    // Opens its own Bag surface and closes it back to Coat; see BuildBag.
                     BuildBag(builder, field, p);
                     BuildSleeveBand(builder, field, p);
                     BuildSuitJacket(builder, field, p);
@@ -742,6 +863,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildQStomach(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.CoatTorso);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             BoneWeight4 weight = field.Blend(HumanoidBones.Spine, HumanoidBones.Hips, 0.75f, 0.25f);
 
@@ -757,6 +879,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherBSkirt(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Skirt);
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             Vector3 knee = p.RestPosition(HumanoidBones.ShinLeft);
             float length = (hips.y - knee.y) + 0.075f;
@@ -793,6 +916,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildTeacherBCuffs(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -820,6 +944,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildCardiganHem(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             Vector3 hips = p.RestPosition(HumanoidBones.Hips);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             Vector3 hem = hips + new Vector3(0f, -0.135f, 0f);
@@ -900,6 +1025,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildCardiganCuffs(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             for (int side = 0; side < 2; side++)
             {
                 bool left = side == 0;
@@ -918,6 +1044,7 @@ namespace PostSchool.Character
 
         private static void BuildCoatSkirt(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Skirt);
             // Waist to below the knee, hips-weighted with a little thigh so it swings when walking.
             Vector3 waist = p.RestPosition(HumanoidBones.Spine);
             Vector3 hem = p.RestPosition(HumanoidBones.Hips) + new Vector3(0f, -0.31f, 0f);
@@ -949,6 +1076,7 @@ namespace PostSchool.Character
         /// </summary>
         private static void BuildSuitJacket(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.CoatTorso);
             Vector3 spine = p.RestPosition(HumanoidBones.Spine);
             Vector3 chest = p.RestPosition(HumanoidBones.Chest);
             float depth = p.chestDepth + 0.010f;
@@ -971,6 +1099,8 @@ namespace PostSchool.Character
                 }
             }
 
+            builder.BeginUvRegion(CharacterUvRegions.Lapels);
+
             // Lapels: folded back, so they sit at an angle and stand proud of the panel under them. The
             // rotation is what makes them read as a fold rather than as a stripe.
             for (int side = 0; side < 2; side++)
@@ -979,6 +1109,8 @@ namespace PostSchool.Character
                 builder.AddOrientedBox(chest + new Vector3(sign * 0.056f, 0.012f, depth + 0.004f),
                     new Vector3(0.036f, 0.0016f, 0.030f), Quaternion.Euler(0f, 0f, sign * -26f), chestWeight);
             }
+
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
 
             // Cuffs: the jacket's sleeve ends above the wrist, so there is a band where the shirt shows.
             for (int side = 0; side < 2; side++)
@@ -998,21 +1130,209 @@ namespace PostSchool.Character
             }
         }
 
+        /// <summary>
+        /// Where a hand has to be to carry the bag by its handle, in the rest frame.
+        ///
+        /// One method owns the number because two used to: the mesh author put the loop wherever it looked
+        /// right and a pose author reached for a handle nobody had measured, which is how "he holds his bag"
+        /// becomes "his fingers are 9 cm inside a box". Both <c>tools/character_anatomy_check.py</c> and
+        /// <c>tests/ci/test_character_anatomy.py</c> read this line, so the loop and the reach cannot drift
+        /// apart without a gate going red.
+        /// </summary>
+        public static Vector3 BagHandleRestPosition(HumanoidProportions p)
+        {
+            Vector3 chest = p.RestPosition(HumanoidBones.Chest);
+            float depth = p.chestDepth;
+            return chest + new Vector3(0f, p.headLength * 0.44f, -depth * 1.62f);
+        }
+
+        /// <summary>
+        /// The deep-blue canvas backpack the script names, built as cloth worn by the body rather than as a
+        /// prop standing in the room.
+        ///
+        /// Three constraints, in the order they hurt when ignored:
+        ///
+        ///   - it is its own surface, so the canvas can be navy while the coat stays grey. <c>BeginSurface</c>
+        ///     is opened here and handed back to <c>Coat</c> at the end: the caller is mid-way through the
+        ///     coat block, and <c>BeginUvRegion</c> refuses a region whose sheet the current material does
+        ///     not wear, so forgetting the hand-back is an exception at build time rather than wrong cloth;
+        ///   - it is carried, so it hangs off the shoulder line and not off the hips. A sack weighted to the
+        ///     hips stays put while the torso turns, which reads as the straps being sawn through; the Chest
+        ///     with a little Spine underneath it means leaning on a desk drags the bag with the back;
+        ///   - it has to look soft. A box alone is a briefcase. The taper comes from two boxes of different
+        ///     width and height, the open mouth from a capped tube across the top, and the flap from
+        ///     standing a few millimetres off the sack on a fold line --- that gap is the whole reason a
+        ///     flat quad reads as a piece of cloth laid over an opening.
+        /// </summary>
+        /// <summary>
+        /// Three planes a hand, on the <c>Fingers_L/R</c> bones.
+        ///
+        /// The cast is drawn in flat cloth, so a real finger (a tube with joints) would be the only
+        /// rounded thing on the figure and would read as a glove stuffed with sausages. What carries the
+        /// acting instead is that the hand has two states: the planes fan from the wrist, they share one
+        /// bone, and <c>HumanoidFaceClip</c> / the hold poses rotate that bone. Closed, they disappear
+        /// into the mitten of the palm and the silhouette is exactly what it was; open, they are three
+        /// bright lines that read as a hand letting go of a bag strap.
+        ///
+        /// Weighted to the hand as well as to the fingers --- 0.32 of it --- so a wrist bend drags the
+        /// fan with it. A finger weighted only to its own bone stays where it was authored while the hand
+        /// turns, which is the classic "hand detached at the wrist" artefact.
+        /// </summary>
+        private static void BuildFingers(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
+        {
+            builder.BeginUvRegion(CharacterUvRegions.Hands);
+
+            for (int side = 0; side < 2; side++)
+            {
+                bool left = side == 0;
+                string hand = left ? HumanoidBones.HandLeft : HumanoidBones.HandRight;
+                string fore = left ? HumanoidBones.ForearmLeft : HumanoidBones.ForearmRight;
+                string fingerBone = left ? HumanoidBones.FingersLeft : HumanoidBones.FingersRight;
+
+                BoneWeight4 fingerWeight = field.Blend(fingerBone, hand, 0.68f, 0.32f);
+                Vector3 wrist = p.RestPosition(hand);
+                Vector3 elbow = p.RestPosition(fore);
+                Vector3 outwards = (wrist - elbow).normalized;
+                float sign = left ? -1f : 1f;
+                float length = p.headLength * 0.13f;
+
+                for (int finger = 0; finger < 3; finger++)
+                {
+                    // Spread the fan over about 26 degrees, and start each finger a little off the wrist
+                    // so the three of them read as separate instead of as one comb.
+                    float spread = (finger - 1) * 13f;
+                    Vector3 root = wrist + outwards * (p.headLength * 0.045f)
+                        + Vector3.up * (0.004f * finger);
+                    Quaternion splay = Quaternion.Euler(0f, sign * spread, sign * 8f);
+                    builder.AddOrientedBox(root + splay * (Vector3.forward * (length * 0.55f)),
+                        new Vector3(0.0055f, 0.0034f, length * 0.55f), splay, fingerWeight);
+                }
+
+                // The thumb, on the inside of the hand and shorter: the digit that makes a grip visible.
+                Vector3 thumbRoot = wrist + outwards * (p.headLength * 0.02f)
+                    + new Vector3(sign * -0.012f, 0.002f, 0.004f);
+                builder.AddOrientedBox(thumbRoot + Vector3.forward * (length * 0.30f),
+                    new Vector3(0.0050f, 0.0036f, length * 0.34f),
+                    Quaternion.Euler(0f, sign * 34f, sign * 22f), fingerWeight);
+            }
+        }
+
         private static void BuildBag(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
-            // The bag is a separate object in the world; here it is hips-weighted geometry so the
-            // silhouette carries it without a second renderer.
-            Vector3 hips = p.RestPosition(HumanoidBones.Hips);
-            BoneWeight4 hipsWeight = field.Single(HumanoidBones.Hips);
-            Vector3 bag = hips + new Vector3(-0.152f, -0.07f, -0.05f);
+            builder.BeginSurface(CharacterSurface.Bag);
+            builder.BeginUvRegion(CharacterUvRegions.Bag);
 
-            builder.AddBox(bag, new Vector3(0.072f, 0.082f, 0.042f), hipsWeight);
-            builder.AddQuad(bag + new Vector3(0f, 0.058f, 0.044f), Vector3.right, Vector3.up, 0.07f, 0.028f, hipsWeight, 0.001f);
-            builder.AddBox(bag + new Vector3(0f, 0.088f, 0f), new Vector3(0.008f, 0.055f, 0.04f), hipsWeight);
+            Vector3 chest = p.RestPosition(HumanoidBones.Chest);
+            Vector3 hips = p.RestPosition(HumanoidBones.Hips);
+            BoneWeight4 torsoWeight = field.Blend(HumanoidBones.Chest, HumanoidBones.Spine, 0.72f, 0.28f);
+            BoneWeight4 overWeight = field.Blend(HumanoidBones.Chest, HumanoidBones.ShoulderRight, 0.6f, 0.4f);
+
+            float halfWidth = p.ShoulderWidth * 0.31f;
+            float depth = p.chestDepth;
+            float head = p.headLength;
+
+            // The sack: fuller at the top, because the load sits against the shoulder blades, and slanted
+            // so its face follows the curve of a back rather than standing off it square.
+            Vector3 lower = Vector3.Lerp(chest, hips, 0.58f) + new Vector3(0f, -head * 0.04f, -depth * 1.42f);
+            Vector3 upper = Vector3.Lerp(chest, hips, 0.04f) + new Vector3(0f, 0f, -depth * 1.58f);
+
+            builder.AddOrientedBox(lower, new Vector3(halfWidth * 0.94f, head * 0.26f, depth * 0.34f),
+                Quaternion.Euler(-5f, 0f, 0f), torsoWeight);
+            builder.AddOrientedBox(upper, new Vector3(halfWidth, head * 0.19f, depth * 0.30f),
+                Quaternion.Euler(-11f, 0f, 0f), torsoWeight);
+
+            // The mouth of the sack, a cylinder across the top so the bag opens instead of being a lid
+            // glued to a box.
+            Vector3 mouth = upper + new Vector3(0f, head * 0.16f, depth * 0.06f);
+            builder.AddTube(
+                new List<Vector3>
+                {
+                    mouth + new Vector3(-halfWidth * 0.84f, 0f, 0f),
+                    mouth + new Vector3(halfWidth * 0.84f, 0f, 0f),
+                },
+                new List<float> { head * 0.095f, head * 0.095f },
+                new List<BoneWeight4> { torsoWeight, torsoWeight },
+                10, capStart: true, capEnd: true);
+
+            // The flap, laid over the mouth and standing off it. The drawstring ridge under it is the part
+            // that sells it: cloth gathered before the flap goes down is a line of small folds, and the
+            // two quads are those folds at two heights.
+            Vector3 flap = mouth + new Vector3(0f, head * 0.05f, depth * 0.40f);
+            builder.AddOrientedBox(flap, new Vector3(halfWidth * 0.99f, head * 0.014f, depth * 0.44f),
+                Quaternion.Euler(13f, 0f, 0f), torsoWeight);
+            builder.AddQuad(flap + new Vector3(0f, -head * 0.016f, depth * 0.40f),
+                Vector3.right, Vector3.up, halfWidth * 0.94f, head * 0.026f, torsoWeight, 0.0014f);
+            builder.AddQuad(mouth + new Vector3(0f, -head * 0.030f, depth * 0.36f),
+                Vector3.right, Vector3.up, halfWidth * 0.72f, head * 0.008f, torsoWeight, 0.0010f);
+
+            // The front pocket and its stitch line. Two quads 8 mm apart in height is a pocket; one is a
+            // stripe, which is the difference this whole method exists to get right.
+            Vector3 pocket = lower + new Vector3(0f, -head * 0.01f, depth * 0.30f);
+            builder.AddOrientedBox(pocket, new Vector3(halfWidth * 0.64f, head * 0.13f, depth * 0.10f),
+                Quaternion.Euler(-5f, 0f, 0f), torsoWeight);
+            builder.AddQuad(pocket + new Vector3(0f, head * 0.13f, depth * 0.095f),
+                Vector3.right, Vector3.up, halfWidth * 0.60f, 0.0024f, torsoWeight, 0.0006f);
+
+            // The top handle, at exactly the height BagHandleRestPosition publishes.
+            Vector3 handle = BagHandleRestPosition(p);
+            builder.AddTube(
+                new List<Vector3>
+                {
+                    upper + new Vector3(-halfWidth * 0.26f, head * 0.13f, 0f),
+                    handle,
+                    upper + new Vector3(halfWidth * 0.26f, head * 0.13f, 0f),
+                },
+                new List<float> { 0.0085f, 0.0072f, 0.0085f },
+                new List<BoneWeight4> { torsoWeight, torsoWeight, torsoWeight },
+                8, capStart: false, capEnd: false);
+
+            // The straps, over the shoulders and down the front of the chest. Each is weighted to the
+            // shoulder it passes, which is what keeps them on through QTurn and the walk clips.
+            for (int side = 0; side < 2; side++)
+            {
+                bool left = side == 0;
+                float sign = left ? -1f : 1f;
+                string shoulder = left ? HumanoidBones.ShoulderLeft : HumanoidBones.ShoulderRight;
+                BoneWeight4 strapWeight = field.Blend(HumanoidBones.Chest, shoulder, 0.55f, 0.45f);
+
+                Vector3 over = Vector3.Lerp(upper, chest, 0.40f)
+                    + new Vector3(sign * halfWidth * 0.60f, head * 0.05f, 0f);
+                Vector3 front = chest + new Vector3(sign * p.ShoulderWidth * 0.16f, -head * 0.10f, depth * 0.96f);
+                Vector3 waist = Vector3.Lerp(chest, hips, 0.50f)
+                    + new Vector3(sign * halfWidth * 0.48f, 0f, depth * 0.62f);
+
+                builder.AddTube(
+                    new List<Vector3> { over, front, waist },
+                    new List<float> { 0.0175f, 0.0165f, 0.0150f },
+                    new List<BoneWeight4> { overWeight, strapWeight, strapWeight },
+                    8, capStart: false, capEnd: false);
+
+                // The adjuster buckle, half a chest below the shoulder. It is written into the shirt's
+                // submesh because that is where the cast keeps its hard bright edges --- Buttons is a
+                // Shirt-surface block, and BeginUvRegion refuses a block whose sheet the material on the
+                // slot does not wear, so an "accent" surface of its own would be an exception at build time
+                // rather than a brighter buckle.
+                builder.BeginSurface(CharacterSurface.Shirt);
+                builder.BeginUvRegion(CharacterUvRegions.Buttons);
+                builder.AddOrientedBox(Vector3.Lerp(front, waist, 0.42f),
+                    new Vector3(0.0135f, 0.0075f, 0.0055f), Quaternion.Euler(-18f, 0f, sign * 6f), strapWeight);
+                builder.BeginSurface(CharacterSurface.Bag);
+                builder.BeginUvRegion(CharacterUvRegions.Bag);
+            }
+
+            // The base, a shade wider than the sack above it, because a bag that stands up on a floor has
+            // a bottom.
+            builder.AddOrientedBox(lower + new Vector3(0f, -head * 0.26f, -depth * 0.03f),
+                new Vector3(halfWidth * 0.92f, head * 0.042f, depth * 0.32f),
+                Quaternion.Euler(7f, 0f, 0f), torsoWeight);
+
+            // Hand the builder back to the surface its caller was writing. Load-bearing, not ceremony.
+            builder.BeginSurface(CharacterSurface.Coat);
         }
 
         private static void BuildSleeveBand(SkinnedMeshBuilder builder, WeightField field, HumanoidProportions p)
         {
+            builder.BeginUvRegion(CharacterUvRegions.Cuffs);
             Vector3 shoulder = p.RestPosition(HumanoidBones.UpperArmRight);
             Vector3 elbow = p.RestPosition(HumanoidBones.ForearmRight);
             Vector3 band = Vector3.Lerp(shoulder, elbow, 0.38f);
@@ -1029,13 +1349,16 @@ namespace PostSchool.Character
             // Collar points and a placket. Only the protagonist wears a school shirt under an adult coat.
             if (role == FigureRole.Protagonist)
             {
+                builder.BeginUvRegion(CharacterUvRegions.ShirtFront);
                 builder.AddQuad(chest + new Vector3(0f, 0.02f, depth + 0.004f), Vector3.right, Vector3.up, 0.036f, 0.12f, chestWeight);
+                builder.BeginUvRegion(CharacterUvRegions.CollarTabs);
                 builder.AddQuad(chest + new Vector3(-0.05f, 0.072f, depth + 0.003f), Vector3.right, Vector3.up, 0.046f, 0.03f, chestWeight);
                 builder.AddQuad(chest + new Vector3(0.05f, 0.072f, depth + 0.003f), Vector3.right, Vector3.up, 0.046f, 0.03f, chestWeight);
             }
             else if (role == FigureRole.ClassmateQ)
             {
                 // Q: a high, buttoned collar with no gap. Nothing showing.
+                builder.BeginUvRegion(CharacterUvRegions.CollarTabs);
                 builder.AddQuad(chest + new Vector3(0f, 0.085f, depth + 0.004f), Vector3.right, Vector3.up, 0.052f, 0.026f, chestWeight);
             }
             else
@@ -1043,9 +1366,12 @@ namespace PostSchool.Character
                 // N: two collar points standing away from the throat and a placket between them, with
                 // the cardigan left open over all of it. This is the brightest cloth in the room and it
                 // is the thing that marks her out as staff, so it gets the whole front of the sternum.
+                builder.BeginUvRegion(CharacterUvRegions.CollarTabs);
                 builder.AddQuad(chest + new Vector3(-0.030f, 0.068f, depth + 0.005f), Vector3.right, Vector3.up, 0.030f, 0.034f, chestWeight);
                 builder.AddQuad(chest + new Vector3(0.030f, 0.068f, depth + 0.005f), Vector3.right, Vector3.up, 0.030f, 0.034f, chestWeight);
+                builder.BeginUvRegion(CharacterUvRegions.ShirtFront);
                 builder.AddQuad(chest + new Vector3(0f, -0.008f, depth + 0.004f), Vector3.right, Vector3.up, 0.017f, 0.088f, chestWeight);
+                builder.BeginUvRegion(CharacterUvRegions.Buttons);
                 // Two buttons, spaced by hand rather than evenly: nothing on this figure is machine.
                 builder.AddEllipsoid(chest + new Vector3(0.002f, -0.030f, depth + 0.006f), new Vector3(0.005f, 0.005f, 0.004f), 8, 4, _ => chestWeight);
                 builder.AddEllipsoid(chest + new Vector3(-0.001f, -0.062f, depth + 0.006f), new Vector3(0.005f, 0.005f, 0.004f), 8, 4, _ => chestWeight);

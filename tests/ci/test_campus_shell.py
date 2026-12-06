@@ -17,6 +17,7 @@ Run: python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 from __future__ import annotations
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -26,6 +27,7 @@ LAYOUT = ROOT / "Assets/Resources/World/campus_shell.json"
 BUILDER = ROOT / "Assets/Scripts/World/CampusShellBuilder.cs"
 MASSING = ROOT / "Assets/Scripts/World/CampusShellMassing.cs"
 DEFINITIONS = ROOT / "Assets/Scripts/World/CampusShellLayout.cs"
+PROOF = ROOT / "tools/campus_shell_proof.py"
 
 # The classroom's own wall thickness. The shell must stop one wall away from the room.
 WALL = 0.26
@@ -40,12 +42,24 @@ def block(layout: dict, block_id: str) -> dict:
 
 
 def proof():
-    """The proof script's geometry readers, or a skip naming the missing dependency."""
+    """The drawing, or a skip naming the missing dependency (it needs numpy and matplotlib)."""
     sys.path.insert(0, str(ROOT / "tools"))
     try:
         import campus_shell_proof as module  # noqa: E402
     except ModuleNotFoundError as missing:
         raise unittest.SkipTest(f"the proof script needs {missing.name} to be imported")
+    return module
+
+
+def model():
+    """The shared geometry reader that both the drawing and the legibility gate now build on.
+
+    Geometry tests belong here rather than on `proof()` for one reason: this module imports nothing outside
+    the standard library, so a machine without numpy gets a verdict on the shell's arithmetic instead of a
+    skip. A geometry rule that only runs where matplotlib happens to be installed is a rule with no teeth.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import shell_model as module  # noqa: E402
     return module
 
 
@@ -90,7 +104,7 @@ class OpeningsAreRectanglesNotDeletedFloors(unittest.TestCase):
 
     def test_the_storey_is_built_around_the_room(self):
         """The storey the classroom is on must still exist beside the room, not vanish with it."""
-        p = proof()
+        p = model()
         layout = p.load()
         room = layout["classroomFootprint"]
         wing = next(b for b in layout["blocks"] if b["id"] == "teaching_block_wing")
@@ -108,7 +122,7 @@ class OpeningsAreRectanglesNotDeletedFloors(unittest.TestCase):
                            "the floor east of the room is a stub, not the rest of the building")
 
     def test_a_void_never_takes_a_piece_smaller_than_a_hand(self):
-        p = proof()
+        p = model()
         layout = p.load()
         for declared in layout["blocks"]:
             for floor in declared["floors"]:
@@ -123,7 +137,7 @@ class OpeningsAreRectanglesNotDeletedFloors(unittest.TestCase):
         version that survives two voids overlapping, which they do here: the fall slot reaches into the
         classroom's opening by one wall thickness on the storey the room is on.
         """
-        p = proof()
+        p = model()
         layout = p.load()
         step = 0.25
         for declared in layout["blocks"]:
@@ -146,19 +160,21 @@ class OpeningsAreRectanglesNotDeletedFloors(unittest.TestCase):
                     x += step
 
     def test_nothing_is_built_inside_the_room(self):
-        p = proof()
+        p = model()
         layout = p.load()
         room = layout["classroomFootprint"]
         inner = (room["minX"] + WALL, room["maxX"] - WALL, room["minZ"] + WALL, room["maxZ"] - WALL)
-        for box in p.block_boxes(layout) + p.window_bands(layout):
-            if box.kind == "lifted":
+        # Every mark the model emits, bar the lifted slab: its platform is poured around the room on
+        # purpose, and it is the fall slot -- not the block's own bounds -- that keeps it off the classroom.
+        for box in p.marks(layout):
+            if box.family == "slab":
                 continue
             overlaps_x = box.x0 < inner[1] and box.x1 > inner[0]
             overlaps_z = box.z0 < inner[3] and box.z1 > inner[2]
             overlaps_y = box.y0 < 3.5 and box.y1 > 0.0
             self.assertFalse(overlaps_x and overlaps_z and overlaps_y,
-                             f"a {box.kind} box at x {box.x0}..{box.x1}, z {box.z0}..{box.z1} "
-                             f"intrudes on the classroom")
+                             f"a {box.family} mark at x {box.x0:.2f}..{box.x1:.2f}, "
+                             f"z {box.z0:.2f}..{box.z1:.2f} intrudes on the classroom")
 
     def test_the_fall_slot_keeps_the_drop_open_to_the_street(self):
         layout = data()
@@ -181,32 +197,33 @@ class RoofsAreBuiltAsDeclared(unittest.TestCase):
                           f"{block['id']} asks for '{block['roof']}', which the file does not define")
 
     def test_the_open_links_have_no_roof_and_a_kerb(self):
-        p = proof()
+        p = model()
         layout = p.load()
         for name in ("corridor_north", "corridor_south"):
             declared = next(b for b in layout["blocks"] if b["id"] == name)
-            roof = [b for b in p.roof_boxes(layout, declared, "#000000", "#000000")]
+            roof = p.roof_pieces(layout, declared)
             self.assertTrue(roof, f"{name} has no edge at all")
-            self.assertTrue(all(b.kind == "kerb" for b in roof), f"{name} gained a slab")
+            self.assertTrue(all(b.family == "kerb" for b in roof), f"{name} gained a slab")
+            self.assertEqual(len(roof), 4, f"{name}'s kerbs are not one per edge of the deck")
             top = p.floor_base(layout, max(declared["floors"])) + layout["frame"]["floorHeight"]
             for piece in roof:
                 self.assertAlmostEqual(piece.y0, top, places=6)
 
     def test_the_gate_roof_overhangs_the_gate(self):
-        p = proof()
+        p = model()
         layout = p.load()
         gate = next(b for b in layout["blocks"] if b["id"] == "north_gate")
-        roof = p.roof_boxes(layout, gate, "#000000", "#000000")
+        roof = p.roof_pieces(layout, gate)
         widest = max(roof, key=lambda b: (b.x1 - b.x0) * (b.z1 - b.z0))
         self.assertLess(widest.x0, gate["minX"])
         self.assertGreater(widest.x1, gate["maxX"])
         self.assertLess(widest.z0, gate["minZ"])
 
     def test_a_flat_roof_is_a_slab_and_a_parapet(self):
-        p = proof()
+        p = model()
         layout = p.load()
         wing = next(b for b in layout["blocks"] if b["id"] == "teaching_block_wing")
-        kinds = [b.kind for b in p.roof_boxes(layout, wing, "#000000", "#000000")]
+        kinds = [b.family for b in p.roof_pieces(layout, wing)]
         self.assertEqual(sorted(kinds), ["parapet", "roof"])
 
 
@@ -409,6 +426,151 @@ class TheBuilderMirrorsTheData(unittest.TestCase):
                      "glass", "void", "grid", "red", "ochre", "paper"):
             self.assertIn(name, layout["materials"], f"the palette has no '{name}'")
         self.assertIn("@void", definitions)
+
+
+class TheSharedModelIsTheOnlyGeometryReader(unittest.TestCase):
+    """`tools/shell_model.py` claims to derive what the C# builds. Two files claiming that need witnesses.
+
+    The claim is the risk: a mirrored formula that silently drifts is worse than no mirror at all, because the
+    drawing and the gate would then agree with each other and disagree with Unity. So every constant and every
+    step the model repeats is checked against the source lines it came from, in both directions.
+    """
+
+    def test_every_pinned_csharp_line_is_still_live_source(self):
+        problems = model().check_pinned_lines()
+        self.assertEqual(problems, [], "the model mirrors lines the C# no longer contains: " + "; ".join(problems))
+
+    def test_a_pinned_line_that_moves_is_reported_not_ignored(self):
+        """The checker has to be able to fail, or `check_pinned_lines` is a print statement."""
+        builder = BUILDER.read_text(encoding="utf-8").replace("float step = (run.along.max - run.along.min)",
+                                                             "float step = 0f; // (run.along.max - run.along.min)")
+        self.assertTrue(any("fin step" in problem for problem in model().check_pinned_lines(builder=builder)),
+                        "deleting the fin's step line did not move the pin check")
+
+    def test_a_line_that_survives_only_in_a_comment_does_not_count(self):
+        """The exact way a mirror goes unnoticed: the implementation goes, the explanation stays."""
+        massing = MASSING.read_text(encoding="utf-8")
+        massing = massing.replace('float k = type.kerbThickness;', '// float k = type.kerbThickness;')
+        self.assertTrue(any("kerb thickness" in problem for problem in
+                            model().check_pinned_lines(massing=massing)),
+                        "a commented-out kerb line still satisfied the pin check")
+
+    def test_both_files_the_model_mirrors_are_covered(self):
+        """Not just "some pins hold": the massing algorithms and the builder's own loops each have witnesses."""
+        builder = BUILDER.read_text(encoding="utf-8")
+        massing = MASSING.read_text(encoding="utf-8")
+        from_builder = from_massing = 0
+        for _what, line in model().PINNED:
+            in_b = any(line in raw.strip() and not raw.strip().startswith("//") for raw in builder.splitlines())
+            in_m = any(line in raw.strip() and not raw.strip().startswith("//") for raw in massing.splitlines())
+            self.assertTrue(in_b or in_m, f"the pin for '{_what}' matches neither file")
+            from_builder += int(in_b)
+            from_massing += int(in_m)
+        self.assertGreaterEqual(from_builder, 10, "the builder's loops are barely pinned")
+        self.assertGreaterEqual(from_massing, 10, "the massing algorithms are barely pinned")
+        self.assertGreaterEqual(len(model().PINNED), 30, "the pin list is too short to catch a drift")
+
+    def test_the_cited_literals_are_the_ones_in_the_source(self):
+        """Three numbers the pins quote rather than re-derive. If the C# edits one, the pin fails first -- but
+        the model's own constant is what the geometry uses, so it has to agree with the file too."""
+        builder = BUILDER.read_text(encoding="utf-8")
+        massing = MASSING.read_text(encoding="utf-8")
+        self.assertIn("new Vector3(mat.CentreX, layout.frame.streetY + 0.03f, mat.CentreZ),", builder)
+        self.assertAlmostEqual(model().MAT_LIFT_METRES, 0.03, places=9)
+        self.assertIn('new Vector3(length, item.height, 0.12f), palette["steelDark"]);', builder)
+        self.assertAlmostEqual(model().OBJECT_THICKNESS_METRES, 0.12, places=9)
+        self.assertIn("float length = item.length > 0f ? item.length : 0.5f;", builder)
+        self.assertAlmostEqual(model().OBJECT_DEFAULT_LENGTH_METRES, 0.5, places=9)
+        # The band spacing is a ternary in `CampusShellMassing.WindowStep`; the model keeps it as a table.
+        self.assertIn('face == "south" ? 2.6f', massing)
+        self.assertIn('face == "west" || face == "east" ? 2.15f', massing)
+        self.assertEqual(model().BAND_SPACING_METRES, {"south": 2.6, "west": 2.15, "east": 2.15})
+
+    def test_the_model_builds_exactly_the_marks_the_sheet_and_gate_measure(self):
+        """Pinned counts. Read off the tool, not invented: 213 marks in 15 families, and the per-family
+        numbers are what the plan and the gate print. A geometry change that lands silently on the drawing
+        changes these too, which is the point -- the alternative is a sheet nobody notices getting emptier."""
+        grouped = model().families(model().load())
+        self.assertEqual(sum(len(v) for v in grouped.values()), 213)
+        self.assertEqual(len(grouped), 15)
+        for name, count in (("storey", 13), ("fin", 60), ("kerb", 8), ("reveal", 30), ("glass", 30),
+                            ("grid line", 51), ("object", 8), ("roof", 3), ("parapet", 3), ("slab", 1),
+                            ("mat", 1), ("canopy", 1), ("fascia", 1), ("pier", 2), ("lintel", 1)):
+            self.assertEqual(len(grouped[name]), count, f"{name} is no longer {count} marks")
+
+    def test_the_emission_order_is_what_makes_the_openings_read(self):
+        """Coplanar faces tie on depth, so the sheet's stable sort resolves them by *this* order.
+
+        A pane of glass in this shell is set flush with the wall it pierces (`Mathf.Min(outer, outer +
+        outward * depth)` starts at the face itself), and a roof cap's soffit is exactly the top of the
+        storey under it. Neither pair separates by depth, so whichever mark is emitted later paints on top --
+        which is the difference between a facade with windows in it and a grey box. Reordering `marks()` for
+        tidiness flips that, and only a drawing would notice; this is the test that notices first.
+        """
+        order = [mark.family for mark in model().marks(model().load())]
+        self.assertLess(order.index("storey"), order.index("reveal"), "the wall now covers its own reveals")
+        self.assertLess(order.index("storey"), order.index("glass"), "the wall now covers its own glass")
+        self.assertLess(order.index("storey"), order.index("roof"), "the storey now covers its own cap")
+        self.assertLess(order.index("reveal"), order.index("glass"), "a reveal would paint over its own pane")
+
+    def test_every_family_declares_the_collection_that_authors_it(self):
+        """`SOURCE_OF_FAMILY` is what `notForResolution` cites an impossibility against: a family that could
+        not say where it comes from could hide behind any of the five."""
+        grouped = model().families(model().load())
+        self.assertEqual(set(model().SOURCE_OF_FAMILY), set(grouped),
+                         "a family was added to the model without saying which collection authors it")
+        layout = data()
+        for family, source in model().SOURCE_OF_FAMILY.items():
+            self.assertIn(source, layout, f"'{family}' is authored by '{source}', which the file has no key for")
+
+    def test_the_impossibilities_are_the_only_thing_a_thin_family_may_hide_behind(self):
+        """The five entries are the design record. Their `evidence` has to name a real collection, because the
+        gate matches a filing's citation to the family's source through exactly that field."""
+        layout = data()
+        block_ids = {item["id"] for item in layout["blocks"]}
+        self.assertEqual(len(layout["impossibilities"]), 5)
+        for item in layout["impossibilities"]:
+            evidence = item["evidence"]
+            self.assertTrue(evidence in layout or evidence in block_ids,
+                            f"{item['id']}: evidence '{evidence}' names neither a collection nor a block")
+        # A block-level impossibility can excuse one block and no more, which is also why the gate matches a
+        # filing on the *collection*: `corridor_to_nowhere` points at a block id, so there is no family whose
+        # whole existence it could wave away. That asymmetry is the point, not an oversight.
+        self.assertNotIn("corridor_south", set(model().SOURCE_OF_FAMILY.values()))
+
+    def test_the_drawing_no_longer_keeps_a_private_copy_of_the_geometry(self):
+        """The whole point of the shared model: if the sheet can compute a box itself, it can compute a
+        *different* box itself. Enforced on the source because a duplicate that only ever agrees is invisible
+        until the day it does not."""
+        text = PROOF.read_text(encoding="utf-8")
+        for gone in ("class Box", "def block_boxes", "def roof_boxes", "def window_bands", "def louvre_boxes",
+                     "def ground_grid", "def carve", "def merge", "def floor_base", "def anchor_of"):
+            self.assertNotIn(gone, text, f"campus_shell_proof.py still defines {gone}")
+        self.assertIn("import shell_model as massing", text)
+        self.assertIn("massing.marks(", text)
+
+    def test_the_sheet_geometry_lives_in_the_layout_both_tools_read(self):
+        """Figure sizes are the difference between 'legible' and 'not legible' on paper, so neither tool may
+        hold its own copy: the drawing reads the box from the layout, and the gate reads the same key."""
+        sheet = data()["legibility"]["sheet"]
+        proof_text = PROOF.read_text(encoding="utf-8")
+        gate_text = PROOF.parent.joinpath("shell_legibility_check.py").read_text(encoding="utf-8")
+        for key in ("figureWidthIn", "figureHeightIn", "dpi", "axes", "limitX", "limitY"):
+            self.assertTrue(any(key in block for block in (sheet["views"], sheet["plan"])), key)
+        self.assertIn('plan["limitX"]', proof_text)
+        self.assertIn('sheet["plan"]', gate_text)
+        self.assertLessEqual(sheet["views"]["cropCredit"], 1.0,
+                             "a credit above 1 would hand a mark more pixels than the drawing has")
+
+    def test_the_tool_only_keys_are_the_two_we_have_agreed_about(self):
+        """`viewpoints` and `legibility` are read by Python and by nobody in Unity. That is allowed, and it is
+        also the exact shape of a bug where a number only a tool honours -- so the exception is named here,
+        and a new top-level key has to either gain a C# field or join this list on purpose."""
+        layout = data()
+        fields = set(re.findall(r"public\s+[\w<>,\[\] ]+\s+(\w+)\s*[=;]", DEFINITIONS.read_text(encoding="utf-8")))
+        undeclared = {k for k in layout if not k.startswith("_") and k not in fields}
+        self.assertEqual(undeclared, {"viewpoints", "legibility"},
+                         f"top-level keys with no C# field: {sorted(undeclared)}")
 
 
 if __name__ == "__main__":

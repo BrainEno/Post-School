@@ -36,6 +36,9 @@ from matplotlib.collections import PolyCollection  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LAYOUT = ROOT / "Assets/Resources/World/campus_shell.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import shell_model as massing  # noqa: E402  the shell's geometry, shared with the legibility gate
 
 
 def choose_font() -> bool:
@@ -83,294 +86,51 @@ def hexc(name: str, data: dict) -> str:
 
 
 # =============================================================================================
-# Geometry. Every solid is an axis-aligned box between two heights, which is all the massing needs.
+# Geometry. Nothing is computed here: the marks come from tools/shell_model.py, the same reader
+# tools/shell_legibility_check.py uses, so the sheet cannot show a shell that the builder does not build
+# (and the gate cannot credit a mark the drawing never paints). `Box` used to be a local dataclass with the
+# massing re-derived in Python -- two copies of one arithmetic, and the copies had already started to
+# differ: the C# reads `layout.windows.reveal` while the drawing wrote `0.02` and `0.10` by hand.
 
-@dataclass(frozen=True)
-class Box:
-    x0: float
-    x1: float
-    z0: float
-    z1: float
-    y0: float
-    y1: float
-    colour: str
-    kind: str = "solid"
+def scene_boxes(data: dict) -> list[massing.Mark]:
+    """Everything with faces to shade: storeys, roofs, the gate's piers and lintel, bands, fins, the slab.
 
-    def faces(self):
-        """The six faces as (corner, normal, corner, corner, corner) quads, outward wound."""
-        x0, x1, z0, z1, y0, y1 = self.x0, self.x1, self.z0, self.z1, self.y0, self.y1
-        p = lambda x, y, z: np.array([x, y, z], dtype=float)
-        return [
-            ([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], np.array([0, 0, 1.0])),
-            ([p(x1, y0, z0), p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0)], np.array([0, 0, -1.0])),
-            ([p(x1, y0, z1), p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1)], np.array([1.0, 0, 0])),
-            ([p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0)], np.array([-1.0, 0, 0])),
-            ([p(x0, y1, z1), p(x1, y1, z1), p(x1, y1, z0), p(x0, y1, z0)], np.array([0, 1.0, 0])),
-            ([p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1)], np.array([0, -1.0, 0])),
-        ]
-
-
-def floor_base(data: dict, floor: int) -> float:
-    """The underside of a floor's structural slab, in the classroom frame.
-
-    Storey 0 stands on the street, 4.2 m below the classroom floor; storey 1 is the classroom's own, so
-    its base is exactly the room's y = 0. Both datums therefore agree, which is the thing the first version
-    got wrong: it counted storeys from the classroom floor upward and left the whole campus hovering.
+    The ground grid and the mat are drawn as a pen line and a flat quad, and the objects as their own
+    marks, so they are added by their own painters below rather than pretending to be solids here.
     """
-    return data["frame"]["streetY"] + floor * data["frame"]["floorHeight"]
+    return [m for m in massing.marks(data) if m.family not in ("grid line", "mat", "object")]
 
 
-def floor_top(data: dict, floor: int) -> float:
-    return floor_base(data, floor) + data["frame"]["floorHeight"] - data["frame"]["slabThickness"]
+def colour_of(mark: massing.Mark, data: dict) -> str:
+    """The palette colour for a mark's role. The model carries the role, not the hex, so it stays renderable
+    without matplotlib and the sheet stays the thing that knows what concrete looks like."""
+    return hexc(mark.role, data)
 
 
-def voids_on(data: dict, block: dict, floor: int) -> list[dict]:
-    """Every declared void that cuts into this block on this floor."""
+def faces(mark: massing.Mark):
+    """The mark's six faces as numpy quads, in the winding the shading expects."""
+    for corners, normal in mark.face_corners():
+        yield [np.array(c, dtype=float) for c in corners], np.array(normal, dtype=float)
+
+
+def ground_lines(data: dict) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The grid bars' centre lines, read off the bars themselves: a line drawn at a different height than
+    the box the builder lifts off the street is the kind of disagreement two copies of a formula make."""
     out = []
-    for gap in data.get("voids", []):
-        if floor not in gap["floors"]:
+    for mark in massing.marks(data):
+        if mark.family != "grid line":
             continue
-        if gap["minX"] >= block["maxX"] or gap["maxX"] <= block["minX"]:
-            continue
-        if gap["minZ"] >= block["maxZ"] or gap["maxZ"] <= block["minZ"]:
-            continue
-        out.append(gap)
+        a, b = mark.centre_line()
+        out.append((np.array(a, dtype=float), np.array(b, dtype=float)))
     return out
 
 
-def is_voided(data: dict, block: dict, floor: int) -> bool:
-    """True when this floor of this block is cut into by any void at all."""
-    return bool(voids_on(data, block, floor))
-
-
-def carve(data: dict, block: dict, floor: int) -> list[tuple[float, float, float, float]]:
-    """The rectangles left of this storey once the voids are taken out of it.
-
-    Same algorithm as CampusShellMassing.Carve: cut on the lines of the block and every void, drop the cells
-    whose centre is inside a void, then merge neighbours. It is repeated here rather than imported because
-    the C# cannot run in CI; tests/ci/test_campus_shell.py holds the two to the same answers.
-    """
-    gaps = voids_on(data, block, floor)
-    xs = {block["minX"], block["maxX"]}
-    zs = {block["minZ"], block["maxZ"]}
-    for gap in gaps:
-        xs.add(min(max(gap["minX"], block["minX"]), block["maxX"]))
-        xs.add(min(max(gap["maxX"], block["minX"]), block["maxX"]))
-        zs.add(min(max(gap["minZ"], block["minZ"]), block["maxZ"]))
-        zs.add(min(max(gap["maxZ"], block["minZ"]), block["maxZ"]))
-
-    xs, zs = sorted(xs), sorted(zs)
-    cells = []
-    for xi in range(len(xs) - 1):
-        for zi in range(len(zs) - 1):
-            x0, x1 = xs[xi], xs[xi + 1]
-            z0, z1 = zs[zi], zs[zi + 1]
-            if x1 - x0 < 0.01 or z1 - z0 < 0.01:
-                continue
-            cx, cz = (x0 + x1) * 0.5, (z0 + z1) * 0.5
-            if any(gap["minX"] < cx < gap["maxX"] and gap["minZ"] < cz < gap["maxZ"] for gap in gaps):
-                continue
-            cells.append([x0, x1, z0, z1])
-
-    def touches(a, b, along_x):
-        if along_x:
-            return abs(a[2] - b[2]) < 1e-4 and abs(a[3] - b[3]) < 1e-4 and abs(a[1] - b[0]) < 1e-4
-        return abs(a[0] - b[0]) < 1e-4 and abs(a[1] - b[1]) < 1e-4 and abs(a[3] - b[2]) < 1e-4
-
-    def merge(cells, along_x):
-        used = [False] * len(cells)
-        out = []
-        for i, cell in enumerate(cells):
-            if used[i]:
-                continue
-            run = list(cell)
-            used[i] = True
-            extended = True
-            while extended:
-                extended = False
-                for j, other in enumerate(cells):
-                    if used[j] or not touches(run, other, along_x):
-                        continue
-                    if along_x:
-                        run = [run[0], max(run[1], other[1]), min(run[2], other[2]), max(run[3], other[3])]
-                    else:
-                        run = [min(run[0], other[0]), max(run[1], other[1]), run[2], max(run[3], other[3])]
-                    used[j] = True
-                    extended = True
-            out.append(run)
-        return out
-
-    return [tuple(round(v, 4) for v in cell) for cell in merge(merge(cells, True), False)]
-
-
-def block_boxes(data: dict) -> list[Box]:
-    """Each storey of each block, cut by the voids, plus whatever roof the data asks for."""
-    out: list[Box] = []
-    concrete = hexc("concrete", data)
-    pale = hexc("concretePale", data)
-    deep = hexc("concreteDeep", data)
-    t = data["frame"]["slabThickness"]
-
-    for block in data["blocks"]:
-        for floor in block["floors"]:
-            if block.get("openGround") and floor == 0:
-                continue
-            y0 = floor_base(data, floor)
-            y1 = y0 + data["frame"]["floorHeight"] - t
-            for x0, x1, z0, z1 in carve(data, block, floor):
-                out.append(Box(x0, x1, z0, z1, y0, y1, concrete))
-
-        out.extend(roof_boxes(data, block, pale, deep))
-
-    for slab in data.get("liftedSlabs", []):
-        out.append(Box(slab["minX"], slab["maxX"], slab["minZ"], slab["maxZ"],
-                       slab["y"], slab["y"] + slab["thickness"], pale, kind="lifted"))
-
-    return out
-
-
-def roof_boxes(data: dict, block: dict, pale: str, deep: str) -> list[Box]:
-    """The roof a block declares, built as declared: a slab and a parapet, a canopy, or a kerb."""
-    kind = block.get("roof", "flat")
-    spec = data["roofs"][kind]
-    top = max(block["floors"])
-    crown = floor_base(data, top) + data["frame"]["floorHeight"]
-    out: list[Box] = []
-
-    if kind == "open":
-        k, h = spec["kerbThickness"], spec["kerbHeight"]
-        x0, x1, z0, z1 = block["minX"], block["maxX"], block["minZ"], block["maxZ"]
-        out.append(Box(x0, x1, z0, z0 + k, crown, crown + h, deep, kind="kerb"))
-        out.append(Box(x0, x1, z1 - k, z1, crown, crown + h, deep, kind="kerb"))
-        out.append(Box(x0, x0 + k, z0 + k, z1 - k, crown, crown + h, deep, kind="kerb"))
-        out.append(Box(x1 - k, x1, z0 + k, z1 - k, crown, crown + h, deep, kind="kerb"))
-        return out
-
-    slab = spec["slabThickness"]
-    if kind == "canopy":
-        o = spec["overhang"]
-        out.append(Box(block["minX"] - o, block["maxX"] + o, block["minZ"] - o, block["maxZ"] + o,
-                       crown, crown + slab, pale, kind="canopy"))
-        out.append(Box(block["minX"] - o, block["maxX"] + o, block["minZ"] - o, block["maxZ"] + o,
-                       crown - spec["fascia"], crown, deep, kind="canopy"))
-        return out
-
-    out.append(Box(block["minX"], block["maxX"], block["minZ"], block["maxZ"],
-                   crown, crown + slab, pale, kind="roof"))
-    out.append(Box(block["minX"], block["maxX"], block["minZ"], block["maxZ"],
-                   crown + slab, crown + slab + spec["parapet"], deep, kind="parapet"))
-    return out
-
-
-def window_step(data: dict, face: str | None) -> float:
-    """Band spacing per face. Unequal on purpose between the two arms; any other face gets none."""
-    return {"south": 2.6, "west": 2.15, "east": 2.15}.get(face or "", 0.0)
-
-
-def window_bands(data: dict) -> list[Box]:
-    """A band of dark glass in the face of each block that looks into the courtyard.
-
-    Bands break at the voids for the same reason the slabs do: a band cannot cross the classroom's opening.
-    """
-    out: list[Box] = []
-    glass = hexc("glass", data)
-    void = hexc("void", data)
-    w = data["windows"]
-
-    for block in data["blocks"]:
-        face = block.get("windowFace")
-        step = window_step(data, face)
-        if not face or step <= 0:
-            continue
-
-        for floor in block["floors"]:
-            if block.get("openGround") and floor == 0:
-                continue
-            y0 = floor_base(data, floor) + w["sill"]
-            y1 = y0 + w["height"]
-
-            for x0, x1, z0, z1 in carve(data, block, floor):
-                # A band belongs to the block's own face, so a piece that was cut back from it gets none:
-                # otherwise the storey the classroom is on would grow windows inside the room.
-                touches_face = (face == "east" and abs(x1 - block["maxX"]) < 1e-6) \
-                    or (face == "west" and abs(x0 - block["minX"]) < 1e-6) \
-                    or (face == "south" and abs(z0 - block["minZ"]) < 1e-6)
-                if not touches_face:
-                    continue
-                if face in ("east", "west"):
-                    span = (z1 - z0) - 2 * w["margin"]
-                    outer = block["maxX"] if face == "east" else block["minX"]
-                    for i in range(int(span / step)):
-                        a = z0 + w["margin"] + i * step
-                        b = a + step * w["glassFraction"]
-                        out.append(Box(outer - 0.02, outer + 0.02, a, b, y0, y1, void))
-                        out.append(Box(outer, outer + 0.10, a, b, y0, y1, glass) if face == "east"
-                                   else Box(outer - 0.10, outer, a, b, y0, y1, glass))
-                elif face == "south":
-                    span = (x1 - x0) - 2 * w["margin"]
-                    for i in range(int(span / step)):
-                        a = x0 + w["margin"] + i * step
-                        b = a + step * w["glassFraction"]
-                        out.append(Box(a, b, block["minZ"] - 0.02, block["minZ"] + 0.02, y0, y1, void))
-                        out.append(Box(a, b, block["minZ"] - 0.10, block["minZ"], y0, y1, glass))
-
-    return out
-
-
-def louvre_boxes(data: dict) -> list[Box]:
-    """The fins. Thin, tall, and thrown out from the wall they belong to.
-
-    Their count is taken from the layout and their spacing is derived from the wall, so an odd count
-    leaves a half bay at the end --- the declared impossibility, drawn rather than described.
-    """
-    out: list[Box] = []
-    steel = hexc("steel", data)
-    for louvre in data["louvres"]:
-        span = louvre["along"]
-        count = louvre["count"]
-        start, end = span["min"], span["max"]
-        step = (end - start) / (count - 1)
-        y0, y1 = louvre["height"]["from"], louvre["height"]["to"]
-        thickness = louvre["thickness"]
-        projection = louvre["projection"]
-
-        anchor = anchor_of(data, louvre["block"], louvre["wall"])
-        for i in range(count):
-            along = start + i * step
-            if span["axis"] == "x":
-                x0, x1 = along - thickness * 0.5, along + thickness * 0.5
-                if louvre["wall"] == "south":
-                    z0, z1 = anchor - projection, anchor
-                else:
-                    z0, z1 = anchor, anchor + projection
-            else:
-                z0, z1 = along - thickness * 0.5, along + thickness * 0.5
-                if louvre["wall"] == "south":
-                    x0, x1 = anchor - projection, anchor
-                else:
-                    x0, x1 = anchor, anchor + projection
-            out.append(Box(x0, x1, z0, z1, y0, y1, steel, kind="louvre"))
-    return out
-
-
-def anchor_of(data: dict, block_id: str, wall: str) -> float:
-    block = next(b for b in data["blocks"] if b["id"] == block_id)
-    return block["minZ"] if wall == "south" else block["maxZ"]
-
-
-def ground_grid(data: dict) -> list[tuple[np.ndarray, np.ndarray]]:
-    g = data["ground"]
-    y = data["frame"]["streetY"] + data["ground"]["gridLift"]
-    lines = []
-    x = g["gridOriginX"]
-    while x <= g["gridOriginX"] + g["gridExtentX"]:
-        lines.append((np.array([x, y, g["gridOriginZ"]]), np.array([x, y, g["gridOriginZ"] + g["gridExtentZ"]])))
-        x += g["gridSpacing"]
-    z = g["gridOriginZ"]
-    while z <= g["gridOriginZ"] + g["gridExtentZ"]:
-        lines.append((np.array([g["gridOriginX"], y, z]), np.array([g["gridOriginX"] + g["gridExtentX"], y, z])))
-        z += g["gridSpacing"]
-    return lines
+def mat_top(data: dict) -> np.ndarray | None:
+    """The mat's top face as four corners, or None when the layout declares no mat."""
+    for mark in massing.marks(data):
+        if mark.family == "mat":
+            return np.array([c for c in mark.face_corners()[4][0]], dtype=float)
+    return None
 
 
 # =============================================================================================
@@ -454,7 +214,7 @@ def visible_poly(camera: Camera, corners, near: float | None = None):
 
 
 def draw_scene(ax, data, camera: Camera, *, line_width: float = 0.35):
-    boxes = [b for b in block_boxes(data) + louvre_boxes(data) + window_bands(data)]
+    boxes = scene_boxes(data)
 
     # The plan is a rectangle of the world; without a far plane the street grid behind the camera
     # would be drawn across the picture as a straight line. Keep only what is in front, and near.
@@ -466,7 +226,7 @@ def draw_scene(ax, data, camera: Camera, *, line_width: float = 0.35):
     kept_depths = []
 
     for box in boxes:
-        for corners, normal in box.faces():
+        for corners, normal in faces(box):
             poly = visible_poly(camera, corners)
             if poly is None:
                 continue
@@ -475,12 +235,16 @@ def draw_scene(ax, data, camera: Camera, *, line_width: float = 0.35):
             polys.append(poly)
             depths.append(depth)
             kept_depths.append(depth)
-            colours.append(shade(box.colour, normal, SUN))
+            colours.append(shade(colour_of(box, data), normal, SUN))
             # Only the silhouette and the roof planes get a line: a wireframe reads as a model, and a
             # model is not what this sheet is for.
             edges.append(INK if abs(normal[1]) > 0.7 else "none")
 
-    order = np.argsort(-np.array(depths))
+    # Stable, because two of this shell's surfaces are exactly coplanar with each other -- a pane of glass
+    # set flush into a wall face -- and an unstable sort makes which one paints on top a property of
+    # numpy's quicksort. The list above is in mass-then-fins-then-glass order so the openings win, and
+    # "so the openings win" has to be a guarantee, not a coincidence of tie-breaking.
+    order = np.argsort(-np.array(depths), kind="stable")
     collection = PolyCollection([polys[i] for i in order],
                                 facecolors=[colours[i] for i in order],
                                 edgecolors=[edges[i] for i in order],
@@ -493,7 +257,7 @@ def draw_scene(ax, data, camera: Camera, *, line_width: float = 0.35):
     # after projecting is the wrong order: a segment with one end behind the eye still produces a
     # finite endpoint, and the projected line then runs across the whole sheet. That artefact is what
     # made the first draft of this sheet unreadable.
-    grid = ground_grid(data)
+    grid = ground_lines(data)
     from matplotlib.collections import LineCollection
     segments = []
     for a, b in grid:
@@ -520,12 +284,8 @@ def draw_scene(ax, data, camera: Camera, *, line_width: float = 0.35):
                                      alpha=0.8, zorder=1))
 
     # The red mat: the one saturated thing, laid where the grid runs out.
-    mat = data["ground"]["mat"]
-    c = np.array([[mat["minX"], data["frame"]["streetY"] + 0.03, mat["minZ"]],
-                  [mat["maxX"], data["frame"]["streetY"] + 0.03, mat["minZ"]],
-                  [mat["maxX"], data["frame"]["streetY"] + 0.03, mat["maxZ"]],
-                  [mat["minX"], data["frame"]["streetY"] + 0.03, mat["maxZ"]]])
-    poly = visible_poly(camera, c)
+    c = mat_top(data)
+    poly = visible_poly(camera, c) if c is not None else None
     if poly is not None:
         ax.add_patch(patches.Polygon(poly, closed=True, facecolor=hexc("red", data),
                                      edgecolor="none", alpha=0.92, zorder=1.5))
@@ -576,24 +336,20 @@ def draw_object(ax, camera: Camera, obj: dict, data: dict):
 
 def draw_plan(ax, data):
     ax.set_facecolor(PAPER)
-    g = data["ground"]
 
-    # The grid, in plan: the giveaway that the ground is drawn and not built.
-    x = g["gridOriginX"]
-    while x <= g["gridOriginX"] + g["gridExtentX"]:
-        ax.plot([x, x], [g["gridOriginZ"], g["gridOriginZ"] + g["gridExtentZ"]],
-                color=hexc("grid", data), lw=0.3, alpha=0.55, zorder=1)
-        x += g["gridSpacing"]
-    z = g["gridOriginZ"]
-    while z <= g["gridOriginZ"] + g["gridExtentZ"]:
-        ax.plot([g["gridOriginX"], g["gridOriginX"] + g["gridExtentX"]], [z, z],
-                color=hexc("grid", data), lw=0.3, alpha=0.55, zorder=1)
-        z += g["gridSpacing"]
+    # The grid, in plan: the giveaway that the ground is drawn and not built. Drawn from the bars the
+    # builder lifts off the street, so the plan's hairlines and the scene's boxes are the same geometry.
+    for mark in massing.marks(data):
+        if mark.family != "grid line":
+            continue
+        a, b = mark.centre_line()
+        ax.plot([a[0], b[0]], [a[2], b[2]], color=hexc("grid", data), lw=0.3, alpha=0.55, zorder=1)
 
-    mat = data["ground"]["mat"]
-    ax.add_patch(patches.Rectangle((mat["minX"], mat["minZ"]), mat["maxX"] - mat["minX"],
-                                   mat["maxZ"] - mat["minZ"], facecolor=hexc("red", data),
-                                   edgecolor="none", alpha=0.85, zorder=2))
+    for mark in massing.marks(data):
+        if mark.family != "mat":
+            continue
+        ax.add_patch(patches.Rectangle((mark.x0, mark.z0), mark.x1 - mark.x0, mark.z1 - mark.z0,
+                                       facecolor=hexc("red", data), edgecolor="none", alpha=0.85, zorder=2))
 
     for index, block in enumerate(data["blocks"], start=1):
         ax.add_patch(patches.Rectangle((block["minX"], block["minZ"]),
@@ -650,25 +406,17 @@ def draw_plan(ax, data):
                 zh(f"悬空楼板（{slab['y']:.1f} m）", f"lifted slab, {slab['y']:.1f} m"), ha="center", va="bottom",
                 fontsize=6.2, color=INK, zorder=5)
 
-    # The fins, seen from above: 34 lines where a wall would be.
-    for louvre in data["louvres"]:
-        span = louvre["along"]
-        anchor = anchor_of(data, louvre["block"], louvre["wall"])
-        direction = -1 if louvre["wall"] == "south" else 1
-        step = (span["max"] - span["min"]) / (louvre["count"] - 1)
-        for i in range(louvre["count"]):
-            along = span["min"] + i * step
-            if span["axis"] == "z":
-                ax.plot([anchor, anchor + direction * louvre["projection"]], [along, along],
-                        color=hexc("steelDark", data), lw=0.45, zorder=4.4)
-            else:
-                ax.plot([along, along], [anchor, anchor + direction * louvre["projection"]],
-                        color=hexc("steelDark", data), lw=0.45, zorder=4.4)
+    # The fins, seen from above: 34 lines where a wall would be, each one the centre line of the blade the
+    # builder stands off the wall face. Counted from the model, so a run that changes count or projection
+    # moves here without anybody editing this loop.
+    for mark in massing.marks(data):
+        if mark.family != "fin":
+            continue
+        a, b = mark.centre_line()
+        ax.plot([a[0], b[0]], [a[2], b[2]], color=hexc("steelDark", data), lw=0.45, zorder=4.4)
 
-    # Crop to the buildings and the mat. The grid runs further, but a plan framed on empty grid
-    # wastes a third of the sheet on nothing.
-    ax.set_xlim(-34, 34)
-    ax.set_ylim(-27, 26)
+    # The crop (buildings and mat, not the whole grid) is declared in the layout, because the legibility
+    # gate needs the same rectangle to turn metres into sheet pixels. See sheet_plan().
     ax.set_aspect("equal")
     ax.axis("off")
 
@@ -678,9 +426,12 @@ def draw_plan(ax, data):
 
 def sheet_plan(data, out: Path) -> None:
     """The plan on its own, big enough to read against the owner's zone map."""
-    figure = plt.figure(figsize=(11.0, 9.6), dpi=135)
+    plan = data["legibility"]["sheet"]["plan"]
+    figure = plt.figure(figsize=(plan["figureWidthIn"], plan["figureHeightIn"]), dpi=plan["dpi"])
     figure.patch.set_facecolor(PAPER)
-    ax = figure.add_axes([0.04, 0.235, 0.92, 0.635])
+    ax = figure.add_axes(plan["axes"])
+    ax.set_xlim(plan["limitX"][0], plan["limitX"][1])
+    ax.set_ylim(plan["limitY"][0], plan["limitY"][1])
     draw_plan(ax, data)
 
     figure.text(0.04, 0.958, zh("总平面：校园外壳", "Site plan: the campus shell"),
@@ -729,19 +480,19 @@ def sheet_views(data, out: Path) -> None:
     """Four large views: the shell as you would actually meet it."""
     import matplotlib.gridspec as gridspec
 
-    figure_w, figure_h = 13.6, 11.6
-    figure = plt.figure(figsize=(figure_w, figure_h), dpi=135)
+    sheet = data["legibility"]["sheet"]["views"]
+    figure_w, figure_h = sheet["figureWidthIn"], sheet["figureHeightIn"]
+    figure = plt.figure(figsize=(figure_w, figure_h), dpi=sheet["dpi"])
     figure.patch.set_facecolor(PAPER)
-    grid = gridspec.GridSpec(2, 2, figure=figure, left=0.012, right=0.988, top=0.872, bottom=0.150,
-                             wspace=0.055, hspace=0.34)
+    grid = gridspec.GridSpec(sheet["rows"], sheet["columns"], figure=figure,
+                             left=sheet["left"], right=sheet["right"], top=sheet["top"],
+                             bottom=sheet["bottom"], wspace=sheet["wspace"], hspace=sheet["hspace"])
 
     views = {v["id"]: v for v in data["viewpoints"]}
-    cells = {
-        "courtyard":  grid[0, 0],
-        "fins_along": grid[0, 1],
-        "under_slab": grid[1, 0],
-        "oblique":    grid[1, 1],
-    }
+    # Which viewpoints reach the sheet, and in which cell, is the layout's decision and not this file's:
+    # tools/shell_legibility_check.py only lets a thin mark be excused by a view that is drawn here.
+    drawn = sheet["drawn"]
+    cells = {view_id: grid[i // sheet["columns"], i % sheet["columns"]] for i, view_id in enumerate(drawn)}
 
     for view_id, cell in cells.items():
         ax = figure.add_subplot(cell)

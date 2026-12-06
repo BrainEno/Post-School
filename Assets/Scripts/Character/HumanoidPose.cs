@@ -87,7 +87,17 @@ namespace PostSchool.Character
             return result;
         }
 
-        /// <summary>Applies the pose to a skeleton, writing only the bones the pose mentions.</summary>
+        /// <summary>
+        /// Applies the pose to a skeleton: the bone rotations the pose mentions, and the pose's root
+        /// offset, which moves the skeleton itself.
+        ///
+        /// The root offset belongs here rather than in the caller because it is part of the pose. A
+        /// pose is "these rotations, and the whole body this far from where it stands" — leave the
+        /// offset out and a consumer gets a body in the right shape at the wrong place, which is
+        /// exactly the bug this method used to have: the crouch of a wake-up, the lift of a fall, the
+        /// lean of a figure lying across a desk all lived on the figure's own transform, so anything
+        /// that played a pose without also moving that transform drew the pose in the wrong place.
+        /// </summary>
         public void Apply(ProceduralSkeleton skeleton)
         {
             if (skeleton == null) throw new ArgumentNullException(nameof(skeleton));
@@ -100,6 +110,8 @@ namespace PostSchool.Character
                     skeleton.Bone(i).localRotation = rotation;
                 }
             }
+
+            skeleton.Root.localPosition = RootOffset;
         }
 
         /// <summary>Applies the pose after resetting every bone, so leftover rotations never leak.</summary>
@@ -263,95 +275,129 @@ namespace PostSchool.Character
         }
 
         /// <summary>
-        /// One half of a walk cycle: left leg forward and straight, right leg back and bent, the torso
-        /// counter-rotated, the arms opposing the legs. The head stays level, because a walk is below
-        /// the neck.
+        /// Contact: the lead leg is forward and straight, the trailing leg is back with the knee bent and
+        /// the toe pushing off, the arms oppose the legs, and the pelvis is exactly as low as the lead
+        /// leg's angle lets it be.
+        ///
+        /// Built from a <see cref="HumanoidGait"/> and the figure's own leg length rather than typed, for
+        /// two reasons. Three people in this slice have to walk visibly differently, and four hand-tuned
+        /// poses per person is a promise nobody keeps; and the pelvis dip is not a taste value — too little
+        /// and the planted foot floats, too much and it drives through the floor, which is the failure
+        /// <c>HumanoidClipTests</c> checks against the real rig.
+        ///
+        /// The magnitudes come from the profile; the signs belong to this method and are the shipped walk's.
+        /// They are not one rule for the whole rig: a forward thigh and a forward upper arm are NEGATIVE
+        /// pitch (their bones hang down), while the spine flexes forward on a POSITIVE one (its bone grows
+        /// up), which is why the authored hunch is +hunchDegrees and the lead thigh is -strideDegrees.
+        /// Freezing the signs here, rather than putting them in the data, is what lets a profile change a
+        /// walk's size without ever mirroring a body.
         /// </summary>
-        public static HumanoidPose WalkContactLeft()
+        public static HumanoidPose WalkContact(HumanoidGait gait, float legLengthMetres, bool leftForward)
         {
-            return new HumanoidPose()
-                .WithRootHeight(-0.049f)
-                .With(HumanoidBones.Hips, new Vector3(0f, 3f, 0f))
-                .With(HumanoidBones.Spine, new Vector3(3f, -3f, 0f))
-                .With(HumanoidBones.Chest, new Vector3(1f, -5f, 0f))
-                .With(HumanoidBones.Neck, new Vector3(-2f, 2f, 0f))
-                .With(HumanoidBones.Head, new Vector3(-1f, 4f, 0.5f))
-                .With(HumanoidBones.ThighLeft, new Vector3(-22f, 0f, 2f))
-                .With(HumanoidBones.ShinLeft, new Vector3(4f, 0f, 0f))
-                .With(HumanoidBones.FootLeft, new Vector3(10f, 0f, 0f))
-                .With(HumanoidBones.ThighRight, new Vector3(12f, 0f, -2f))
-                .With(HumanoidBones.ShinRight, new Vector3(16f, 0f, 0f))
-                .With(HumanoidBones.FootRight, new Vector3(-40f, 0f, 0f))
-                .With(HumanoidBones.UpperArmLeft, new Vector3(14f, 0f, 4f))
-                .With(HumanoidBones.ForearmLeft, new Vector3(-10f, 0f, 0f))
-                .With(HumanoidBones.UpperArmRight, new Vector3(-16f, 0f, -4f))
-                .With(HumanoidBones.ForearmRight, new Vector3(-16f, 0f, 0f));
+            float lead = -gait.strideDegrees;
+            float trail = gait.trailingLegDegrees;
+            float knee = gait.kneeBendAtPassDegrees * 0.38f;
+            float pushOff = -(22f + gait.footLiftDegrees);
+            float swingRight = gait.armSwingDegrees;
+            float swingLeft = gait.UnderSwungArmDegrees;
+            float twist = gait.hipTwistDegrees;
+
+            // The right arm leads when the left leg does, and the other way round: that opposition is the
+            // whole reason a walk reads as a walk at nine metres.
+            float rightArm = leftForward ? -swingRight : swingRight;
+            float leftArm = leftForward ? swingLeft : -swingLeft;
+
+            HumanoidPose pose = new HumanoidPose()
+                .WithRootHeight(-gait.DipMetres(legLengthMetres))
+                .With(HumanoidBones.Hips, new Vector3(0f, leftForward ? twist * 0.6f : -twist * 0.6f, 0f))
+                .With(HumanoidBones.Spine, new Vector3(gait.hunchDegrees, leftForward ? -twist * 0.6f : twist * 0.6f, 0f))
+                .With(HumanoidBones.Chest, new Vector3(gait.hunchDegrees * 0.33f, leftForward ? -twist : twist, 0f))
+                .With(HumanoidBones.Neck, new Vector3(gait.hunchDegrees * -0.67f + gait.headDuckDegrees, leftForward ? twist * 0.4f : -twist * 0.4f, 0f))
+                .With(HumanoidBones.Head, new Vector3(gait.hunchDegrees * -0.33f + gait.headDuckDegrees * 0.5f, leftForward ? twist * 0.8f : -twist * 0.8f, 0.5f));
+
+            if (leftForward)
+            {
+                pose = pose
+                    .With(HumanoidBones.ThighLeft, new Vector3(lead, 0f, 2f))
+                    .With(HumanoidBones.ShinLeft, new Vector3(4f, 0f, 0f))
+                    .With(HumanoidBones.FootLeft, new Vector3(10f, 0f, 0f))
+                    .With(HumanoidBones.ThighRight, new Vector3(trail, 0f, -2f))
+                    .With(HumanoidBones.ShinRight, new Vector3(knee, 0f, 0f))
+                    .With(HumanoidBones.FootRight, new Vector3(pushOff, 0f, 0f));
+            }
+            else
+            {
+                pose = pose
+                    .With(HumanoidBones.ThighRight, new Vector3(lead, 0f, -2f))
+                    .With(HumanoidBones.ShinRight, new Vector3(4f, 0f, 0f))
+                    .With(HumanoidBones.FootRight, new Vector3(10f, 0f, 0f))
+                    .With(HumanoidBones.ThighLeft, new Vector3(trail, 0f, 2f))
+                    .With(HumanoidBones.ShinLeft, new Vector3(knee, 0f, 0f))
+                    .With(HumanoidBones.FootLeft, new Vector3(pushOff, 0f, 0f));
+            }
+
+            return pose
+                .With(HumanoidBones.UpperArmRight, new Vector3(rightArm - gait.armForwardHoldDegrees, 0f, -gait.armOutDegrees))
+                .With(HumanoidBones.ForearmRight, new Vector3(rightArm < 0f ? -gait.elbowBendDegrees * 1.2f : -gait.elbowBendDegrees * 0.8f, 0f, 0f))
+                .With(HumanoidBones.UpperArmLeft, new Vector3(leftArm - gait.armForwardHoldDegrees, 0f, gait.armOutDegrees))
+                .With(HumanoidBones.ForearmLeft, new Vector3(leftArm > 0f ? -gait.elbowBendDegrees * 1.2f : -gait.elbowBendDegrees * 0.8f, 0f, 0f));
         }
 
-        /// <summary>Passing position: the right leg swings through under the body, the body at its highest.</summary>
-        public static HumanoidPose WalkPassRight()
+        /// <summary>
+        /// Passing position: one leg swings through under the body with the knee up, the body at its
+        /// highest, the arms near the end of their swing. The other side is one argument, not a second pose.
+        ///
+        /// The root height is zero here because it is the top of the bob: the dip at contact is what the
+        /// gait derives, and a second hand-tuned number at the top would be a second place for the feet to
+        /// come off the floor.
+        /// </summary>
+        public static HumanoidPose WalkPass(HumanoidGait gait, float legLengthMetres, bool leftForward)
         {
-            return new HumanoidPose()
-                .WithRootHeight(-0.003f)
-                .With(HumanoidBones.Hips, new Vector3(0f, 0f, -1.2f))
-                .With(HumanoidBones.Spine, new Vector3(3f, 0f, 0.6f))
-                .With(HumanoidBones.Chest, new Vector3(1f, 0f, 0f))
-                .With(HumanoidBones.Neck, new Vector3(-2f, 0f, 0f))
-                .With(HumanoidBones.Head, new Vector3(-1f, -1f, -0.4f))
-                .With(HumanoidBones.ThighLeft, new Vector3(-4f, 0f, 2f))
-                .With(HumanoidBones.ShinLeft, new Vector3(2f, 0f, 0f))
-                .With(HumanoidBones.FootLeft, new Vector3(0f, 0f, 0f))
-                .With(HumanoidBones.ThighRight, new Vector3(-6f, 0f, -2f))
-                .With(HumanoidBones.ShinRight, new Vector3(42f, 0f, 0f))
-                .With(HumanoidBones.FootRight, new Vector3(-18f, 0f, 0f))
-                .With(HumanoidBones.UpperArmLeft, new Vector3(2f, 0f, 4f))
-                .With(HumanoidBones.ForearmLeft, new Vector3(-12f, 0f, 0f))
-                .With(HumanoidBones.UpperArmRight, new Vector3(-2f, 0f, -4f))
-                .With(HumanoidBones.ForearmRight, new Vector3(-12f, 0f, 0f));
-        }
+            // The support leg is nearly under the pelvis and the swinging leg is mid-swing, so both thighs
+            // are fractions of the stride. They are not zero: a walk that passes exactly vertical has no
+            // time in it, and the cycle this replaces was authored the same way.
+            float support = -gait.strideDegrees * 0.18f;
+            float swingThrough = -gait.strideDegrees * 0.25f;
+            float twist = gait.hipTwistDegrees;
 
-        /// <summary>The mirror of <see cref="WalkContactLeft"/>: right leg forward. Names are the same bones.</summary>
-        public static HumanoidPose WalkContactRight()
-        {
-            return new HumanoidPose()
-                .WithRootHeight(-0.049f)
-                .With(HumanoidBones.Hips, new Vector3(0f, -3f, 0f))
-                .With(HumanoidBones.Spine, new Vector3(3f, 3f, 0f))
-                .With(HumanoidBones.Chest, new Vector3(1f, 5f, 0f))
-                .With(HumanoidBones.Neck, new Vector3(-2f, -2f, 0f))
-                .With(HumanoidBones.Head, new Vector3(-1f, -4f, -0.5f))
-                .With(HumanoidBones.ThighRight, new Vector3(-22f, 0f, -2f))
-                .With(HumanoidBones.ShinRight, new Vector3(4f, 0f, 0f))
-                .With(HumanoidBones.FootRight, new Vector3(10f, 0f, 0f))
-                .With(HumanoidBones.ThighLeft, new Vector3(12f, 0f, 2f))
-                .With(HumanoidBones.ShinLeft, new Vector3(16f, 0f, 0f))
-                .With(HumanoidBones.FootLeft, new Vector3(-40f, 0f, 0f))
-                .With(HumanoidBones.UpperArmRight, new Vector3(14f, 0f, -4f))
-                .With(HumanoidBones.ForearmRight, new Vector3(-10f, 0f, 0f))
-                .With(HumanoidBones.UpperArmLeft, new Vector3(-16f, 0f, 4f))
-                .With(HumanoidBones.ForearmLeft, new Vector3(-16f, 0f, 0f));
-        }
+            HumanoidPose pose = new HumanoidPose()
+                .WithRootHeight(0f)
+                .With(HumanoidBones.Hips, new Vector3(0f, 0f, leftForward ? -twist * 0.24f : twist * 0.24f))
+                .With(HumanoidBones.Spine, new Vector3(gait.hunchDegrees, 0f, leftForward ? -twist * 0.12f : twist * 0.12f))
+                .With(HumanoidBones.Chest, new Vector3(gait.hunchDegrees * 0.33f, 0f, 0f))
+                .With(HumanoidBones.Neck, new Vector3(gait.hunchDegrees * -0.67f + gait.headDuckDegrees, 0f, 0f))
+                .With(HumanoidBones.Head, new Vector3(gait.hunchDegrees * -0.33f + gait.headDuckDegrees * 0.5f, 0f, -0.4f));
 
-        /// <summary>The mirror of <see cref="WalkPassRight"/>: the left leg swings through.</summary>
-        public static HumanoidPose WalkPassLeft()
-        {
-            return new HumanoidPose()
-                .WithRootHeight(-0.003f)
-                .With(HumanoidBones.Hips, new Vector3(0f, 0f, 1.2f))
-                .With(HumanoidBones.Spine, new Vector3(3f, 0f, -0.6f))
-                .With(HumanoidBones.Chest, new Vector3(1f, 0f, 0f))
-                .With(HumanoidBones.Neck, new Vector3(-2f, 0f, 0f))
-                .With(HumanoidBones.Head, new Vector3(-1f, 1f, 0.4f))
-                .With(HumanoidBones.ThighRight, new Vector3(-4f, 0f, -2f))
-                .With(HumanoidBones.ShinRight, new Vector3(2f, 0f, 0f))
-                .With(HumanoidBones.FootRight, new Vector3(0f, 0f, 0f))
-                .With(HumanoidBones.ThighLeft, new Vector3(-6f, 0f, 2f))
-                .With(HumanoidBones.ShinLeft, new Vector3(42f, 0f, 0f))
-                .With(HumanoidBones.FootLeft, new Vector3(-18f, 0f, 0f))
-                .With(HumanoidBones.UpperArmRight, new Vector3(2f, 0f, -4f))
-                .With(HumanoidBones.ForearmRight, new Vector3(-12f, 0f, 0f))
-                .With(HumanoidBones.UpperArmLeft, new Vector3(-2f, 0f, 4f))
-                .With(HumanoidBones.ForearmLeft, new Vector3(-12f, 0f, 0f));
+            string supportThigh = leftForward ? HumanoidBones.ThighLeft : HumanoidBones.ThighRight;
+            string supportShin = leftForward ? HumanoidBones.ShinLeft : HumanoidBones.ShinRight;
+            string supportFoot = leftForward ? HumanoidBones.FootLeft : HumanoidBones.FootRight;
+            string swingThigh = leftForward ? HumanoidBones.ThighRight : HumanoidBones.ThighLeft;
+            string swingShin = leftForward ? HumanoidBones.ShinRight : HumanoidBones.ShinLeft;
+            string swingFoot = leftForward ? HumanoidBones.FootRight : HumanoidBones.FootLeft;
+
+            pose = pose
+                .With(supportThigh, new Vector3(support, 0f, leftForward ? 2f : -2f))
+                .With(supportShin, new Vector3(2f, 0f, 0f))
+                .With(supportFoot, new Vector3(0f, 0f, 0f))
+                .With(swingThigh, new Vector3(swingThrough, 0f, leftForward ? -2f : 2f))
+                .With(swingShin, new Vector3(gait.kneeBendAtPassDegrees, 0f, 0f))
+                .With(swingFoot, new Vector3(-gait.footLiftDegrees, 0f, 0f));
+
+            // At the pass the swing has crossed through zero, so what is left on show is the hold: a tight
+            // figure keeps both hands in front of the pockets here, a loose one lets them brush the hips.
+            // Subtracted, not added: on an upper arm a forward limb is a NEGATIVE pitch, which is why the
+            // lead thigh is -strideDegrees two thirds of the way up this file. Getting this backwards turns
+            // 拘束 into a chest-out swagger, and tools/gait_check.py now refuses either spelling.
+            float hold = gait.armForwardHoldDegrees;
+            float quiet = gait.UnderSwungArmDegrees;
+
+            return pose
+                .With(HumanoidBones.UpperArmRight, new Vector3(quiet * 0.14f - hold, 0f, -gait.armOutDegrees))
+                .With(HumanoidBones.ForearmRight, new Vector3(-gait.elbowBendDegrees, 0f, 0f))
+                .With(HumanoidBones.UpperArmLeft, new Vector3(-quiet * 0.14f - hold, 0f, gait.armOutDegrees))
+                .With(HumanoidBones.ForearmLeft, new Vector3(-gait.elbowBendDegrees, 0f, 0f))
+                .With(HumanoidBones.ShoulderLeft, new Vector3(0f, 0f, gait.armOutDegrees * 0.5f))
+                .With(HumanoidBones.ShoulderRight, new Vector3(0f, 0f, -gait.armOutDegrees * 0.5f));
         }
 
         /// <summary>

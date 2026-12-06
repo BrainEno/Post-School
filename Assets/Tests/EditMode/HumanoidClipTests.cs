@@ -11,6 +11,7 @@ namespace PostSchool.Tests.EditMode
     public sealed class HumanoidClipTests
     {
         private GameObject _root;
+        private GameObject _secondRoot;
         private ProceduralSkeleton _skeleton;
 
         [SetUp]
@@ -24,6 +25,18 @@ namespace PostSchool.Tests.EditMode
         public void TearDown()
         {
             if (_root != null) Object.DestroyImmediate(_root);
+            if (_secondRoot != null) Object.DestroyImmediate(_secondRoot);
+        }
+
+        /// <summary>
+        /// A second skeleton, on the proportions a clip was authored for. Clips are written against a
+        /// body, and heights measured on the wrong body are not measurements of anything.
+        /// </summary>
+        private ProceduralSkeleton SkeletonFor(HumanoidProportions proportions)
+        {
+            if (_secondRoot != null) Object.DestroyImmediate(_secondRoot);
+            _secondRoot = new GameObject("Clip Test Root (second)");
+            return HumanoidRig.Create(_secondRoot.transform, proportions, out _);
         }
 
         [Test]
@@ -80,7 +93,17 @@ namespace PostSchool.Tests.EditMode
 
             Assert.Less(asleep.RootHeightOffset, -0.35f, "a sleeping figure is low to the desk");
             Assert.Greater(upright.RootHeightOffset, -0.05f, "a standing figure is at its full height");
-            Assert.Greater(Quaternion.Angle(asleep.RotationOf(HumanoidBones.Hips), upright.RotationOf(HumanoidBones.Hips)), 40f);
+
+            // The hips bone stays level in the asleep pose: the fold is at the spine and at the hip
+            // joint, which is why that pose's own note says the hips "stay back over the chair" and
+            // the torso is what goes forward onto the desk. The joint that actually unfolds is the
+            // hip, so that is what this measures -- eighty-eight degrees of flexion asleep, straight
+            // again standing. Measuring the hips bone itself read 2.8 degrees and said nothing about
+            // whether the figure had got up.
+            Assert.Greater(
+                Quaternion.Angle(asleep.RotationOf(HumanoidBones.ThighLeft), upright.RotationOf(HumanoidBones.ThighLeft)),
+                40f,
+                "the wake clip has to straighten the hip, not just lift the head");
         }
 
         [Test]
@@ -148,12 +171,20 @@ namespace PostSchool.Tests.EditMode
         {
             // The podium top is at 1.02 m. Arms hanging at her sides would put the hands at 0.72 m;
             // the whole read of "leaning on the podium" depends on the hands being forward and high.
+            //
+            // The arms were solved against N's body, so the measurement has to be taken on N's body:
+            // her proportions are 1.65 m against the protagonist's 1.72 m, and the same pose on his
+            // taller skeleton puts the wrist at 1.201 m -- 37 mm of pure skeleton mismatch, which is
+            // more than half the tolerance this pin allows. The fixture skeleton in SetUp is the
+            // protagonist's, because every other test here is about him.
+            ProceduralSkeleton teacher = SkeletonFor(HumanoidProportions.TeacherN());
+
             HumanoidClip idle = HumanoidClips.TeacherAtPodiumIdle();
             HumanoidPose pose = idle.Sample(0.7f);
-            pose.ApplyClean(_skeleton);
+            pose.ApplyClean(teacher);
 
-            Transform hand = _skeleton.Bone(_skeleton.IndexOf(HumanoidBones.HandRight));
-            Transform shoulder = _skeleton.Bone(_skeleton.IndexOf(HumanoidBones.UpperArmRight));
+            Transform hand = teacher.Bone(teacher.IndexOf(HumanoidBones.HandRight));
+            Transform shoulder = teacher.Bone(teacher.IndexOf(HumanoidBones.UpperArmRight));
             Assert.Greater(hand.position.y, shoulder.position.y - 0.34f, "the hand is not hanging");
             Assert.Greater(hand.position.z, shoulder.position.z + 0.08f, "the hand reaches toward the podium");
 
@@ -176,9 +207,14 @@ namespace PostSchool.Tests.EditMode
             float leftForwardAtStart = walk.Sample(0f).RotationOf(thigh).eulerAngles.x;
             float rightForwardAtStart = walk.Sample(0f).RotationOf(thighRight).eulerAngles.x;
             float leftForwardAtHalf = walk.Sample(walk.Duration * 0.5f).RotationOf(thigh).eulerAngles.x;
+            float rightForwardAtHalf = walk.Sample(walk.Duration * 0.5f).RotationOf(thighRight).eulerAngles.x;
 
             Assert.Less(Normalise(leftForwardAtStart), Normalise(rightForwardAtStart), "left leg leads at contact");
-            Assert.Greater(Normalise(leftForwardAtHalf), Normalise(rightForwardAtStart), "and trails half a cycle later");
+            // Both legs are compared at the same moment in the cycle. Comparing the left leg at the
+            // half cycle against the right leg at the first contact compares the trailing value of one
+            // pose with the trailing value of another -- the walk cycle is mirrored, so those two
+            // numbers are the same number, and the comparison could never mean anything.
+            Assert.Greater(Normalise(leftForwardAtHalf), Normalise(rightForwardAtHalf), "and trails half a cycle later");
 
             // Loops: the last key must be the first key.
             Assert.Less(Quaternion.Angle(walk.Sample(0f).RotationOf(thigh), walk.Sample(walk.Duration).RotationOf(thigh)), 0.5f);

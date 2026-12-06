@@ -1,0 +1,113 @@
+using PostSchool.Character;
+using PostSchool.World;
+using UnityEngine;
+
+namespace PostSchool.Core
+{
+    /// <summary>
+    /// Frames the dialogue portrait: while a panel is open, the camera holds an authored shot of the
+    /// person the player is talking to, and the follow camera is switched off. When the panel closes the
+    /// shot is handed back and the room returns at its own distance.
+    ///
+    /// There is no move between the two. The cut is the camera language the art direction asks for
+    /// (docs/VISUAL_CALIBRATION.md §纸面化规则: 硬切), and it is also what makes this component safe: it
+    /// only ever writes the transform twice per conversation, so nothing here fights the follow camera
+    /// for a frame. That fight is real -- FollowCamera.LateUpdate calls LookAt every frame regardless of
+    /// Time.timeScale, and a dialogue pauses the world, so damping stops while aiming keeps running. A
+    /// follow camera that is merely unfrozen would snap the framing back on the next frame.
+    ///
+    /// One shot, aimed at the classmate. The protagonist never gets a face close-up (same section of the
+    /// art direction), which is why the shot is defined by the head it looks at rather than by who is
+    /// speaking. Per-speaker framings are the next stage of docs/VISUAL_FIDELITY_PLAN.md, not this one.
+    /// </summary>
+    public sealed class DialogueShotCamera : MonoBehaviour
+    {
+        /// <summary>Where the viewer's eyes are, for the line the shot is built along.</summary>
+        private const float ViewerEyeHeight = 1.4f;
+
+        [SerializeField] private FollowCamera _follow;
+
+        private Camera _camera;
+        private bool _framing;
+        private float _savedFov = 60f;
+
+        public bool IsFraming => _framing;
+
+        /// <summary>Names the camera this hands back when the panel closes. Called once, at scene build.</summary>
+        public void Configure(FollowCamera follow)
+        {
+            _follow = follow;
+            _camera = GetComponent<Camera>();
+        }
+
+        /// <summary>
+        /// Cuts to the shot. Returns false -- leaving the world exactly as it was -- when there is no
+        /// head to frame or no camera to move, because a dialogue that cannot be framed still has to be
+        /// readable, and throwing here would take the scene down over a framing nicety.
+        /// </summary>
+        public bool Begin(SkinnedFigure speaker, Transform viewer, DialogueShot shot)
+        {
+            if (_framing) return true;
+            if (shot == null) return false;
+
+            EnsureCamera();
+            if (_camera == null || speaker == null) return false;
+
+            Transform head = speaker.Bone(HumanoidBones.Head);
+            if (head == null) return false;
+
+            // Aim a little above the bone: the bone sits at the jaw hinge, and framing it centres the
+            // head on the neck rather than on the eyes.
+            Vector3 aim = head.position + Vector3.up * (shot.headMetres * 0.18f);
+
+            Vector3 towardHead = aim - (viewer != null ? viewer.position + Vector3.up * ViewerEyeHeight : aim + Vector3.back);
+            towardHead.y = 0f;
+            if (towardHead.sqrMagnitude < 0.0001f)
+            {
+                // Standing exactly on the head: any side is as good as another, and a zero-length
+                // Normalise() would have returned a zero vector the LookRotation below swallows.
+                towardHead = Vector3.back;
+            }
+            else
+            {
+                towardHead.Normalize();
+            }
+
+            Vector3 side = Vector3.Cross(Vector3.up, towardHead);
+            if (side.sqrMagnitude > 0.0001f) side.Normalize();
+
+            Vector3 position = aim - towardHead * shot.Distance + side * shot.lateral + Vector3.up * shot.raise;
+
+            _savedFov = _camera.fieldOfView;
+            _camera.fieldOfView = shot.fov;
+            _camera.transform.position = position;
+            _camera.transform.rotation = Quaternion.LookRotation(aim - position);
+
+            if (_follow != null) _follow.enabled = false;
+            _framing = true;
+            return true;
+        }
+
+        /// <summary>Hands the camera back. Idempotent, so any un-pause path can call it.</summary>
+        public void End()
+        {
+            if (!_framing) return;
+            _framing = false;
+
+            EnsureCamera();
+            if (_camera != null) _camera.fieldOfView = _savedFov;
+            if (_follow != null) _follow.enabled = true;
+        }
+
+        private void EnsureCamera()
+        {
+            if (_camera == null) _camera = GetComponent<Camera>();
+        }
+
+        private void OnDisable()
+        {
+            // A disabled component must not leave the camera on a shot nobody can close.
+            End();
+        }
+    }
+}

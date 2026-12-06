@@ -6,11 +6,13 @@
    Every primitive in SkinnedMeshBuilder is replicated on a synthetic shape and checked.
 
 2. Face marks. The faces are drawn, not sculpted: each mark is a flat quad laid over an
-   ellipsoid skull and jaw. A mark whose z is behind the skin at its own height and lateral
-   offset is buried inside the head and renders as nothing. That failure is silent -- it
+   ellipsoid skull and jaw. A mark whose z is behind the skin anywhere under its own rectangle is
+   buried inside the head and renders as nothing. That failure is silent -- it
    compiles, it passes every skeleton test, and the face simply comes out blank. This part
-   replicates SkinnedFigureFactory.AddFaceMark (surface at the mark's centre, plus the worst
-   clearance at its top and bottom edges, plus a 0.4 mm lift) and checks every mark.
+   replicates SkinnedFigureFactory.AddFaceMark -- surface at the mark's centre, lifted by the most
+   forward point of either shell anywhere under the mark's footprint, plus a 0.4 mm lift -- and
+   checks every mark. The clearance it computes is re-measured on a dense grid over the same
+   footprint, so the shortcut the C# uses is checked against brute force and not against itself.
 
 Both checks are geometry, run against numbers copied from the C#. They are the offline half of
 "this has never been opened in the Editor".
@@ -187,8 +189,10 @@ def check_winding() -> bool:
 #
 # Numbers from HumanoidRig: the skull is an ellipsoid of radius (headRadius, headLength/2,
 # headRadius*1.02) centred 0.52 head-lengths above the head bone, and the jaw is a second shell
-# 0.024 m further forward. A mark at faceZ = headRadius * 0.985 is compared against the
-# front-most of those two surfaces at the mark's own height and lateral offset.
+# 0.024 m further forward. A mark is compared against the front-most of those two surfaces anywhere
+# inside the mark's own footprint -- its height AND its lateral spread, both edges of each. Checking
+# only the column the mark was measured at is what let a 44 mm eye slit sit 5 mm inside the head on
+# its inner half and still report "clear".
 
 FIGURES = {
     "protagonist": dict(hl=0.245, hr=0.088, head_y=0.94 + 0.16 + 0.17 + 0.15 + 0.06),
@@ -222,64 +226,105 @@ def front_z(fig: dict, dy_metres: float, x: float):
     return best
 
 
-# Each mark: label, vertical offset in head-lengths from the skull centre, lateral x in metres,
-# and halfHeight in metres (a tall mark reaches further up the curve than a hairline does).
+# Every drawn mark, in the order SkinnedFigureFactory writes the AddFaceMark calls, with the same
+# arithmetic. One row per mark: label, its height above the skull centre in metres, its x in metres,
+# its half-width and its half-height. Half-width is not decoration -- a mark off to one side of the
+# face buries its inner edge in the bulge at the middle of the head, and that is exactly the failure
+# this part exists to catch.
+#
+# The two volumes that share the face are deliberately absent: the protagonist's eye socket and N's
+# lens are AddEllipsoid bulges measured along the surface normal, not flat quads with a footprint, and
+# the socket is sunk into the skin on purpose so it reads as depth. Grading them by a mark's clearance
+# rule would report a promise the C# never makes.
 MARKS = {
     "protagonist": [
-        ("eye slit", 0.06 / 0.245, -0.032, 0.004),
-        ("eye hollow", 0.06 / 0.245, 0.034, 0.012),
-        ("seam", -0.02, 0.004, 0.245 * 0.33),
-        ("seam 2", -0.17, 0.021, 0.245 * 0.13),
-        ("mouth", -0.24, 0.002, 0.003),
+        ("eye slit", 0.245 * 0.06, -0.032, 0.022, 0.004),
+        ("seam", -0.245 * 0.02, 0.004, 0.0035, 0.245 * 0.33),
+        ("seam 2", -0.245 * 0.17, 0.021, 0.0028, 0.245 * 0.13),
+        ("mouth", -0.245 * 0.24, 0.002, 0.019, 0.003),
     ],
     "Q": [
-        ("eye L", 0.06 / 0.235, -0.03, 0.003),
-        ("eye R", 0.06 / 0.235, 0.03, 0.003),
-        ("mouth", -0.20, 0.0, 0.0025),
+        ("eye L", 0.235 * 0.06, -0.03, 0.018, 0.003),
+        ("eye R", 0.235 * 0.06, 0.03, 0.018, 0.003),
+        ("mouth", -0.235 * 0.20, 0.0, 0.017, 0.0025),
     ],
     "N": [
-        ("brow L", 0.145, -0.079 * 0.365, 0.0026),
-        ("brow R", 0.145, 0.079 * 0.365, 0.0026),
-        ("eye L", 0.02, -0.079 * 0.365, 0.224 * 0.019),
-        ("eye lid", -0.031, -0.079 * 0.365, 0.0014),
-        ("nose", -0.185, 0.002, 0.0022),
-        ("mouth", -0.26, 0.0, 0.0028),
-        ("corner", -0.268, 0.079 * 0.20, 0.0045),
-        ("crease L", -0.225, -0.079 * 0.22, 0.224 * 0.055),
+        ("brow L", 0.224 * 0.145, -0.079 * 0.365, 0.079 * 0.20 * 0.95, 0.0026),
+        ("brow R", 0.224 * 0.145 + 0.001, 0.079 * 0.365 - 0.0015, 0.079 * 0.20 * 0.9, 0.0026),
+        ("eye lid L", -0.224 * 0.031, -0.079 * 0.365, 0.079 * 0.20 * 0.92, 0.0014),
+        ("eye lid R", -0.224 * 0.031, 0.079 * 0.365, 0.079 * 0.20 * 0.92, 0.0014),
+        ("nose", -0.224 * 0.185, 0.002, 0.079 * 0.115, 0.0022),
+        ("mouth", -0.224 * 0.26, 0.0, 0.079 * 0.20, 0.0028),
+        ("corner", -0.224 * 0.268, 0.079 * 0.20, 0.0022, 0.0045),
+        ("crease L", -0.224 * 0.225, -0.079 * 0.22, 0.0012, 0.224 * 0.055),
+        ("crease R", -0.224 * 0.225, 0.079 * 0.22, 0.0012, 0.224 * 0.055),
     ],
     # B's flat marks. Her nose and spectacles are volumes, not quads, and are checked separately by
     # `b_protrusion_report` below --- a quad placed where a nose goes would have been flattened into the
     # face, which is the mistake this file exists to catch.
     "B": [
-        ("brow L", 0.125, -0.076 * 0.34, 0.0018),
-        ("brow R", 0.125, 0.076 * 0.34, 0.0018),
-        ("eye L", 0.03, -0.076 * 0.30, 0.0022),
-        ("eye lid L", 0.03 - 0.026, -0.076 * 0.30, 0.0012),
-        ("eye R", 0.03, 0.076 * 0.30, 0.0022),
-        ("eye lid R", 0.03 - 0.026, 0.076 * 0.30, 0.0012),
-        ("mouth", -0.265, 0.0, 0.0024),
-        ("corner L", -0.276, -0.076 * 0.155, 0.0038),
-        ("corner R", -0.276, 0.076 * 0.155, 0.0038),
-        ("crease L", -0.205, -0.076 * 0.30, 0.222 * 0.075),
-        ("crease R", -0.205, 0.076 * 0.30, 0.222 * 0.075),
+        ("brow L", 0.222 * 0.125, -0.076 * 0.34, 0.076 * 0.17, 0.0018),
+        ("brow R", 0.222 * 0.125, 0.076 * 0.34, 0.076 * 0.17, 0.0018),
+        ("eye L", 0.222 * 0.03, -0.076 * 0.30, 0.076 * 0.155, 0.0022),
+        ("eye lid L", 0.222 * (0.03 - 0.026), -0.076 * 0.30, 0.076 * 0.145, 0.0012),
+        ("eye R", 0.222 * 0.03, 0.076 * 0.30, 0.076 * 0.155, 0.0022),
+        ("eye lid R", 0.222 * (0.03 - 0.026), 0.076 * 0.30, 0.076 * 0.145, 0.0012),
+        ("mouth", -0.222 * 0.265, 0.0, 0.076 * 0.155, 0.0024),
+        ("corner L", -0.222 * 0.276, -0.076 * 0.155, 0.0018, 0.0038),
+        ("corner R", -0.222 * 0.276, 0.076 * 0.155, 0.0018, 0.0038),
+        ("crease L", -0.222 * 0.205, -0.076 * 0.30, 0.0014, 0.222 * 0.075),
+        ("crease R", -0.222 * 0.205, 0.076 * 0.30, 0.0014, 0.222 * 0.075),
     ],
 }
 
 
-def placed_mark_z(fig: dict, dy_frac: float, x: float, half_height: float, lift: float = 0.0004):
-    """Where AddFaceMark puts a quad, replicating it: surface at the centre, plus the worst edge
-    clearance, plus the lift. Returns (placed_z, worst_skin_z)."""
-    hl = fig["hl"]
-    centre = front_z(fig, dy_frac * hl, x)
+def shell_z(centre, radius, x: float, y: float):
+    """Front of one ellipsoid shell at (x, y), or None when the point is off that shell."""
+    t = ((x - centre[0]) / radius[0]) ** 2 + ((y - centre[1]) / radius[1]) ** 2
+    if t >= 1:
+        return None
+    return centre[2] + radius[2] * float(np.sqrt(1 - t))
+
+
+def placed_mark_z(fig: dict, dy_metres: float, x: float, half_width: float, half_height: float,
+                  lift: float = 0.0004):
+    """Where AddFaceMark puts a quad, and the worst skin under it.
+
+    The placement replicates the C#: the surface at the mark's own centre, lifted by the most forward
+    point of either shell inside the mark's whole footprint, plus the 0.4 mm lift. Each shell bulges
+    toward the camera and its bulge peaks at the shell's centre, so the candidates are that centre
+    clamped into the footprint, plus the four corners -- which is what SkinnedFigureFactory tries.
+
+    `worst` is then measured again the slow way, on a dense grid over the footprint, so the two have to
+    agree: the shortcut is checked against brute force rather than against itself. Returns
+    (placed_z, worst_skin_z).
+    """
+    (skull_c, skull_r), (jaw_c, jaw_r) = head_shells(fig)
+    y = skull_c[1] + dy_metres
+    centre = front_z(fig, dy_metres, x)
     if centre is None:
         return None
+
+    x_min, x_max = x - half_width, x + half_width
+    y_min, y_max = y - half_height, y + half_height
+
     clearance = 0.0
+    for shell_centre, radius in ((skull_c, skull_r), (jaw_c, jaw_r)):
+        peak_x = min(max(shell_centre[0], x_min), x_max)
+        peak_y = min(max(shell_centre[1], y_min), y_max)
+        for cx, cy in ((peak_x, peak_y), (x_min, y_min), (x_max, y_min), (x_min, y_max), (x_max, y_max)):
+            z = shell_z(shell_centre, radius, cx, cy)
+            if z is not None:
+                clearance = max(clearance, z - centre)
+
     worst = centre
-    for edge in (-half_height, half_height):
-        z = front_z(fig, dy_frac * hl + edge, x)
-        if z is not None:
-            clearance = max(clearance, z - centre)
-            worst = max(worst, z)
+    grid = np.linspace(0.0, 1.0, 41)
+    for yy in y_min + (y_max - y_min) * grid:
+        for xx in x_min + (x_max - x_min) * grid:
+            z = front_z(fig, float(yy) - skull_c[1], float(xx))
+            if z is not None:
+                worst = max(worst, float(z))
+
     return centre + clearance + lift, worst
 
 
@@ -288,8 +333,8 @@ def check_face_marks() -> bool:
     ok = True
     for name, fig in FIGURES.items():
         print(f"   {name}")
-        for label, dy_frac, x, half_height in MARKS[name]:
-            placed = placed_mark_z(fig, dy_frac, x, half_height)
+        for label, dy_metres, x, half_width, half_height in MARKS[name]:
+            placed = placed_mark_z(fig, dy_metres, x, half_width, half_height)
             if placed is None:
                 print(f"      {label:10s} sits off the head entirely")
                 continue

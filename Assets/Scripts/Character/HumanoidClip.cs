@@ -108,8 +108,13 @@ namespace PostSchool.Character
     }
 
     /// <summary>
-    /// The prototype's clip library. Both characters play the same clips; their proportions do the
-    /// differentiating. Timings are authored to read at a 3 m third-person camera distance.
+    /// The prototype's clip library. Idle, dialogue beats and the fall are shared clips that the figures'
+    /// proportions differentiate; the walk is not, because a walk is the character's acting and two people
+    /// crossing a room identically is the thing that reads as a rig. Walks come from
+    /// <see cref="HumanoidGaits"/> — one profile per figure, and tools/gait_check.py is what keeps the
+    /// three of them apart.
+    ///
+    /// Timings are authored to read at the follow camera's distance (about 9 m to the chest at 1080p).
     /// </summary>
     public static class HumanoidClips
     {
@@ -143,6 +148,11 @@ namespace PostSchool.Character
         /// <summary>
         /// A 6 s loop: breath, a head that turns to look at something off to one side, and a weight
         /// shift that never resolves. Loops seamlessly because the first and last poses match.
+        ///
+        /// The turn is timed to land in the middle of the loop rather than straight after it starts:
+        /// a head that has already come back to rest by the time the loop is half over reads as a
+        /// still figure for a second and a half, and the loop is the one animation the player watches
+        /// for minutes at a time.
         /// </summary>
         public static HumanoidClip StandingIdle()
         {
@@ -153,9 +163,9 @@ namespace PostSchool.Character
 
             return new HumanoidClip(IdleName, loops: true)
                 .Add(0f, a)
-                .Add(1.6f, b)
-                .Add(3.1f, d)
-                .Add(4.4f, c)
+                .Add(2.2f, b)
+                .Add(3.4f, d)
+                .Add(4.6f, c)
                 .Add(5.5f, a.Clone())
                 .Add(6f, a);
         }
@@ -163,12 +173,16 @@ namespace PostSchool.Character
         /// <summary>
         /// Q's loop is much smaller than the protagonist's: the head turns in steps, not in a sweep,
         /// and the body does not breathe. Shorter cycle, so the stillness is noticeable.
+        ///
+        /// The size is the point, so the numbers are small on purpose: twelve degrees of head and
+        /// three of neck, against the protagonist's twenty-one. A wider turn here made Q the livelier
+        /// of the two, which is the exact opposite of who he is.
         /// </summary>
         public static HumanoidClip ClassmateIdle()
         {
             HumanoidPose rest = HumanoidPoses.ClassmateStill();
-            HumanoidPose turned = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, 22f, 0f)).With(HumanoidBones.Neck, new Vector3(0f, 5f, 0f));
-            HumanoidPose other = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, -24f, 0f));
+            HumanoidPose turned = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, 12f, 0f)).With(HumanoidBones.Neck, new Vector3(0f, 3f, 0f));
+            HumanoidPose other = rest.Clone().With(HumanoidBones.Head, new Vector3(0f, -13f, 0f));
 
             return new HumanoidClip(QIdleName, loops: true)
                 .Add(0f, rest)
@@ -284,19 +298,41 @@ namespace PostSchool.Character
         }
 
         /// <summary>
-        /// A 1.1 s walk cycle: contact, pass, contact, pass, back to the first contact so it loops. The
-        /// root does not travel; locomotion is the caller's job, the clip only owns the legs.
+        /// One walk cycle from one gait: contact, pass, the other contact, the other pass, and the first
+        /// contact again so it loops. The root does not travel; locomotion is the caller's job and the clip
+        /// only owns the body.
+        ///
+        /// The key times are the cycle split in four, and the cycle length is the gait's: a walk that is
+        /// 0.865 s and one that is 1.10 s differ in more than tempo at the distance this room is played at,
+        /// because the tempo is what ties the feet to the ground the body is actually crossing. Whoever
+        /// plays this clip owes the figure a <see cref="HumanoidAnimator.TimeScale"/> too — see
+        /// <c>GaitPlayer</c>, which sets it from the speed the body is measured at.
+        /// </summary>
+        public static HumanoidClip Walk(HumanoidGait gait, HumanoidProportions proportions)
+        {
+            if (gait == null) throw new ArgumentNullException(nameof(gait));
+            if (proportions == null) throw new ArgumentNullException(nameof(proportions));
+
+            float leg = proportions.LegLength;
+            float quarter = gait.cycleSeconds * 0.25f;
+            HumanoidPose contactLeft = HumanoidPoses.WalkContact(gait, leg, leftForward: true);
+
+            return new HumanoidClip(gait.ClipName, loops: true)
+                .Add(0f, contactLeft)
+                .Add(quarter, HumanoidPoses.WalkPass(gait, leg, leftForward: true))
+                .Add(quarter * 2f, HumanoidPoses.WalkContact(gait, leg, leftForward: false))
+                .Add(quarter * 3f, HumanoidPoses.WalkPass(gait, leg, leftForward: false))
+                .Add(gait.cycleSeconds, contactLeft);
+        }
+
+        /// <summary>
+        /// Q's walk, kept under the name the opening already used. The clip is no longer its own authored
+        /// thing: it is <c>Walk(Classmate(), Classmate proportions)</c>, so there is exactly one place a
+        /// walk is decided — the gait — and the cutscene callers did not have to change their minds.
         /// </summary>
         public static HumanoidClip ClassmateWalk()
         {
-            HumanoidPose contactLeft = HumanoidPoses.WalkContactLeft();
-
-            return new HumanoidClip(WalkName, loops: true)
-                .Add(0f, contactLeft)
-                .Add(0.275f, HumanoidPoses.WalkPassRight())
-                .Add(0.55f, HumanoidPoses.WalkContactRight())
-                .Add(0.825f, HumanoidPoses.WalkPassLeft())
-                .Add(1.1f, contactLeft);
+            return Walk(HumanoidGaits.Classmate(), HumanoidProportions.Classmate());
         }
 
         /// <summary>
@@ -404,6 +440,13 @@ namespace PostSchool.Character
                 WakeFromDesk(), StandingIdle(), ClassmateIdle(), ClassmateWalk(), TeacherAtPodiumIdle(),
                 ClassmateTurnBeat(), ClassmateAwayBeat(), ClassmateGlanceBeat(-75f),
                 FallFromTheCurtain(6.4f), CrashLanding(6.4f),
+
+                // Every authored gait on its own figure, so a gait that only exists in the data -- or one
+                // whose poses do not fit the skeleton they are meant to bend -- fails on the list rather
+                // than in play. This catalogue is what the CI gate compares against, too.
+                Walk(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist()),
+                Walk(HumanoidGaits.Classmate(), HumanoidProportions.Classmate()),
+                Walk(HumanoidGaits.Teacher(), HumanoidProportions.TeacherN()),
             };
         }
     }

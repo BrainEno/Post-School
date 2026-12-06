@@ -12,6 +12,7 @@
 
 - `+z` 指向黑板墙，`-z` 指向出口墙；`+x` 为东，`y` 向上；单位米。
 - 房间 `12.4 × 16.0 × 3.5`，`centerZ 3.5`（所以 z 从 −4.5 到 11.5），墙厚 0.26。
+- 只有两个键、写成 `{ "x": …, "y": … }` 的对象是 C# 的 `Vector2`（`teacher.entryPath`、`teacher.stand`）：那里的 `y` **就是世界 z**。`JsonUtility` 按字段名填结构体，一个 `z` 键不会被读、也不会报错——点会默默落在 z = 0 上，平面图照样画对，只有 Editor 里的验证会说她在教室里横穿。`tools/check_unity_project.py` 因此拒绝写 `z` 的点，`tools/teacher_n_proof.py` 与 Unity 读同一个键。
 - 门窗用**沿墙距离** `centerAlong` 表示：前/后墙从 `minX` 起往 `+x` 量；西/东墙从 `minZ` 起往 `+z` 量。这条约定只写在 `ClassroomLayout.WallAlongOrigin` 一处。
 
 硬性清单（CI 会逐条查）：
@@ -26,7 +27,7 @@
 | 醒来桌 | (0, 0.5)，2.2 × 1.6 × 0.82，椅背朝后拖开并转过 34° |
 | 吊灯 | 4 盏；第 4 盏倾斜 4.5° 且降到 3.05 m |
 | 地面粉笔圆 | 圆心 (0, 0.5)，r = 1.45，16 段——与醒来桌同心，是刻意的梦境处理 |
-| 前墙 | **不存在**。`frontWall.exists = false`，整面由一幅 10.6 m 宽、3.42 m 高、垂到地面的幕布代替 |
+| 前墙 | **不存在**。`frontWall.exists = false`，整面由一幅 12.4 m 宽（正好等于房间面宽，两角不留天光缝）、3.42 m 高、垂到地面的幕布代替 |
 | 门外 | 街道在教室地面下 **4.2 m**；集装箱盖比教室地面低 **5.7 m**，蓝色，12 × 6 m，高 2.0 m |
 | 晾衣绳 | `lineY = 1.0`（世界高度），跨 x −9…9，8 件衣服，在集装箱上方 |
 
@@ -89,12 +90,12 @@
 | `Assets/Scripts/Character/HumanoidPose.cs` | 姿势表（骨骼 → 局部旋转）+ 根高度偏移；全部关键姿势在这里 |
 | `Assets/Scripts/Character/HumanoidClip.cs` | 手写关键帧片段：`WakeFromDesk` / `StandingIdle` / `ClassmateIdle` / `ClassmateWalk` |
 | `Assets/Scripts/Character/HumanoidAnimator.cs` | 播放器：采样、crossfade、`Time.unscaledDeltaTime`（对话暂停时也能演） |
-| `Assets/Scripts/Character/CharacterSkin.cs` | 五槽材质（body/hair/coat/shirt/accent）+ 两角色色板 |
+| `Assets/Scripts/Character/CharacterSkin.cs` | 六槽材质（body/hair/coat/shirt/accent/bag：bag 可空，空则退回 coat，绝不退回 body）+ 四角色色板 |
 | `Assets/Scripts/Character/ProceduralStudentModelFactory.cs` | **LEGACY**，只给 `VisualCalibrationSceneBuilder` 当对照，游戏内不再调用 |
 | `Assets/Resources/Dialogue/classroom_teacher_n.json` / `_revisit.json` | N 的两段对白（第一节课 / 之后的短对话），`status: owner_authored_excerpt`，待作者审定 |
 | `tools/teacher_n_proof.py` | 她的证明图：蒙皮复算 + 排版，出 `docs/images/teacher-n-proof.png` |
 
-`PrototypeSceneBootstrap` 的改动：删掉旧的硬编码灰盒教室（4 张桌 A–D、占位黑板）、旧 14 槽 `MaterialAt` 调色板、旧 `BuildProtagonistPoseRig`；改为读布局 → 建教室 → `SkinnedCharacterBuilder.Create` 生成主角与 Q → `HumanoidAnimator.Play(WakeFromDesk)` → 起身结束接 `StandingIdle`。序章不再手写"转五个枢轴"的协程，改为等片段的**自己的时钟**（`while (_protagonistAnimator.IsPlaying ...)`），所以改关键帧时间不会和剧情脱节。Q 的走近动画只驱动根节点位移，腿部动作交给 `WalkCycle` 片段——这是蒙皮角色的正确分工（片段管姿势，代码管位移）。未命名同学、书包、三角尺、出口四个占位交互物**重摆了位置**，全部挪到前区空场，不再和 24 套桌椅或讲桌重叠。
+`PrototypeSceneBootstrap` 的改动：删掉旧的硬编码灰盒教室（4 张桌 A–D、占位黑板）、旧 14 槽 `MaterialAt` 调色板、旧 `BuildProtagonistPoseRig`；改为读布局 → 建教室 → `SkinnedCharacterBuilder.Create` 生成主角与 Q → `HumanoidAnimator.Play(WakeFromDesk)` → 起身结束接 `StandingIdle`。序章不再手写"转五个枢轴"的协程，改为等片段的**自己的时钟**（`while (_protagonistAnimator.IsPlaying ...)`），所以改关键帧时间不会和剧情脱节。Q 的走近动画只驱动根节点位移，腿部动作交给 `WalkCycle` 片段——这是蒙皮角色的正确分工（片段管姿势，代码管位移）。未命名同学、出口两个占位交互物**重摆了位置**，全部挪到前区空场，不再和 24 套桌椅或讲桌重叠。书包与三角尺不再是占位：前者是主角背上的一层布（见第八节），后者立在讲台的横梁前，`PrototypeSceneBootstrap` 只留一个跟着几何走的触发框——它的摆位由 `ClassroomBuilder.SetSquareRestPosition(_layout)` 算出来，所以搬动讲台不会让 Q 看向别处。
 
 碰撞：地板、天花板、四面墙各一组盒体，**两个门洞都留空**，玩家可以走进任何一个门；门楣上方有盒体挡住越顶。**24 套桌椅现在都有实体碰撞**（每张桌一个盒体、每把椅子一个盒体，覆盖座面到椅背），醒来桌与讲桌同样是障碍。碰撞体挂在摆放组上而不是每个零件上，物体数量不涨。代价是玩家会被椅子挡住，这是作者要的"真的能撞到东西"。
 
@@ -181,6 +182,8 @@ python3 tools/curtain_scene_proof.py           # → docs/images/curtain-scene-p
 六格：**A 幕布垂着 / B 掀开后 / C 平面 / D 裸窗 / E 被遮的窗 / F 规则清单**。和平面打样一样，它读 `classroom_layout.json`，颜色从 `ClassroomArtPalette` 抄一份（改色时两边一起改）。
 
 它存在的理由只有一个：这个沙箱没有 Unity，而"幕布是不是真的到地、门外是不是真的没墙、落差是不是真的六米"是**可以被数值验伪**的。第一次运行就证明了这一点——落差当时算成 0.9 m，图上的人物落在与教室地面几乎齐平的集装箱上，一眼就不对；`fall.roomFloorAboveStreet` 因此才被加进布局并写进 `Validate` / CI。
+
+**同一张图也撒过一次谎，值得记下来。** A 格原本把 26 折均摊在 `room.width` 上，压根没读 `frontWall.curtainWidth` 与 `curtainCenterAlong`——于是 `curtainWidth` 是 10.6 m（12.4 m 的房间两头各空 0.9 m）的那几轮，图上是满幅的布，Unity 里却是两条漏光的缝，而 `ClassroomLayout.ValidateFrontWall` 正为这件事抛异常（`CurtainFallTests` 两项在 Unity 里红，静态检查却全绿，因为它只查 `curtainWidth >= 0.7 × width`）。现在 A 格的褶皱按 `Mathf.Min(curtainWidth, room.width)` 与 `MinX + curtainCenterAlong − span/2` 摆，与 `ClassroomBuilder.BuildFrontCurtain` 一一对应；布不够宽时**把缺口本身画成天光并标出米数**，而不是写在标题里。`tools/check_unity_project.py` 也补上同一条"两端必须盖到角"的规则（`tests/ci/test_check_unity_project.py::test_a_wide_curtain_pulled_off_one_corner_is_rejected`），因为"够宽"和"盖住"是两件事：9 m 是 12.4 m 的 73%，能过宽窄规则，两头仍然各漏 1.7 m。
 
 **它仍然不是截图。** 图里没有 Unity 的光照、没有字体解析、没有摄像机、不能证明任何一行 C# 能编译。要判断"好不好看"，只能在 Editor 里看。
 
@@ -295,7 +298,7 @@ python3 tools/teacher_n_proof.py docs/images/teacher-n-proof.png
 - `HumanoidAnimator.PlaceAt` 是新增 API，父空间换算与 `BasePosition` 的语义只在纸面上推过。
 - N 的接线同样从未运行：`AnimateTeacherEntry()` 的三段路径插值、0.45 s 转身 Slerp、`CaptureBaseHeight()` 的时机、`Inspectable` 触发体与玩家胶囊的重合。
 - **本轮新增的面部几何与演出层同样没编译过。** 具体是：`AddFaceMark` / `TryFaceSurface` / `HeadShells` 三个 helper 与 17 处调用点；`AddCap(..., rimFirst)` 与 `AddBoxFans()` 的绕序修正；`ClassmateTurnsToYou` / `ClassmateTurnsAway` / `ClassmateGlance` 三个姿势与三个一次性片段；`DialoguePresenter.NodeShown` 事件与 `AnnounceNode()`；`PrototypeSceneBootstrap` 的节拍表、`SetSquareYawFromQ()`、`HandleQBeatFinished`。全部只经过人工核对、离线几何复算（`tools/mesh_visibility_check.py`）与静态检查。五官贴面与绕序有**离线数值证据**（见第六节），演出层**没有任何证据**——它只能靠 Editor 里按 Play。
-- 新增的 EditMode 断言 `EveryDrawnFaceMarkSitsInFrontOfTheSkinItIsDrawnOn` 与 `PrologueStagingTests`（4 项）也从未执行。前者用 ±1.5 mm / ±4 mm 的取样窗比对同一高度上的皮肤 z；最紧的一处间隙只有 0.46 mm（N 的眼皮），所以这个窗口是按"最小间隙"选的，不是随手写的——但它仍然只是**离线复算过的假设**，不是跑过的结论。
+- 新增的 EditMode 断言 `EveryDrawnFaceMarkSitsInFrontOfTheSkinItIsDrawnOn` 与 `PrologueStagingTests`（4 项）也从未执行。前者最初的版本用 ±1.5 mm / ±4 mm 的**取样窗**去比对同一高度上的皮肤 z——那是拿皮肤网格线与贴片网格线两套不相干的采样对撞：主角只有 3 个采样点、Q 一个都没有、N 有 47 个，断言于是"谁排在列表最前谁就输"，与几何对不对无关。现在它按 `AddQuad` 的三角形签名把标记本身找出来（四边形、四角共面），再用覆盖该角的那块皮肤三角形插值出**正后方**的 z，逐角判定，不再取样。离线复算（`tools/mesh_visibility_check.py` + 一套镜像 `SkinnedMeshBuilder` 的临时脚本）给出四张脸 4 / 3 / 9 / 11 处标记、每个角都被覆盖、最紧的一处余量 +0.60 mm（N 的下眼皮）；它仍然是**离线复算过的结论**，不是 Editor 里跑过的结论。
 - **`VisualCalibrationSceneBuilder` 没有加 N。** 标定场景里只有主角、Q 和趴桌姿态的主角；N 的造型只在游戏场景里出现。这是有意的（标定场景是为了对照"手工角色 vs 纸片学生"，加第三个人会糊掉这个对照），但如果要审她的造型，需要在 Editor 里手动 `SkinnedCharacterBuilder.Create(..., FigureRole.TeacherN, ...)` 或临时加一行。
 - 第一次在 Editor 里按 Play 时最可能出问题的地方，按风险排序：① 幕布触发体的尺寸/位置与玩家胶囊不重合，交互拾取不到；② 坠落协程把角色控制器关掉后，落地时重新启用导致 `CharacterController` 弹开；③ 抬幕布是整体上移 `Curtain` 组，门缝黑片会跟着上去，视觉上像"门也升起来了"。这三处都需要在 Editor 里实际看一眼再定。
 
@@ -418,3 +421,291 @@ python3 tools/teacher_n_proof.py docs/images/teacher-n-proof.png
 1. `Carve()` 的 `Rectangle` 合并与浮点比较——离线镜像用的是同一套容差（1e-4），但 C# 侧没跑过。
 2. `new Material(material)` 复制 + `_BaseColor`：若 URP/Lit 属性名不符，外壳会全灰（不会污染教室材质，因为复制的是副本）。
 3. 网格线仍是几十根 0.06 m 的细 Cube，加上 60 片翼片，Draw call 数量偏多。
+
+## 九、纸面贴图与肖像机位（精细度计划 Stage 1–2，2026-11-29）
+
+业主把画面精细度这一轮定成"垂直切片 + 本仓库离线自绘 + 接受肖像机位"。文档在 `docs/VISUAL_FIDELITY_PLAN.md`，这里只记教室里真的变了什么。
+
+### 贴图：四张纸面，不是四层脏旧
+
+`tools/texture_forge.py` 从 `ClassroomArtPalette` 的十六进制值出发，用整数/有理数运算画 PNG（没有 PRNG、没有超越函数、没有外部素材），产物落在 `Assets/Resources/Art/`：
+
+| 贴图 | 贴在哪个 `SurfaceRole` | 画的是什么 |
+|---|---|---|
+| `grid_paper.png` | `Paper` | 方格纸：16 格一张，每两格一道重线 |
+| `hatch_ramp.png` | `Wainscot`、`Curtain` | 排线明暗阶：顶部白纸，底部交叉排线，八档硬阶 |
+| `slate_board.png` | `Blackboard` | 板面整体压暗，橡皮扫过的三道留在原色；顶部一道框影 |
+| `cut_paper.png` | （Stage 4 的拼贴平面用） | 硬边剪下来的纸，剪切边在 alpha 里，里面一条 1 px 墨线 |
+
+三条约束是被 CI 检查的性质，不是口味说明：
+
+1. **贴图只能乘、不能染色**。材质上的 `_BaseColor` 仍是色板色，贴图是 0–1 的明暗图，通道均值被卡在 `[mean_min, mean_max]` 里；合成结果相对色板的 ΔE ≤ 8、彩度偏移 ≤ 3。所以"这面墙是什么颜色"仍然只有 `ClassroomArtPalette.cs` 一处答案，EditMode 的色板门继续量到玩家真的看到的颜色。
+2. **硬边**。一张纸的色层数被限制在少数几个平色级（`levels ≤ 24`，前 8 级覆盖 ≥ 85% 像素）。喷枪式渐变、磨旧与"程序噪声脏迹"会被这条直接判失败——`docs/VISUAL_CALIBRATION.md` 的纸面化规则明写「拼贴式、硬边色块」，而 `ART_DIRECTION_EXPERIMENT.md` 的 guardrail 反对把磨损当质量代理。
+3. **一贴一面，不平铺**。Unity 基元的每面 UV 是 0–1，而平铺倍数 `ST` 是**材质**属性；同一张 `Paper` 材质要贴 0.28 m 的本子和 0.30 m 的纸，一平铺就有的过大有的过小。所以每张图正好铺满一面，尺度跟着物件呼吸。代价写在这儿：将来给墙或地面贴图时必须改成按米平铺 + 逐尺寸材质（或世界投影 UV），那时这条决定要重开。
+
+重画对照图（左列一张贴图，右列它 2×2 铺开的样子，都乘上各自色板的颜色）：
+
+```bash
+python3 tools/texture_forge.py --paint     # 重写 Assets/Resources/Art/*.png
+python3 tools/texture_forge.py --audit     # CI 的门
+python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png
+```
+
+### 镜头：对白期切肖像，其余照旧
+
+`classroom_layout.json` 多了一个 `dialogueShot` 块：`fov / headMetres / headPixels / frameHeight / lateral / raise`。**机位距离不是填出来的**——先定"头在 1080 高的画面里要占 340 px"，再由 `DialogueShot.FrameMetres`（画面竖直通到 0.794 m）与 `fov 34°` 反算出 1.30 m。这条链由 `tools/portrait_framing_check.py` 量：它用 `HumanoidProportions.Classmate()` 的 `headLength` 加 `SkinnedFigureFactory.HeadShells` 的同一套椭球公式算出"骨架真的建出来的头"有多大，再验它落在屏幕上是不是还有 300 px、1 px 是不是还 ≤ 1 mm、机位加侧移是不是还在房间里。
+
+`Assets/Scripts/Core/DialogueShotCamera.cs` 只做两次写：面板打开时把相机摆到肖像位、把 `fov` 换掉，并**关掉 `FollowCamera`**；面板关闭时原样交还。没有补间，因为 `PauseWorldForDialogue` 把 `Time.timeScale` 设成 0，`FollowCamera.LateUpdate` 的阻尼会停但 `LookAt` 不会停——只把它的优先级压低而不禁用，下一帧构图就被拽回去了。肖像只拍 Q：纸面化规则写着「主角不做正脸特写」，所以机位由"看谁的头"定义，而不是由"谁在说话"定义。
+
+### 仍然没验证
+
+- **Unity 一次都没跑过**（沙箱里没有 Editor / dotnet / mono）。`TryBindSheet` 的 URP `_BaseMap` 绑定、`Standard` 回退的 `_MainTex` 路径、`DialogueShotCamera` 的实际构图、`Assets/Resources/Art/*.png.meta`（手写的稀疏 TextureImporter 元数据，Editor 可能会按默认值重写它们——重写后要核对 GUID 没变）全部只经过人工读码。
+- 贴图在 3D 光线下的观感未审：`--preview` 那张对照图是**平面合成**，不是渲染图；它只回答"色层对不对、尺度对不对"，不回答"在墙上好不好看"。
+- 法线/凹凸贴图刻意没做：仓库没有可核验的 importer 语义，UE 里 `_BumpMap` 需要贴图被标成 normal map 才能正确解码，这一步无法离线证明，等业主在 Editor 里确认过导入设置再说。
+- 每张图 512²、2–4 KB（纯色层压得动）；mipmap 由 importer 默认给（`enableMipMap: 1`），各向异性没在代码里改（那是导入设置，运行期改会脏到共享资产），要调就在 Editor 里改 `.meta`。
+
+## 十、探索期的四支固定镜头（精细度计划 Stage 1 的剩下那一半，2026-12-03）
+
+Stage 1 的前一半把相机推到人脸前 1.30 m；这一半把它推到**房间**前。跟随机位在黑板墙那条视线上是 **19.48 m**，18 mm 的粉笔线在那儿是 1 px——贴图与标记上一轮已经画了，缺的从来是能把它们看清的距离。所以 `classroom_layout.json` 末尾多了一个 `shots` 数组：每支镜头写 `id / subject / fov / camera{x,y,z} / volume{minX,maxX,minZ,maxZ} / note`，`volume` 是"玩家踩到这块地板上，房间就归这个机位看"的地面矩形。
+
+| 镜头 | 机位 (x, y, z) | 到被拍面 | `fov` | 1 px | 10 mm 标记 | 跟随机位下同一处 |
+|---|---|---|---|---|---|---|
+| `board_and_podium` | (0.00, 1.62, 8.20) | 3.30 m | 54°<sup>※</sup> | 3.12 mm | **3.2 px** | 0.5 px（×6.7） |
+| `podium_register` | (1.45, 1.42, 10.35) | 1.57 m | 40° | 1.06 mm | **9.4 px** | 0.5 px（×18.3） |
+| `window_bay` | (−2.60, 1.50, 1.20) | 3.97 m | 45° | 3.05 mm | **3.3 px** | 0.8 px（×4.4） |
+| `curtain_drop` | (0.00, 2.35, −1.90) | 2.68 m | 46° | 2.10 mm | **4.8 px** | 1.8 px（×2.7） |
+
+<sup>※</sup> 这一行后来被改过：`fov` 从 45° 提到 54°，因为 45° 时那圈 18 mm 粉笔框的左右两条**落在画面外**，而 `legibility` 台账豁免它们的理由正是"这支镜头框住了它们"。见第十一节。
+
+四支镜头各自拍的东西：黑板墙（含擦痕与粉笔槽）、讲台桌面（点名册是这支存在的理由）、西面那扇挂帘的窗与墙裙的斜线带、以及那面没有墙的前墙（幕布绳结）。四块触发地面分别是 6.0 / 3.0 / 2.88 / 3.6 m²，都落在课桌列之间的过道上（最紧的一块离椅子后沿 5 cm），一块都不与另一块重叠。
+
+三条规矩让它不至于退化成装饰：
+
+1. **机位不写上对象的坐标。** `subject` 只能是 `blackboard / podium / wakeDesk / curtain / window:<id>`，锚点由 `ClassroomLayout.TryGetSubjectAnchor` 从**同一份 JSON** 里读回来（窗户走 `ClassroomBuilder.WallPlane`——所以瞄的是窗真被建出来的那面墙，比房间内表面还外半个墙厚，2026-12-03 之前 `main` 上的 `entryPath` 教过我们：同一件事写两遍，第一次重测就废）。黑板挪 20 cm，拍它的镜头自己跟过去。
+2. **`note` 必填且不少于 40 字符**，门的原话是"没人能为一支镜头说出理由，下一个觉得它别扭的人就会删掉它"。
+3. **不赚像素的镜头不许存在。** `tools/fixed_shot_check.py` 把每支镜头在它拍的平面上量到的像素，与跟随机位在**同一处**量到的像素对比；等于或少于就 FAIL。"重新构图"是摄影主张，离线证不了；"更近"是算术。
+
+剩下的都是摆放算术（同一支门里）：机位要在房间内并留 0.40 m 墙距、要在 0.90–2.90 m 这个手持高度带里、不能站进任何课桌/椅子/讲台的 footprint（留 0.15 m）、与其他机位至少隔 0.30 m；地面矩形要 1–14 m²、不出墙、不与家具或其他镜头抢同一块，也**不得盖住主角那张桌**（否则开场动画的第一帧就被没人选的机位接管）；机位若落在自己的触发区里，就必须抬到 1.90 m 以上，不然它就是插在玩家的胶囊里——`curtain_drop` 是四条里唯一这样处理的，抬高写进它的 `note`。`python3 tools/fixed_shot_check.py --map` 会把平面图直接打在终端上（`#` 课桌椅、`W` 主角桌、`P` 讲台、小写字母是镜头的地面、大写是机位）。
+
+运行时是 `Assets/Scripts/Core/FixedShotDirector.cs`，与 `DialogueShotCamera` 同一套交接：切进来时存下 `fov`、摆好位置与朝向、**关掉 `FollowCamera`**，切出去时原样还回去。四个决定值得记下：
+
+- **不做补间**，硬切（`docs/VISUAL_CALIBRATION.md` 纸面化规则：硬切）。同一支相机被两个组件同时写是这层最容易出的 bug，"只写两次"是这两个组件共同的自保方式。
+- **谁存的 `fov` 谁来还。** `PauseWorldForDialogue` 里先 `_fixedShots.End()` 再 `_shotCamera.Begin(...)`；顺序反过来，肖像打开的是 34°，而固定镜头交还时会把 45° 盖回去——脸上那片"糊"就是这么来的。
+- **切镜用位置包含轮询，不用 `OnTriggerEnter`。** `PlayerInteractor` 早就是轮询 `Physics.OverlapSphere` 的路子，而 trigger 回调要不要配 Rigidbody 这件事在沙箱里没法验，就不把镜头押在它上面。退出留 0.35 m 余量，否则贴着边界走一步就是一帧一切。
+- **`AllowCuts` 由世界的所有者开关**：开场序列、属性面板、对白面板、幕布坠落期间一律为假（坠落那段特别要紧——是动画在搬玩家的身体，机位不该跟着那趟漂移）。
+
+### 这一轮仍然没验证
+
+- **Unity 照旧一次都没跑过**（沙箱没有 Editor / dotnet / mono）。`FixedShotDirector` 的编译、`ClassroomLayout.CameraShot`/`ShotRect` 被 `JsonUtility` 读成什么、切换时机位是否真的没和 `FollowCamera` 抢帧，只有 PR 上的 EditMode 作业（`Assets/Tests/EditMode/ExplorationShotTests.cs` 八条）能验——那条作业在上一轮排队 24 小时后超时，仍然没跑过。
+- 四支镜头的**角度本身没有被任何人看过**：门只保证它们比跟随机位近、拍得到东西。构图、俯仰是不是别扭、切进去会不会挡住交互提示，全部要业主在 Editor 里走一遍才知道。
+- 镜头切换与 `docs/VISUAL_TECHNICAL_DIRECTION.md` 2.5 那条红线（"固定镜头不得牺牲导航可读性"）的关系未审：四块地面都没有压在门或落点上，但"玩家会不会觉得自己被相机困住"不是能算的东西。
+
+
+## 十一、这一轮：走法即表演，具体物即密度（2026-12-03）
+
+业主的要求是「人物模型应该是3D的，绑定骨骼，要有各有特色的行走动画，比如说主角的行走特征，应该是手臂的摆动幅度很小，就是走路显得很拘束」，加上「教室整体环境的美术风格」。两半都在这一节，因为它们受同一条约束支配：**在 9 m 处还能被看见的东西才算存在**。跟随机位下整只人头 36 px、整个人 166 px——脸上的标记早就过了这一关，走法没有：主角上一轮的"行走动画"是 `StandingIdle`，身体在动而人站着。
+
+### 走法：数据，不是四张手调姿势
+
+`Assets/Scripts/Character/HumanoidGait.cs` 是一个人的走法档案：14 个振幅 + 一条必填 `note`，而**步幅距离、地面速度、骨盆下沉量都是派生的**（`StepMetres` / `GroundSpeed` / `DipMetres`），因为可派生的数一旦被人手填第二遍，它就是等着被抓的谎。`HumanoidPoses.WalkContact / WalkPass` 从档案生成四键周期，`HumanoidClips.Walk(gait, proportions)` 把它接到那个人真实的腿长上。骨骼（19 根）与蒙皮一点没动——那半句要求本来就已成立，这一轮不许退步。
+
+| 走法 | `cycle` | 腿长 | 步幅 | 地面速度（反算／自称／打滑） | 支撑脚离地 | 手峰谷行程 | 手臂摆幅 |
+|---|---|---|---|---|---|---|---|
+| `protagonist` | 0.865 s | 0.800 m | 0.519 m | 1.200 / 1.20 / 0 mm/s | −0.0 mm | 92 mm（≈12 px） | **5°** |
+| `classmate_q` | 1.100 s | 0.735 m | 0.549 m | 0.999 / 1.00 / 1 mm/s | +0.0 mm | 265 mm（≈34 px） | 16° |
+| `teacher_n` | 0.800 s | 0.758 m | 0.529 m | 1.323 / 1.32 / 3 mm/s | +0.0 mm | 208 mm（≈27 px） | 12° |
+
+主角的"拘束"是**上面紧、下面正常**：步幅 24° 与全班一样（人穿过教室就是 normally 走路），但手峰谷只有 12 px——比 Q 少 22 px；膝弯 24°、脚尖只抬 5°（拖着走），肩胛不上抬（这骨骼没这根），改由 `armForwardHoldDegrees = 12` 把两手**扣在身前**：`armSwing 5 / hold 12` 时右臂的摆动区间是身前 7°–17°，**整周期没有一秒落在身体后方**，这就是那句「手臂摆动幅度很小」在几何上的意思。`asymmetry = 0.45` 让左臂只摆 2.75°——那是挂书包的肩。N 的不对称（0.55）更大，但理由是相反的：她一只手夹着点名册。Q 什么都不藏，所以 1.10 s 的长周期里只有头和骨盆是平的。
+
+符号写死在姿势里、不放进数据：这副骨骼上"前"在大腿与上臂是**负** pitch、在脊柱是**正** pitch（骨头一根向下、一根向上），所以档案只给大小。这一条被机检了两次：把 `armForwardHoldDegrees` 从"减"改成"加"——数值表一个都不变、走法却从拘束变成挺胸——`tools/gait_check.py` 直接失败。
+
+运行时：`PlayerMovement` 的 3 m/s 撤掉，改由 bootstrap 从主角档案拿 `speedMetresPerSecond`；`GaitPlayer` 读 `PlayerMovement.GroundSpeed`（实测的地面速度），把 `HumanoidAnimator.TimeScale` 设成 `实测 / 档案速度`，所以走到讲台前放慢、跑回座位都快，脚都落在身体真正经过的地面上。`TimeScale` 只缩放 clip 时间，**不缩放 blend**（否则越快姿势越闪）。谁禁用了 `PlayerMovement`（开场、对白、坠落），`GaitPlayer` 就退手且不播 idle——与 `FixedShotDirector` 交还相机的规矩同一套。
+
+### 环境：12 处噪声带，现在是要还的账
+
+`tools/detail_legibility_check.py` 原先只把 1–3 px 的标记**列出来**。列出来没有用（上一轮列了 12 处，一处没改）。现在它是门：薄必须登记，登记必须兑现——
+
+- `classroom_layout.json` 新增 `legibility.exemptions`（Unity 不读这块，JsonUtility 忽略未知键；它是作者与工具之间的账）。每条写 `name / sizeMillimetres / shot / why`，工具逐条复查：**标记要真在那支镜头的画面里**、在那支镜头下真要 ≥ 3 px、声明毫米数要与 `Box(...)` 里的数一致、`why` ≥ 40 字符；已经加厚到 ≥3 px 的还不删条目也判失败。
+- 于是这一轮把**没有镜头可依托**的标记直接加厚：天花板灯绳 12→26 mm、东墙那三行字 8→26 mm、时钟指针 18→26 mm、门上的观察窗光片 10→30 mm（跟随机位是它们唯一的镜头，1 px = 7.8 mm）。
+- **有镜头的保持薄，并写进台账**：黑板那圈 18 mm 粉笔框、整支与断成半截的粉笔（22/20 mm）、点名册的丝带（16 mm）。它们分别在看板镜头下 4.5–5.9 px、在讲台镜头下 19 px——把粉笔加粗到 24 mm 只是把"一道粉笔线"画成"一条边框"，那才是错的修法。
+- 台账顺带查出一件**上一轮就错着的事**：`board_and_podium` 在 `fov 45` 时**根本没框住黑板的左右两条粉笔线**（3.2 m 处半宽只有 2.33 m，而那两条在 ±2.78 m）。它 `note` 里写着"拍黑板、拍它的粉笔线"，实际把框裁掉了。视场改到 54°：整块 5.6 m 宽黑板进画，10 mm 标记仍有 3.2 px（对跟随机位 ×6.68，`fixed_shot_check` 的门槛照样过），四条豁免从"装饰"变成"可核"。
+- 另一处是**覆盖率**：工具的"这组 transform 没被挪动过"名单是手写的，漏了讲台的 `group`，于是讲台上的每一处标记都是从**房间最远的角**量出来的假数；改成从源码按方法作用域算出来之后，被量的框从 68 涨到 91，点名册丝带的镜头尺寸从"4.7 px 的下界"变成"19.4 px 的测量"。台账的 `why` 里把这个数为什么变了写了一句——**悄悄变好的断言，下次没人敢信**。
+
+增件按 `docs/ART_DIRECTION_EXPERIMENT.md` 那份"具体物件"清单排，不按口味排：天花板的**投影机**（机身/吊架/90 mm 镜头盘/灯）与它在黑板空白右半投下的**硬边光斑**（这渲染器里 glow 是不透明的，所以光斑必须躲开圆、箭头、 tally，否则它把自己要照的东西擦了）；**幕布收在梁上**（外壳+压条+拉绳——幕布放下来就盖住黑板，而这间教室要读的就是黑板）；讲桌的**抽屉面与拉手、班牌、点名册书页与丝带、三本错开 6 mm 的作业本**；粉笔槽里的**板擦（带毛面）与粉笔盒**；24 把椅子的实心靠背改成**两根横档**（一排椅子读成一排，而不是读成一堵木墙），每张课桌补上脚踏高度那根**连腿横撑**。
+
+### 仍然没验证
+
+- **Unity 依然一次都没跑过**（沙箱没有 Editor / dotnet / mono）。`HumanoidGait.cs`、`GaitPlayer.cs`、`ClassroomBuilder` 的新增段落是否编译，只有 PR 上的作业能验；`Assets/Tests/EditMode/GaitProfileTests.cs`（10 条）与 `ClassroomInstitutionalObjectsTests.cs`（5 条）写好了，`EditMode` 作业从 #28 起就没人认领，照旧是排队超时的状态。
+- **没有任何一条门能说"这看起来像拘束"**。门量的是算术：步幅×步频与自称速度差多少毫米、支撑脚离地几毫米、两个人的手在像素上差多少。走法读不读得出性格，必须业主在 Play Mode 里三个距离各看一遍（对白 2.2 m、房间 4.5 m、走位 8 m），另外还得看 `GaitPlayer` 在原地半速走时脚有没有滑。
+- 性能照旧没有结论：椅子从一块变四块、桌子加两根横撑，物件数上升了约 150 个 Cube；场景本来极小，但**我没测过帧时间**，不声称"没有代价"。
+- 光影是"一块白的四边形"，不是渐晕。加了真实投影机的光斑会不会显成一张贴纸，是审美判断，本轮不替业主判。
+
+## 十二、这一轮：图集 UV，与角色这半边的预算表（2026-11-29）
+
+业主的原话是「先解决 Stage 3 的**图集 UV** 仍未动（四张贴图在角色身上还是每部件 0–1 平铺）」。那半句"仍未动"是精确的：`tools/texture_forge.py` 上一轮已经把四张角色用纸上到 `Assets/Resources/Art`，`WorldSurfaceLibrary` 也认得它们，但 `SkinnedMeshBuilder` 给每个部件的都是整张 0–1——袖子穿的是脸的排线，裤子穿的是同一张。"布有织纹、脸有交叉线"在任何一张角色身上都还不成立。
+
+### 一张表，三处读
+
+`Assets/Scripts/Character/CharacterUvAtlas.cs` 是部件→子矩形的唯一一张表：19 行，每行写在一个 `8 x 8` 的格子上（512² 的纸，一格 64 texel），四周留 `BleedTexels = 2` 的出血圈，几何采样的是 `SampleRect`（每条边内缩那 2 texel）。三个决定是有理由的：
+
+- **格子，不是小数。** 不重叠、不出界、最小尺寸、"每个格子都有人认领"这三件事在 0.175 这种数上是浮点比较,在整数格子上是算术。`--audit` 现在就是照格子查的。
+- **区域名是 C# 常量**（`CharacterUvRegions.Head`…）。它挡掉的不是拼错，拼错编译不过；它挡的是**少写一行**：`BeginUvRegion` 之前就有顶点写进 mesh，那批顶点会拿到上一块布的矩形——渲染正常、尺寸正常、穿的是别人的衣料，而仓库里每一条几何门都照过。所以 `SkinnedMeshBuilder.Build()` 现在只要看见没认领的顶点就拒绝出 mesh，`BeginUvRegion` 只要看见不认识的名字、或这块布不属于当前 `BeginSurface`，也直接抛。
+- **出血圈必须是纸。** 采样缩进 2 texel，`--audit` 就把那一圈当作必须为纸的区域来查：邻居的墨一旦画进出血圈，mip 一层就会被拖到隔壁的 garment 上,而这张图在 Unity 里"看着没问题"。
+
+`SkinnedFigureFactory` 里现在有 35 处 `builder.BeginUvRegion(...)`：整个 `Build*` 方法一处（腿→Boots、骨盆→UnderBody、手臂→Hands、头→Head、外套→CoatTorso/Sleeves/Trousers/Skirt/Cuffs/Lapels/Bag…），方法内部再按部件切（头发分 HairMass / HairStrands / Bun / HairTie，衬衫细节分 CollarTabs / ShirtFront / Buttons）。唯一没有区域的是 `AddFaceMark`——它画在已经认领过 `FaceMarks` 的脸上，`--audit` 判它的方式是"每个调用者都得先认领"，不是"它自己得认领"。
+
+`CharacterUvBand`（Head / Chest / Arms / Hips / Legs）是这张表的第三个字段，也只被离线读：一处 UV 之外的事没人能在 Unity 外面问"这块布在身上哪儿",而预算表要回答"哪些机位看得见它"就必须知道。它是**声明**，但被验着：工厂自己写下的 `HumanoidBones.X` 权重（12/19 块能读到）必须落在声明的 band 里,否则预算门失败——一块挪到大腿却仍写着 Head 的布,正是这块字段唯一会撒谎的方式。
+
+### 角色穿自己的四张纸
+
+`char_skin / char_hair / char_coat / char_marks`（512²，2.5–4.8 KB）。不是复用房间那四张：房间的 `--audit` 要求**一张纸一个图案**（房间表面就该到处一样），而角色纸正确的时候恰恰是**它的每个块彼此不同**——同一份档案没法同时是两种合同。`WorldSurfaceLibrary.CreateCharacterSkin` 先建五个 surface 的材质,再对 Skin/Hair/Coat/Shirt 调 `BindCharacterSheet`；缺纸只**警告一次**（一次编译几百个材质，刷屏会把真正的问题埋掉），accent 材质继续走平色；绑图那段与房间的 `TryBindSheet` 共用抽出来的 `BindBaseMap`（`_BaseMap` 优先,退回 `_MainTex`）。
+
+### 预算表：角色半边
+
+计划里那张"哪里 3 px、哪里 40 px"的表,角色半边写着"等图集 UV 之后才有意义"——现在有意义了：`tools/character_detail_budget.py`。每行一个块,每个数都来自别处：texel 数来自 C# 的格子,纹样与 `span`（这块布拉在多少米身体上）来自 forge 的表,毫米数由 `pitch x span / block` 算出,像素数由房间自己的相机算术算出（`portrait_framing_check.framing` 管肖像,`detail_legibility_check` 的投影管房间里那几支镜头）。
+
+| 部位 | band | block (texel) | 身体跨度 | 纹样 | 特征尺寸 | 看得最清的取景 | 特征 px | 采样 texel/px | 台账登记 |
+|---|---|---|---|---|---|---|---|---|---|
+| `Head` | Head | 508x380 | 260 mm | `ruling` 12t | 6.1 mm | dialoguePortrait | 8.34 px | 1.44 |  |
+| `Hands` | Arms | 252x124 | 675 mm | `crosshatch` 8t | 21.4 mm | podium_register | 21.17 px | 4.87 |  |
+| `UnderBody` | Hips | 124x124 | 160 mm | `crosshatch` 10t | 12.9 mm | window_bay | 9.49 px | 10.1 |  |
+| `Boots` | Legs | 124x124 | 800 mm | `crosshatch` 5t | 32.3 mm | curtain_drop | 7.83 px | 2.02 |  |
+| `HairMass` | Head | 508x380 | 245 mm | `strokes` 7t | 3.4 mm | dialoguePortrait | 4.59 px | 1.52 |  |
+| `HairStrands` | Head | 252x124 | 200 mm | `strokes` 3t | 2.4 mm | dialoguePortrait | 3.24 px | 0.93 |  |
+| `Bun` | Head | 124x124 | 100 mm | `crosshatch` 6t | 4.8 mm | dialoguePortrait | 6.58 px | 0.91 |  |
+| `HairTie` | Head | 124x124 | 50 mm | `knot` 12t | 4.8 mm | dialoguePortrait | 6.58 px | 1.82 |  |
+| `CoatTorso` | Chest | 380x252 | 486 mm | `weave` 12t | 15.3 mm | dialoguePortrait | 20.87 px | 10.19 |  |
+| `Bag` | Hips | 124x124 | 170 mm | `weave` 9t | 12.3 mm | window_bay | 9.08 px | 9.51 |  |
+| `Sleeves` | Arms | 252x124 | 675 mm | `weave` 7t | 18.8 mm | podium_register | 18.53 px | 4.87 |  |
+| `Trousers` | Legs | 252x124 | 800 mm | `strokes` 12t | 38.1 mm | curtain_drop | 9.25 px | 4.11 |  |
+| `Skirt` | Legs | 252x124 | 300 mm | `strokes` 22t | 26.2 mm | curtain_drop | 6.36 px | 10.95 |  |
+| `Lapels` | Chest | 124x124 | 120 mm | `crosshatch` 5t | 4.8 mm | dialoguePortrait | 6.58 px | 13.47 |  |
+| `Cuffs` | Arms | 124x124 | 60 mm | `stitch` 8t | 3.9 mm | podium_register | 3.82 px | 26.93 |  |
+| `FaceMarks` | Head | 508x380 | 260 mm | `ruling` 24t | 12.3 mm | dialoguePortrait | 16.69 px | 1.44 |  |
+| `ShirtFront` | Chest | 252x124 | 300 mm | `ruling` 14t | 16.7 mm | dialoguePortrait | 22.67 px | 10.95 |  |
+| `CollarTabs` | Chest | 124x124 | 70 mm | `crosshatch` 9t | 5.1 mm | dialoguePortrait | 6.91 px | 23.09 |  |
+| `Buttons` | Chest | 124x124 | 330 mm | `knot` 14t | 37.3 mm | dialoguePortrait | 50.67 px | 4.9 |  |
+
+规则四条,都能失败：
+
+1. **看得最清的取景也不到 3 px 的墨,不叫细节,叫灰。** 要么把 `pitch` 调粗,要么把它登记进 `classroom_layout.json > legibility.characterRegions`——就是环境那半边用的同一本台账:登记的取景必须**真看得见那块布**（band 的中点落在画面里）、声明的毫米数必须与纹样算出来的一致、`why` 至少 40 字、加厚之后还不删条目就判失败。现在这本账是**空的**:19 块布里最细的 `HairStrands` 在肖像里 3.24 px,过线,所以这轮没有欠账要登记。
+2. **纸要被采样,不能被拉伸。** 采样列是"一屏像素吃掉几个 sheet texel",下限 0.5。它只在**图资产生用途的那支机位**上判:Head band 判肖像（Atlas 就是为它切的）,其余判跟随机位——把 torso 拿去和 1.30 m 的肖像比,结论必然是"纸太小",而 Stage 3 故意发的是 512²,把 1024 留给一张 Unity 截图去证明需要（计划里那句原话）。两个头发块 0.91 / 0.93 就在这条线的边上,真要加纸,先加它们。
+3. **纹样不得粗过它包的部位**（一条线不叫织纹）。
+4. **forge 写的 `span` 与 rig 搭出来的身体必须对上**（容差 50 mm）。9 块能量到（`headLength`、`spine+chest+neck`、`shin+foot`…都是把 rig 那几根骨头加起来),10 块只有作者写的数,报告里明说哪几块是"写了没量"。`HairStrands` 故意留在"没量"那批里:它的布从颅顶搭到后颈,而 rig 没有"后颈"这根骨头——编一条公式去确认美术写下的数,是这条门最不该变成做的事。
+
+这一轮它当场逮到三件写歪的事,都已改：**`HairMass` 的 strokes 是 4 texel 间距,在肖像里 2.62 px**——比一笔 hair 该有的还细,而且盖在 `HairStrands`(3t) 上面,两层其实是同一层;改成 7t(4.59 px),质量层粗、发丝层细,才分得开。**`Hands` / `Boots` / `Sleeves` 的 `span` 是照着"手""鞋"写的,而那三块布实际包的是整条手臂与整条小腿**——0.11 m 应为 0.675 m、0.145 m 应为 0.80 m,毫米数一旦从错跨度推,整行像素都是猜的；`Buttons` 同理,它包的是整条门襟(0.33 m)而不是一颗纽扣。**`pitch` 的单位**：audit 原先拿"格子数 x pitch"去比 `2 x sheetTexels`,把"每格 64 texel"这一层吞掉了,数出来的是假失败/假通过；现在是 `block texels / pitch >= 2`,与 painter 同一个单位（painter 一直按 texel 画）。同一轮里 `paint_character_sheet` 学会了**按尺寸缩放 pitch/bleed**——房间那几张一直如此（`_divisor_tile`）,而图集原先只在 512 上成立,`tests/ci` 用 64/128 复现时当场炸；512 下缩放比是 1,所以已提交的字节一字未动（`sha1sum` 前后相同）。
+
+### 仍然没验证
+
+- **512² 在教室距离读起来是布还是糊,只有 Unity 能答。** 上表证的是"每个块采样到的是彼此不同的区域、尺寸对得上",不是"它好看"。要看的是三件事:袖子在跟随机位下 `weave 7t` 有没有读成织纹、`FaceMarks` 那圈近纸的排线会不会把脸弄脏、以及 `HairStrands` 0.93 会不会显出 texel 方块。
+- **`char_*.png.meta` 与 `CharacterUvAtlas.cs.meta` 是手写的**（照 `grid_paper.png.meta` 抄格式、填新 GUID）。Editor 第一次导入会不会改写它们、会不会给这四张图生成 mipmap 之外的别的默认（Read/Write、SRGB、compression),都要看一次 diff。
+- **`_BaseMap` 还是 `_MainTex`**:退回逻辑写了,但这仓库到底装的哪个 shader 只有 Unity 知道。
+- **UV 视图有了,但它是像素而不是渲染。**`python3 tools/skinned_figure_preview.py --uv docs/images/character-atlas-uv.png` 画四对图:左列是 `CharacterUvAtlas.cs` 说的格子(UV 空间,v 向上),右列是**已提交的那页 PNG**(文件第 0 行在上),上面套两圈框——实线是 forge 真正涂墨的盒子(直接调 painter 用的同一个 `region_box`),红虚线是把格子里"应当落墨的地方"搬进文件坐标的结果。两圈重合 = 翻转对得上;哪天有人把 `region_box` 的镜像改掉,实线框(跟着墨走)就会从红虚线(跟着表走)里滑出去——而 mesh 照采样、其余图集检查照过,因为审计是拿同一个函数读回自己写的字节。**这条已经有机检**,不必只看图:`tests/ci/test_texture_forge.py` 的 `test_the_painted_box_is_the_mirror_of_the_atlas_row` 逐块断言 `(y+h)·cell == size − top`。所以这张图回答的是"这块布在不在对的地方",**不**回答"在角色身上像不像布"。band 上色顺带给了第二个用处:一眼看见 `Skirt` 与 `Trousers` 同属一条腿、`Hands` 与 `Sleeves` 同属一条手臂。
+
+## 十三、这一轮：教室以外也需要有人量一遍（校园外壳的像素门，2026-12-04）
+
+门都写在 `docs/UNITY_CI.md` 里的那九条中，这一轮加的是第九条：`tools/shell_legibility_check.py`。写它的理由很窄：教室里的每一处标记从 2026-11 起就有自己的像素门，而**教室之外**的东西——翼片、窗带、女儿墙、悬空楼板、门廊、铺地划线——从来只有一张图作证据。图不能回答"这有几个像素",因为它不知道谁在看。
+
+### 一份几何,两个读者
+
+`tools/shell_model.py` 现在推导 `CampusShellBuilder`/`CampusShellMassing` 会造的每一块（213 块、15 个家族），画图的那条命令和这道门都读它。这是这一轮真正买到的东西：**画出来的和被判的不可能是同一批盒子**。镜像的代价是它可能悄悄过期,所以文件里钉着 37 行 C# 原文,每次运行先核对——`float step = (run.along.max - run.along.min) / (count - 1)` 这类式子一旦在 C# 里被改动或只剩注释,门就 FAIL 并说出是哪一行,而不是继续量一栋已经不存在的楼。
+
+### 四组读者,每组都有自己的像素预算
+
+跟随机位与四支固定镜头是玩家**真正拥有**的相机;图纸上真画出来的四个透视与总平面是这份设计**真正拥有**的纸。四组都不是无限的:透视的预算来自图纸自己声明的幅面、dpi 与格子间距(再乘 `cropCredit`,因为 axes 确实裁剪),总平面的预算是 `set_aspect('equal')` 之后两向比例中较小的那个。固定镜头是矩形:站在机位旁边而不在画面里的标记,不算被这支镜头挣到(加这条之前,`curtain_drop` 很乐意替它脚下的铺地说话)。
+
+### 结果:十一个家族的问题不是几何,是机位
+
+下表由 `python3 tools/shell_legibility_check.py --markdown` 生成,不要手改——门每次运行都会检查它有没有写下每个家族。
+
+| 家族 | 件数 | 中軸（判定用） | 玩家机位 | 纸面 | 判定 |
+|---|---|---|---|---|---|
+| `canopy` | 1 | 5300 mm | 0.00 px（nothing） | 82.30 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `fascia` | 1 | 5300 mm | 0.00 px（nothing） | 82.30 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `fin` | 60 | 1600 mm | 0.00 px（nothing） | 36.49 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `grid line` | 51 | 60 mm | 0.00 px（nothing） | 0.93 px（plan） | 哪儿都不到 3 px，`notForResolution` |
+| `lintel` | 1 | 2900 mm | 0.00 px（nothing） | 45.03 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `mat` | 1 | 6000 mm | 0.00 px（nothing） | 93.17 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `object` | 8 | 440 mm | 0.00 px（nothing） | 16.30 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `parapet` | 3 | 3000 mm | 0.00 px（nothing） | 236.02 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `pier` | 2 | 2900 mm | 0.00 px（nothing） | 45.03 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `roof` | 3 | 3000 mm | 0.00 px（nothing） | 236.02 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `slab` | 1 | 10000 mm | 0.00 px（nothing） | 155.28 px（plan） | 只在纸上（登记在案），`exemptions` |
+| `kerb` | 8 | 350 mm | 27.48 px（shot:window_bay） | 5.43 px（plan） | 跟随机位或固定镜头看得见 |
+| `glass` | 30 | 1333 mm | 198.00 px（play） | 25.03 px（plan） | 跟随机位或固定镜头看得见 |
+| `reveal` | 30 | 1333 mm | 199.35 px（play） | 25.03 px（plan） | 跟随机位或固定镜头看得见 |
+| `storey` | 13 | 3880 mm | 305.44 px（shot:window_bay） | 236.02 px（plan） | 跟随机位或固定镜头看得见 |
+
+读法:**4 个家族在玩家自己的相机里就够用**,其余 10 个此刻只在纸上成立。10 个之所以不算失败,是因为它们**登记在案**:每条写着毫米数(门会用模型重新量一遍)、写着靠哪张图(必须是图纸真的画的那张)、写着为什么。唯一谁都看不清楚的家族是 60 mm 的铺地划线——它不能靠"反正看不见"过关,只能引用业主早已批准的那条不可能(`grid_without_ground`),而引用错了对象(`corridor_to_nowhere`)、或把这条划线改粗到 3 px 以上却不删登记,都会 FAIL。
+
+- **这条门把一件一直存在的事写成了数**:被挡住的 10 个家族里,`canopy`/`fascia`/`mat`/`parapet`/`pier`/`slab` 是被 `teaching_block_wing` 的体量挡在跟随机位之外,`fin`/`roof`/`lintel` 同理或落在画面外。这不是"画得太细",是**玩家现在没有一台对着它们的相机**。Stage 4 把人放进中庭、能在门廊下面站住之后,`--no-occlusion` 那一栏要重跑一次再读;真要留这些标记,代价是给它们一支镜头,而不是把 `kerbThickness` 调粗去讨好门。
+- **反过来也成立**:把 `ground.gridThickness` 从 0.06 调到 0.5,总平面上它就是一条 7.76 px 的实心带,那条"看不见"的立案当场失效(两条:毫米数对不上,以及它已经 resolved 了不该再躺着)。门不替业主决定要不要看得到,只要求"看不到"这句话是有人签过的。
+
+### 仍然没验证
+
+- 这一切都在教室外面。**Unity 是否编译、这些盒子在编辑器里长什么样,依旧没人看过**:没有 Unity、没有 dotnet,`Assets/` 里的 C# 一行都没重编过。
+- `legibility` 是 `campus_shell.json` 里唯一一个运行时不读的顶层键(`JsonUtility` 忽略没有字段的键),`viewpoints` 是另一个既有先例。这条写在 `tests/ci/test_campus_shell.py` 的"工具专用键"里,免得以后有人往顶层加一个只有 Python 认的游戏数值。
+- 两张 `docs/images/campus-shell-*.png` 本轮**没有**重新生成:这台机器没有中文字体,重画会把每个标签变成方框。要重画请在中文字体齐的机器上跑 `python3 tools/campus_shell_proof.py docs/images`。
+- **但那两张图里的透视那张已经过期了**,这点必须写清楚:图纸的着色顺序由 `shell_model.marks()` 的发射顺序决定(共面的玻璃与墙只能靠稳定排序的先后分胜负),而这一轮把发射顺序固定成了"体量 → 窗洞 → 门廊 → 屋顶"。在装了中文字体的机器上重画,`campus-shell-views.png` 会多出窗框的凸起、檐口与女儿墙的顶面——**那不是新画了东西,是本来就该压在墙上面的那些面不再被墙盖住**。平面图则逐字节未变,这正是"只改语义之外的东西没被改到"的证据。谁重画谁负责看一次那张图,门不看观感。
+- 这条门量的是"标记在读者那里有多大",因此它对**美不美**完全无感:15 个家族里 10 个只在纸上成立,门判它通过,业主可能判它无聊。真正的下一步仍是 Stage 4 那句话——把玩家放到中庭里,让那些机位存在。
+
+
+## 十一、脸、手，和背上那块布（本轮：主角与 Q 按成熟游戏标准重做）
+
+Owner 的要求写得很具体：以《极乐迪斯科》的标准判断这两个角色到底是不是建模、够不够细，然后优化建模、绑骨骼、每人一套动画；书包、高高的讲台、三角尺要照剧本做出来；教室美术风格向后现代优化。这一节的每一句话都对应仓库里一段能跑的代码或一个能失败的闸门——没有任何一条是 Unity 里看过之后写的，因为这个沙箱没有 Unity。
+
+### 判断：他们已经是被蒙皮的模型，缺的不是"3D"
+
+`SkinnedMeshBuilder` 造的是有环拓扑的管子（不是首尾相接的胶囊串），每个顶点带 4 根骨骼的权重，UV 走 `CharacterUvAtlas` 的区块表，`Build()` 会拒绝任何有顶点没进区块的网格。动画是 `HumanoidClip` + `HumanoidAnimator`（crossfade、`Time.unscaledDeltaTime`、故意不建 Unity Animator 资产）。所以"角色不是 3D 的"这个判断是错的，写在这里以免下一轮又从头证明一次。
+
+按同一把尺子量，真正缺的是三样，本轮都补了：
+
+1. **脸和手没有骨头**。极乐迪斯科那套东西九成靠脸的静止与动起来，而这副骨骼当时只有 19 根：脖子以上是一整块。现在 26 根——`Jaw`、`Eye_L/R`、`Lid_L/R`、`Fingers_L/R`——`HumanoidBones.Facial` 是"姿势可以不管的脸部骨头"名单，走路片段因此不会被眨眼污染。
+2. **脸是画上去的，画上去的东西不能动**。`AddFaceMark` 把墨投到颅骨表面上，这套做法保留（它是这个美术风格的根），但 marks 现在分别挂在 `Eye_L`/`Eye_R`/`Lid_L`/`Lid_R`/`Jaw` 上：眼皮是盖在眼睛上的一条、比眼球宽 4 mm（正好包住的眼皮会在唯一需要看见它的时刻消失），嘴唇线挂在下颌上。所以"说话"是一个骨头转 7°，不是又一张贴图。
+3. **手是没有的**。手套状的一段管子。现在每只手三片手指加一根拇指，挂在 `Fingers_L/R` 上，权重 0.68 归手指、0.32 归手掌——只绑自己的骨头会在手腕转弯时留在原地，那是"手腕处断开的手"这个经典毛病的成因。
+
+### 每人一套动画
+
+`HumanoidFaceClip`（+ `HumanoidFaceDriver`，与 `HumanoidAnimator` 同一条 `LateUpdate` 规矩：脸部骨头是颈骨的子节点，跑在身体之前就会用上一帧的头去量视线）驱动这 7 根骨头。四份档案不是同一份改数字：
+
+| 档案 | 平均眨眼间隔 | 闭眼时长 | 两眼不对称 | 漂移周期 | 扫视间隔 | 每秒音节 | 手 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 主角 | 4.1 s | 0.14 s | 0.26 | 9.7 s | 2.6 s | 3.1 | 半握着书包带（0.22） |
+| Q | 2.7 s | 0.10 s | 0.10 | 5.3 s | 1.4 s | 4.6 | 在桌上敲（2.2 Hz，幅度 0.42） |
+| N | 5.4 s | 0.11 s | 0.06 | 11.1 s | 3.4 s | 2.6 | 摊着（0.62） |
+| B（想象中的） | 6.8 s | 0.24 s | 0.30 | 13.7 s | 5.1 s | 1.9 | 几乎不张开（0.05） |
+
+随机用的是档案自带的 xorshift 种子（不是 `UnityEngine.Random`）：一份种子＝一条眨眼时间表，所以两个角色同时眨眼在结构上不可能发生，而截图与测试可以复现同一张脸。说话的人动嘴、听话的人把眼睛转向他并少眨（`listeningYawDegrees` 是**偏开**的：一直直视在参考作品里是通缉照，不是倾听）。
+
+台词归谁，读的是脚本里的 `speaker` 字段，不是节点 id：`classroom_opening.json` 有一句主角的话 id 以 `q_` 开头，而 `imagination_biology_teacher.json` 里 Q 的话挂在 `n_` 下——按 id 前缀分配嘴，会把台词安错人。`tools/character_anatomy_check.py` 会把四个档案的 `speakerKey` 与所有已发行脚本里的说话人对账：多出一个没人有脸的说话人，闸门就红。
+
+### 深蓝帆布书包：一层布，不是一个立方体
+
+以前是 `builder.AddBox` 加两片 quad、挂髋骨，注释写着"书包是场景里的另一个物体"，而场景里那个是 `PrototypeSceneBootstrap` 手摆的 `PrimitiveType.Cube`，显示名叫「书包（占位）」。现在：
+
+* 它是**一个新的材质面** `CharacterSurface.Bag`（`Accent` 挪到 5，submesh 顺序仍等于枚举顺序）。必须是一个面，因为贴图是**乘**上去的、不是染上去的——"深蓝"只能是一种材质色；`char_coat` 那张纸继续共用，因为纸是纸、染是染（`texture_forge.py` 的铺满检查因此从"按材质分组"改成"按纸分组"，一张纸两块染是省下的一行像素，不是一个洞）。色值 `#27344F` 存在 `CharacterSkinPalette.ProtagonistBag`，只有主角拿得到：别的角色 `palette.Bag == default` → 不生成材质 → 不生成几何。
+* 几何是** taper 的两只箱 + 一根封顶的管子当袋口 + 悬空的翻盖（离布面几毫米，这个缝隙就是"盖在开口上"与"粘上的盖子"的全部区别）+ 前袋与它的缝线 + 底部 + 提手 + 两根压在肩上的背带**。背带是 `Chest`/`Shoulder_*` 混合权重：绑髋的包在躯干转动时不动，看起来像带子被锯断。
+* 提手的高度由 `SkinnedFigureFactory.BagHandleRestPosition(p)` 给出，几何与检查都读这一行；`tools/character_anatomy_check.py` 用 `gait_check` 的同一套手臂长度算出"不弯腰能碰到"的包络（0.55 × 臂长），四个身形逐一量过：主角 0.215 m 对 0.292 m。
+* 交互物 `schoolbag` 不再是场景里的方块，而是一个**跟着玩家走的触发框**，位置从同一行 `BagHandleRestPosition` 推出来（角色挂在胶囊中心下方 1 m，这个偏移写在 `BagVolumeLocalPosition()` 里）。手写数字第一次就偏了 12 cm——比整个包还宽。
+
+### 高高的讲台，与立在它上面的三角尺
+
+`ClassroomBuilder.BuildPodium` 原本只有 `Body` + `Top` + 一本书。`podium.height`（1.02 m）继续是**台面**的唯一数字（所有镜头与可读性闸门量的都是它），"高"改由立在它上面的东西给：横梁、立柱、粉笔槽、两根**什么都不承重的壁柱**、底座阴影缝、以及一级 160 mm 的台基。
+
+三角尺是真的 30-60-90：斜边 300 mm，短边正好是斜边的一半，长边写为 `hypotenuse * 0.8660254f`。它由三条**够厚的边条**构成——一个三角尺看得见的部分本来就是外缘与内孔之间那一圈，三条厚边条留下的正是这个，既不是实心三角也不是铁框——加上长边上五道 3 mm 刻度（没有刻度它只是"一个三角形"）。它按 `SetSquareLeanDegrees = 12°` 向后仰着靠在横梁上：6 mm 厚的板直立在斜台面上，是玩家脑子里会倒的东西。`SetSquareSize`/`SetSquareRestPosition` 是唯一的出处：Q 的转头角度（`SetSquareYawFromQ`）与 inspect 触发框都从它们算，剧本那句「Q看向讲台上的三角尺」第一次有了几何。
+
+### 后现代那几笔
+
+不做整个房间的翻新（那需要一个风格决定，是 Owner 的），只在这个角落放三个可检查的手法：
+
+1. **不承重的装饰**：壁柱凸出 14 mm、上下都不到顶，纯粹给正面一个竖向节奏——扁平着色里"家具"和"立面"的差别就是有没有可分解的竖线。
+2. **错位的材料**：台基的踏步铺 `SurfaceRole.Paper`，也就是课桌上练习本用的方格纸。把一种材料从它的语境里搬到另一处、而它的意义还在——这个房间本来就是它画在上面的那张纸。
+3. **把版式露出来**：横梁上角是套准十字与色条（`Chalk`），横梁底下一条裁切线。印刷品才有这些东西，教室没有；讲台于是被当作"排过版的版面"而不是"打好的家具"展示。
+
+`Set Square Tick` 从 1.5 mm 改到 3 mm、色条从 6 mm 改到 26 mm，都是被 `tools/detail_legibility_check.py` 逼的：它有一条比"三像素"更狠的规则——**在房间里任何机位都到不了 1 px 的几何是白花的三角形**。看不见的细节不是克制。
+
+### 这一轮的闸门
+
+`tools/character_anatomy_check.py`（+ `tests/ci/test_character_anatomy.py`，12 条）静态重放 `BeginSurface`/`BeginUvRegion` 的顺序。它抓到两个我本来会提交的东西：`Bag` 区块写在 `Coat` 面之下（`BeginUvRegion` 在运行时会抛，症状却是"袖子长了张脸"），以及 `Buttons` 其实是 `Shirt` 面的区块、所以带扣不能自成一个 accent 面。它也钉住：脸部骨头的静止位置必须用 `headLength`/`headRadius`（手指用 `hand`）表达、不能用米；`BuildBag` 不许再退回髋骨；四份脸谱必须真的互不相同（12 个字段里相同多于 3 个就失败）；讲台上的三角尺与触发框必须同源。
+
+`tools/texture_forge.py --audit` 现在按**纸**而不是按材质检查铺满，`char_coat` 从 6 块变 7 块；`tools/character_detail_budget.py` 与九个视觉闸门全绿，`python3 -m unittest discover -s tests/ci` 在写这一节时是 320 条通过。仍然没有任何一条是 Unity 里看过的：蒙皮权重、翻页式平面、以及"这样好不好看"，都还是 Owner 的判定。

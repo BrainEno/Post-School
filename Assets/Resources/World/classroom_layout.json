@@ -28,15 +28,15 @@
     "entryPath": [
       {
         "x": -4.5,
-        "z": 10.95
+        "y": 10.95
       },
       {
         "x": -2.0,
-        "z": 10.86
+        "y": 10.86
       },
       {
         "x": 0.0,
-        "z": 10.74
+        "y": 10.74
       }
     ],
     "stand": {
@@ -152,7 +152,7 @@
     "treatment": "curtain",
     "curtainTop": 3.42,
     "curtainBottom": 0.0,
-    "curtainWidth": 10.6,
+    "curtainWidth": 12.4,
     "curtainCenterAlong": 6.2,
     "fullHeightThreshold": 0.05
   },
@@ -176,6 +176,14 @@
     ],
     "roomFloorAboveStreet": 4.2
   },
+  "dialogueShot": {
+    "fov": 34.0,
+    "headMetres": 0.25,
+    "headPixels": 340.0,
+    "frameHeight": 1080.0,
+    "lateral": 0.42,
+    "raise": 0.06
+  },
   "laundry": {
     "lineZ": -14.4,
     "lineY": 1.0,
@@ -191,5 +199,124 @@
       "dress",
       "towel"
     ]
-  }
+  },
+  "legibility": {
+    "note": "Marks that stay thinner than three pixels on the play camera, and the authored shot that pays for each one. detail_legibility_check.py refuses a thin mark that is not listed here, and refuses an entry whose shot no longer makes the mark legible, so the ledger cannot rot into a list of excuses. Sizes are written in millimetres because that is the number the builder owns, and the tool re-reads the box and fails if the two disagree. \"exemptions\" is the room's half; \"characterRegions\" is the same ledger for the atlas blocks on a figure, measured by tools/character_detail_budget.py. That one is empty right now, which is a result and not an omission: the thinnest ink on the cast (the strand pass on hair) already clears three pixels in the dialogue portrait on its own, so nothing owes a framing that has to pay for it.",
+    "exemptions": [
+      {
+        "name": "Chalk Line Bottom",
+        "sizeMillimetres": 18.0,
+        "shot": "board_and_podium",
+        "why": "A chalk stroke on a board is 8-18 mm wide in life, and the board shot frames it at 3.3 m where 1 px is 3.1 mm: 5.9 px of chalk, measured. Thickening it for the play camera would draw a border, not a stroke."
+      },
+      {
+        "name": "Chalk Line Top",
+        "sizeMillimetres": 18.0,
+        "shot": "board_and_podium",
+        "why": "Same stroke, same shot, same arithmetic. Four lines, one reason, and the reason written per line, because the gate checks per line and an excuse nobody can read is not a decision."
+      },
+      {
+        "name": "Chalk Line Left",
+        "sizeMillimetres": 18.0,
+        "shot": "board_and_podium",
+        "why": "The vertical pair of the frame: 4.5 px through the shot at its widened 54 deg fov, 2.3 px on the follow camera, which is exactly the trade an authored shot exists to make. At 45 deg these two lines were outside the picture, and the exemption was a claim about a camera that never showed them."
+      },
+      {
+        "name": "Chalk Line Right",
+        "sizeMillimetres": 18.0,
+        "shot": "board_and_podium",
+        "why": "The last side of the same frame. If a retune thickens the chalk lines for the play camera, this entry has to go, and the gate says so: an exemption for a mark that is already legible is a stale one."
+      },
+      {
+        "name": "Chalk Stick A",
+        "sizeMillimetres": 22.0,
+        "shot": "board_and_podium",
+        "why": "A whole stick of chalk is about 22 mm across and 160 mm long, and the shot reads it at 6.9 px. It lies on the tray, which is only legible from the board shot; making it fatter to please the play camera would put a rolling pin on the ledge."
+      },
+      {
+        "name": "Register Ribbon",
+        "sizeMillimetres": 16.0,
+        "shot": "podium_register",
+        "why": "A ribbon marker is 10-16 mm wide in life, and podium_register measures it at 19 px against 2.0 px on the play camera. That pair is the whole argument: the fix for a 2 px ribbon is not a 2 cm ribbon, it is the shot that already exists. (The number was 4.7 px until the gate learned to resolve the podium group, which is what a measured bound is worth.)"
+      },
+      {
+        "name": "Chalk Stick B",
+        "sizeMillimetres": 20.0,
+        "shot": "board_and_podium",
+        "why": "The broken half, authored 2 mm smaller than the whole stick on purpose: at six and a half pixels the size difference is the only thing that says broken, so the thinness is load-bearing and the shot is what shows it."
+      }
+    ],
+    "characterRegions": []
+  },
+
+  "shots": [
+    {
+      "id": "board_and_podium",
+      "subject": "blackboard",
+      "fov": 54.0,
+      "note": "The room's authority end: the board, its chalk lines and the erase ghosting, from three metres in front of it. The free camera never comes this far forward, so on the follow camera every mark on this wall is at most one pixel wide. The fov is 54 and not 45 because of a second obligation this shot has taken on: the legibility ledger excuses the board's 18 mm chalk frame as noise on the play camera on the strength of this framing containing it, and at 45 the side lines fell outside the picture. detail_legibility_check now checks the claim instead of trusting it.",
+      "camera": {
+        "x": 0.0,
+        "y": 1.62,
+        "z": 8.2
+      },
+      "volume": {
+        "minX": -1.5,
+        "maxX": 1.5,
+        "minZ": 5.0,
+        "maxZ": 7.0
+      }
+    },
+    {
+      "id": "podium_register",
+      "subject": "podium",
+      "fov": 40.0,
+      "note": "The podium top from the teacher's own side, at 1.6 m: the register is the object the scene is about, and it is 10 mm details on a wood top.",
+      "camera": {
+        "x": 1.45,
+        "y": 1.42,
+        "z": 10.35
+      },
+      "volume": {
+        "minX": -1.5,
+        "maxX": 1.5,
+        "minZ": 7.6,
+        "maxZ": 8.6
+      }
+    },
+    {
+      "id": "window_bay",
+      "subject": "window:window_west_south",
+      "fov": 45.0,
+      "note": "The dusk bay: the curtained window and the wall's hatch band, from the floor between the last desk column and the protagonist's desk.",
+      "camera": {
+        "x": -2.6,
+        "y": 1.5,
+        "z": 1.2
+      },
+      "volume": {
+        "minX": 1.6,
+        "maxX": 3.2,
+        "minZ": 0.2,
+        "maxZ": 2.0
+      }
+    },
+    {
+      "id": "curtain_drop",
+      "subject": "curtain",
+      "fov": 46.0,
+      "note": "The missing wall. Raised over the player on purpose: a low camera inside this volume would be inside the player's own capsule, and the fold cords are only readable from in front of them.",
+      "camera": {
+        "x": 0.0,
+        "y": 2.35,
+        "z": -1.9
+      },
+      "volume": {
+        "minX": -1.5,
+        "maxX": 1.5,
+        "minZ": -2.6,
+        "maxZ": -1.4
+      }
+    }
+  ]
 }

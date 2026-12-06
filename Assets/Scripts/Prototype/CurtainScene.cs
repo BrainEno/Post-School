@@ -292,7 +292,10 @@ namespace PostSchool.Prototype
 
             // The fall itself: root position from the doorway down to the lid. The pose supplies the
             // body; this supplies the six metres. Gravity, not an ease — an ease makes it a lift.
-            Vector3 from = _protagonist != null ? _protagonist.BasePosition : landing + Vector3.up * drop;
+            // The start is the figure's world position: the base position is in the parent (the
+            // character controller) space, and using it as a world point started the body at the
+            // world origin instead of at the curtain.
+            Vector3 from = _protagonist != null ? _protagonist.WorldPosition : landing + Vector3.up * drop;
             float flight = Mathf.Max(0.35f, clip.Duration * 0.42f);
             float elapsed = 0f;
 

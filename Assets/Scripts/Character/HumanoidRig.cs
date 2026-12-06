@@ -27,6 +27,23 @@ namespace PostSchool.Character
         public const string ShinRight = "Shin_R";
         public const string FootRight = "Foot_R";
 
+        // The face and the hands. These exist for one reason: the dialogue scene holds a figure's face at
+        // 300+ px on screen, and a face whose every feature is a painted mark cannot act. A brow that does
+        // not move, eyes that do not aim and a jaw that never opens is a corpse with good texture work --
+        // which is the exact failure the reference game in this project's brief avoids by animating a very
+        // small number of shapes very precisely. Seven bones is that number: two eyes, two lids, a jaw,
+        // and one lobe of fingers per hand.
+        public const string Jaw = "Jaw";
+        public const string EyeLeft = "Eye_L";
+        public const string EyeRight = "Eye_R";
+        public const string LidLeft = "Lid_L";
+        public const string LidRight = "Lid_R";
+        public const string FingersLeft = "Fingers_L";
+        public const string FingersRight = "Fingers_R";
+
+        /// <summary>Bones a pose may leave alone: the face and hands, which only some clips animate.</summary>
+        public static readonly string[] Facial = { Jaw, EyeLeft, EyeRight, LidLeft, LidRight };
+
         /// <summary>Root-to-leaf order. A skeleton is built in exactly this order.</summary>
         public static readonly string[] All =
         {
@@ -35,8 +52,9 @@ namespace PostSchool.Character
             Chest,
             Neck,
             Head,
-            ShoulderLeft, UpperArmLeft, ForearmLeft, HandLeft,
-            ShoulderRight, UpperArmRight, ForearmRight, HandRight,
+            Jaw, EyeLeft, EyeRight, LidLeft, LidRight,
+            ShoulderLeft, UpperArmLeft, ForearmLeft, HandLeft, FingersLeft,
+            ShoulderRight, UpperArmRight, ForearmRight, HandRight, FingersRight,
             ThighLeft, ShinLeft, FootLeft,
             ThighRight, ShinRight, FootRight,
         };
@@ -65,6 +83,13 @@ namespace PostSchool.Character
                 case ShinRight: return ThighRight;
                 case FootLeft: return ShinLeft;
                 case FootRight: return ShinRight;
+                case Jaw:
+                case EyeLeft:
+                case EyeRight:
+                case LidLeft:
+                case LidRight: return Head;
+                case FingersLeft: return HandLeft;
+                case FingersRight: return HandRight;
                 default: throw new ArgumentOutOfRangeException(nameof(bone), bone, "Unknown humanoid bone.");
             }
         }
@@ -112,6 +137,17 @@ namespace PostSchool.Character
 
         /// <summary>Knee to ankle. The foot bone is the ankle joint; the sole hangs ankleHeight below it.</summary>
         public Vector3 foot = new Vector3(0f, -0.39f, 0f);
+
+        /// <summary>
+        /// Hip joint to ankle with the leg straight: the two segment offsets that hang below the thigh
+        /// bone. A gait's stride, its step length and the pelvis dip that keeps the planted foot on the
+        /// floor are all derived from this, so a figure with shorter legs takes shorter steps at the same
+        /// authored angles instead of floating or sliding.
+        /// </summary>
+        public float LegLength => Mathf.Abs(shin.y) + Mathf.Abs(foot.y);
+
+        /// <summary>Shoulder to wrist. The arm swing a gait authors is measured in pixels with this.</summary>
+        public float ArmLength => Mathf.Abs(forearm.y) + Mathf.Abs(hand.y);
 
         /// <summary>Chin-to-crown length. This is the unit a "7 heads tall" figure is measured in.</summary>
         public float headLength = 0.245f;
@@ -297,6 +333,25 @@ namespace PostSchool.Character
                 case HumanoidBones.ShinRight: return shin;
                 case HumanoidBones.FootLeft:
                 case HumanoidBones.FootRight: return foot;
+
+                // Derived, never authored: see the note on these cases. `headRadius` and `headLength` are
+                // the two numbers a figure's skull already carries, so a jaw that sits right on N sits
+                // right on B's smaller skull without anyone re-typing a constant.
+                case HumanoidBones.Jaw: return new Vector3(0f, -headLength * 0.30f, headRadius * 0.16f);
+                case HumanoidBones.EyeLeft: return new Vector3(-headRadius * 0.36f, -headLength * 0.02f, headRadius * 0.70f);
+                case HumanoidBones.EyeRight: return new Vector3(headRadius * 0.36f, -headLength * 0.02f, headRadius * 0.70f);
+                case HumanoidBones.LidLeft: return new Vector3(-headRadius * 0.36f, headLength * 0.055f, headRadius * 0.74f);
+                case HumanoidBones.LidRight: return new Vector3(headRadius * 0.36f, headLength * 0.055f, headRadius * 0.74f);
+                // The fingers hang off the wrist by a fraction of the hand they belong to, for the same
+                // reason the eyes do: Q's hands are smaller than the protagonist's, and a knuckle placed 62
+                // mm below a wrist in metres is a knuckle that floats 4 mm off one figure's palm and buries
+                // itself in another's. hand.y is the palm's own length, and 0.42 of it is where a finger
+                // row starts. The x is zero on both sides because the spread of the fan is the mesh's
+                // business -- three planes at 13 degrees each -- and a bone that also splayed would make the
+                // two rotations impossible to reason about separately.
+                case HumanoidBones.FingersLeft:
+                case HumanoidBones.FingersRight:
+                    return new Vector3(0f, -Mathf.Abs(hand.y) * 0.42f, Mathf.Abs(hand.y) * 0.10f);
                 default: throw new ArgumentOutOfRangeException(nameof(bone), bone, "Unknown humanoid bone.");
             }
         }
@@ -381,7 +436,12 @@ namespace PostSchool.Character
             return true;
         }
 
-        /// <summary>Distance between the two shoulder joints.</summary>
+        /// <summary>
+        /// Shoulder span, deltoid to deltoid: the two shoulder joints plus the offset each upper arm
+        /// hangs out from them (0.406 m for the protagonist, 0.320 m for N). The distance between the
+        /// shoulder joints alone is <c>shoulder.x * 2f</c> — a different number answering a different
+        /// question, and the proportion notes in this file and in docs/CLASSROOM_ART.md quote the span.
+        /// </summary>
         public float ShoulderWidth => shoulder.x * 2f + upperArm.x * 2f;
     }
 

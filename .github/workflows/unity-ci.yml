@@ -38,6 +38,94 @@ jobs:
         # not collected by discover. tests/ci/test_ci_ran_everything.py guards that.
         run: python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 
+      - name: Check the paper-world sheets the room and the cast wear
+        # Assets/Resources/Art/*.png are not downloaded and not hand-drawn in an external editor: they are
+        # painted by this script from ClassroomArtPalette, and the audit re-reads the committed bytes. It
+        # checks the properties the art direction cares about -- hard edges, a tint-neutral mean so the
+        # palette stays the source of truth for hue, ink that actually reads -- and that the binding in
+        # WorldSurfaceLibrary.SheetResource is the binding the forge reasons about. Since stage 3 the same
+        # command also audits the character atlas: the four char_* pages, the cell rects in
+        # CharacterUvAtlas.cs, and the parts in SkinnedFigureFactory that claim them. Byte-for-byte
+        # reproducibility is deliberately not gated: numpy's float64 rounding is not something a hosted
+        # runner and a sandbox should be argued over in CI.
+        run: python3 tools/texture_forge.py --audit
+
+      - name: Check the dialogue portrait keeps its promise
+        # The portrait shot is data plus arithmetic, so the head being framed is measured against the head
+        # the rig builds, at the release target, before anyone opens Unity. Stdlib only.
+        run: python3 tools/portrait_framing_check.py --height 1080
+
+      - name: Check the authored exploration shots
+        # Stage 1's other half: four fixed cameras in classroom_layout.json. A fixed shot is the only thing
+        # in this project that buys the painted detail back some distance to be seen in, so each one is
+        # measured against the follow camera it replaces -- and a shot that shows its subject at the same
+        # size or smaller is refused, because "composed" is not a claim a sandbox can check and "closer" is.
+        # Placement, trigger floors and the JSON-vs-C# field table are checked in the same pass. Stdlib only.
+        run: python3 tools/fixed_shot_check.py --height 1080
+
+      - name: Check the authored gaits
+        # One walk per character, and the walk has to carry its own speed: stride over cadence against the
+        # rig's leg length is the ground speed the feet actually cover, and any difference from the claimed
+        # speed is the distance they slide. Also checks the cast's walks differ in pixels at the follow
+        # camera's distance, that the protagonist's arm swing stays under the brief's cap, and that the
+        # planted sole is on the floor. Stdlib only.
+        run: python3 tools/gait_check.py
+
+      - name: Check the character atlas and what each block is worth
+        # Stage 3's other half. The sheets are only as good as the UVs that reach them: the forge's audit
+        # (previous step) re-reads the four char_* pages and refuses a block whose ink is missing, flat, or
+        # shared with a neighbour, and this gate turns the same cell rects into pixels: what a weave on a
+        # sleeve is worth at the closest camera that can actually see a sleeve. A
+        # treatment thinner than 3 px has to be registered in classroom_layout.json's character ledger with
+        # a framing that pays for it, exactly like the room's thin marks. numpy only, which the step above
+        # already installs.
+        run: python3 tools/character_detail_budget.py --height 1080
+
+      - name: Check the cast's face, hands and what they carry
+        # The 3D cast grew seven bones this round (jaw, two eyes, two lids, two hands) and a backpack that
+        # is a surface of its own. None of it can be looked at here: what a sandbox can do is read the C#
+        # and re-measure the claims -- every bone hung off the right parent and placed in head-lengths or
+        # hand-lengths rather than metres, every UV region written under the surface whose sheet it wears
+        # (the mistake the atlas refuses at runtime and nobody would notice until a sleeve wore a face),
+        # the bag hanging off the shoulders it is strapped to, the handle inside the arm's reach, and the
+        # four face profiles being four schedules whose speakers exist in the shipped dialogue files.
+        run: python3 tools/character_anatomy_check.py --verbose
+
+      - name: Check that authored detail survives the play camera
+        # Every Box(...)/Part(...) size in ClassroomBuilder.cs projected through the camera the game
+        # actually plays with, at the release target. A mark under one pixel is not detail, and no C#
+        # test can notice: the failure is about framing and target size, not about geometry. Stdlib
+        # only, so it needs nothing installed.
+        run: python3 tools/detail_legibility_check.py --height 1080
+
+      - name: Check the campus shell against its own drawing
+        # The room's gate stops at the classroom walls, and everything outside them -- the fins, the window
+        # bands, the lifted slab, the gate, the pavement ruling -- has only ever had a picture as evidence.
+        # This is the shell's pixel gate: every mark `CampusShellBuilder` creates is derived once, in
+        # tools/shell_model.py, and measured against four audiences with finite pixel budgets: the follow
+        # camera, the four authored fixed shots (which only count for what falls inside the frame), the four
+        # perspectives on the sheet, and the site plan at its declared scale. A family that only the drawing
+        # resolves has to be registered in campus_shell.json's own ledger with the millimetres the model
+        # measures; a family nothing resolves has to cite the impossibility that says it is meant to vanish.
+        # Both are re-checked every run, so neither ledger can go stale the way an unwatched one does. Stdlib
+        # only -- the geometry is read from the same JSON the builder reads, never from a copy.
+        run: python3 tools/shell_legibility_check.py --height 1080
+
+      - name: Check the dialogue panel's own box
+        # The defect this gates was in the owner's screenshot: the first line of a node was cut in half by
+        # the panel's top edge. The line pitch comes from the vendored face's vertical metrics and the
+        # rect from the factory's anchors, both recomputed here -- a clip that only shows up at 566 px
+        # tall has to fail at 566 px, so this is a gate and not a comment. Stdlib only.
+        run: python3 tools/dialogue_panel_check.py
+
+      - name: Check the licensed font is still the licensed font
+        # The UI now ships a real Chinese text face, so the licence is a build input: the vendored file has
+        # to be the bytes upstream published (sha256), licence text present and unmodified, the fsType bit
+        # installable-embedded, the name records free of残留 trademark strings, and the CJK coverage the
+        # shipped dialogue actually needs. fontTools is deliberately not a dependency; tools/ttf_read.py is
+        # a stdlib reader verified against it.
+        run: python3 tools/font_provenance_check.py
+
   editmode-tests:
     name: EditMode tests (local Windows Unity 6000.3.29f1)
     env:
@@ -127,6 +215,39 @@ jobs:
           if ($unityExit -ne 0 -or $run.result -ne 'Passed' -or [int]$run.failed -gt 0) {
             if (Test-Path $log) { Get-Content $log -Tail 200 }
             exit 1
+          }
+
+      - name: Report failing EditMode tests as check annotations
+        # Reporting only. This step never changes the job's conclusion: it re-reads the NUnit XML
+        # the test step already wrote and turns each failed test case into a check annotation, so
+        # the failing test names are visible on the run itself instead of only inside a zip
+        # artifact. continue-on-error keeps it from touching the exit code.
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $results = Join-Path $env:RUNNER_TEMP 'unity-editmode-results.xml'
+          if (-not (Test-Path $results)) {
+            "No Unity test results at '$results'; there is nothing to report." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          [xml]$xml = Get-Content $results -Raw
+          $cases = $xml.SelectNodes('//test-case')
+          $failed = $xml.SelectNodes('//test-case[@result="Failed"]')
+          "EditMode failures: $($failed.Count) of $($cases.Count) test cases." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          foreach ($case in $failed) {
+            $messageNode = $case.SelectSingleNode('failure/message')
+            $stackNode = $case.SelectSingleNode('failure/stack-trace')
+            $message = if ($null -ne $messageNode) { $messageNode.InnerText } else { 'no failure message' }
+            $stack = if ($null -ne $stackNode) { $stackNode.InnerText } else { '' }
+            $where = ((($stack -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 2) -join ' | ').Trim()
+
+            $message = ($message -replace "`r?`n", ' ').Trim()
+            if ($message.Length -gt 400) { $message = $message.Substring(0, 400) }
+
+            "::error title=EditMode test failed::$($case.fullname) -- $message -- $where"
           }
 
       - name: Upload Unity test results and editor log
