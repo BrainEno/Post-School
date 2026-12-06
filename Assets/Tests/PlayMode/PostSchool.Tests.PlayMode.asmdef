@@ -1,0 +1,25 @@
+{
+  "name": "PostSchool.Tests.PlayMode",
+  "rootNamespace": "PostSchool.Tests.PlayMode",
+  "references": [
+    "PostSchool.Runtime",
+    "UnityEngine.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor",
+    "StandaloneWindows",
+    "StandaloneWindows64"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
