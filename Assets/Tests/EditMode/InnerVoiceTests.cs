@@ -73,7 +73,7 @@ namespace PostSchool.Tests.EditMode
             CharacterBuild build = new CharacterBuild();
             foreach (CoreAttribute attribute in (CoreAttribute[])Enum.GetValues(typeof(CoreAttribute)))
             {
-                build.TryAdjust(attribute, 4); // All at value 5, all voices speak.
+                for (int i = 0; i < 4; i++) build.TryAdjust(attribute, 1); // All at value 5, all voices speak.
             }
 
             InnerVoiceLine[] lines =
@@ -100,7 +100,7 @@ namespace PostSchool.Tests.EditMode
         public void OnlyVoicesAboveThresholdSpeak()
         {
             CharacterBuild build = new CharacterBuild();
-            build.TryAdjust(CoreAttribute.Physique, 4); // Value 5
+            for (int i = 0; i < 4; i++) build.TryAdjust(CoreAttribute.Physique, 1); // Value 5
             build.TryAdjust(CoreAttribute.Perception, 1); // Value 2
 
             InnerVoiceLine[] lines =

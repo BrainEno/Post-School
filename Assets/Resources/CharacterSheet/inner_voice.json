@@ -1,0 +1,112 @@
+{
+  "id": "inner_voice_placeholder",
+  "status": "placeholder_pending_owner_text",
+  "draftNotice": "※ 所有内心声音文本均为占位，等待作者改写与审定。",
+  "voices": [
+    {
+      "attribute": "Physique",
+      "voiceTitle": "体魄 · 身体在开口",
+      "lines": [
+        {
+          "nodeId": "q_1",
+          "minimumValue": 3,
+          "text": "心跳在加速。这不是紧张，是身体在等着被点名。"
+        },
+        {
+          "nodeId": "p_who",
+          "minimumValue": 2,
+          "text": "胃口收紧了。你认识这张脸，只是记不起在哪里。"
+        },
+        {
+          "nodeId": "q_zero",
+          "minimumValue": 4,
+          "text": "手指在发抖。零分不是考不好，是没写。"
+        }
+      ]
+    },
+    {
+      "attribute": "Psyche",
+      "voiceTitle": "精神 · 心里有人在说话",
+      "lines": [
+        {
+          "nodeId": "q_1",
+          "minimumValue": 3,
+          "text": "他关心你。或者说，他需要你关心他。"
+        },
+        {
+          "nodeId": "p_who",
+          "minimumValue": 2,
+          "text": "记不清是谁，不等于不重要。有些缺失是故意的。"
+        },
+        {
+          "nodeId": "p_zero",
+          "minimumValue": 3,
+          "text": "羞耻是热的，从脖子往上烧。你不想让他看到。"
+        }
+      ]
+    },
+    {
+      "attribute": "Intellect",
+      "voiceTitle": "智性 · 你开始整理句子",
+      "lines": [
+        {
+          "nodeId": "q_3",
+          "minimumValue": 3,
+          "text": "三个选项，两条退路，一条正路。他等你选。"
+        },
+        {
+          "nodeId": "p_who",
+          "minimumValue": 4,
+          "text": "失忆不符合生理常识，除非是主动选择的。"
+        },
+        {
+          "nodeId": "q_zero",
+          "minimumValue": 4,
+          "text": "零分需要策略。随便蒙能及格，考零分是刻意的。"
+        }
+      ]
+    },
+    {
+      "attribute": "Perception",
+      "voiceTitle": "感知 · 房间比你以为的更吵",
+      "lines": [
+        {
+          "nodeId": "q_1",
+          "minimumValue": 2,
+          "text": "他眨眼的频率比平时快。他紧张，或者在撒谎。"
+        },
+        {
+          "nodeId": "q_who_look",
+          "minimumValue": 3,
+          "text": "三角尺在讲台上。它的影子落在黑板擦旁边。"
+        },
+        {
+          "nodeId": "p_zero",
+          "minimumValue": 3,
+          "text": "Q说零分时，下唇微微向上翘了一点。不是同情，是别的什么。"
+        }
+      ]
+    },
+    {
+      "attribute": "Imagination",
+      "voiceTitle": "想象 · 另一个版本正在成形",
+      "lines": [
+        {
+          "nodeId": "q_1",
+          "minimumValue": 3,
+          "text": "你可以不是你。可以是另一个醒在这里的人。"
+        },
+        {
+          "nodeId": "p_who",
+          "minimumValue": 2,
+          "text": "也许你从来不认识Q。也许你们都在演一场戏。"
+        },
+        {
+          "nodeId": "q_zero",
+          "minimumValue": 4,
+          "text": "零分是一张白纸，而白纸上可以写任何事。"
+        }
+      ]
+    }
+  ]
+}
