@@ -34,10 +34,11 @@ namespace PostSchool.Interaction
 
         private void Awake()
         {
-            if (string.IsNullOrWhiteSpace(_propId))
-            {
-                Debug.LogError($"Inspectable '{name}' has no propId. Set a stable id so story flags can refer to it.", this);
-            }
+            // Intentionally no propId check here: Inspectables added at runtime (Q, N, Curtain Trigger,
+            // schoolbag, set_square) are configured via Configure() immediately after AddComponent(),
+            // and Configure() already throws on null/empty ids. Awake() runs before Configure() on
+            // active GameObjects, so a check here would falsely report every runtime-created Inspectable.
+            // Inspector-placed Inspectables rely on the SerializeField _propId being set by the author.
         }
 
         public void Inspect()

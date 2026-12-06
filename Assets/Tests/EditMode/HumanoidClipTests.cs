@@ -226,6 +226,92 @@ namespace PostSchool.Tests.EditMode
         }
 
         [Test]
+        public void TheIdleLeftPoseIsWeightedOnTheLeftLeg()
+        {
+            HumanoidPose pose = HumanoidPoses.IdleLeft();
+            Assert.IsTrue(pose.Validate(_skeleton, out string error), error);
+
+            // Hips shift left (negative x) and roll toward the weighted side (negative z).
+            Assert.Less(pose.RotationOf(HumanoidBones.Hips).eulerAngles.x, 180f - 0.5f,
+                "hips roll toward the weighted left leg");
+            Assert.Less(pose.RotationOf(HumanoidBones.ThighLeft).eulerAngles.x,
+                pose.RotationOf(HumanoidBones.ThighRight).eulerAngles.x,
+                "left thigh carries more of the weight than the right");
+        }
+
+        [Test]
+        public void TheIdleRightPoseIsWeightedOnTheRightLeg()
+        {
+            HumanoidPose pose = HumanoidPoses.IdleRight();
+            Assert.IsTrue(pose.Validate(_skeleton, out string error), error);
+
+            // Hips shift right (positive x) and roll toward the weighted side (positive z).
+            Assert.Less(pose.RotationOf(HumanoidBones.ThighRight).eulerAngles.x,
+                pose.RotationOf(HumanoidBones.ThighLeft).eulerAngles.x,
+                "right thigh carries more of the weight than the left");
+        }
+
+        [Test]
+        public void TheStandingIdleLeftLoopsSeamlessly()
+        {
+            HumanoidClip clip = HumanoidClips.StandingIdleLeft();
+            Assert.IsTrue(clip.Loops, "an idle that plays for minutes must loop");
+            Assert.Greater(clip.Duration, 0f);
+
+            Quaternion atStart = clip.Sample(0f).RotationOf(HumanoidBones.Head);
+            Quaternion atEnd = clip.Sample(clip.Duration).RotationOf(HumanoidBones.Head);
+            Assert.Less(Quaternion.Angle(atStart, atEnd), 1f,
+                "last pose must match the first for a clean loop");
+
+            Quaternion midway = clip.Sample(clip.Duration * 0.5f).RotationOf(HumanoidBones.Head);
+            Assert.Greater(Quaternion.Angle(atStart, midway), 1f,
+                "an idle loop must actually animate, not hold a single pose");
+        }
+
+        [Test]
+        public void TheStandingIdleRightLoopsSeamlessly()
+        {
+            HumanoidClip clip = HumanoidClips.StandingIdleRight();
+            Assert.IsTrue(clip.Loops, "an idle that plays for minutes must loop");
+            Assert.Greater(clip.Duration, 0f);
+
+            Quaternion atStart = clip.Sample(0f).RotationOf(HumanoidBones.Head);
+            Quaternion atEnd = clip.Sample(clip.Duration).RotationOf(HumanoidBones.Head);
+            Assert.Less(Quaternion.Angle(atStart, atEnd), 1f,
+                "last pose must match the first for a clean loop");
+
+            Quaternion midway = clip.Sample(clip.Duration * 0.5f).RotationOf(HumanoidBones.Head);
+            Assert.Greater(Quaternion.Angle(atStart, midway), 1f,
+                "an idle loop must actually animate, not hold a single pose");
+        }
+
+        [Test]
+        public void WalkLeftAndWalkRightAreOppositePhases()
+        {
+            HumanoidClip left = HumanoidClips.WalkLeft(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
+            HumanoidClip right = HumanoidClips.WalkRight(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
+
+            Assert.IsTrue(left.Validate(_skeleton, out string leftError), leftError);
+            Assert.IsTrue(right.Validate(_skeleton, out string rightError), rightError);
+
+            // Both must be valid clips over the same skeleton.
+            Assert.AreEqual(left.Duration, right.Duration, 0.001f,
+                "left- and right-lead cycles have the same length");
+
+            // At time zero, left has the left leg forward; right has the right leg forward.
+            float leftThighStart = left.Sample(0f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x;
+            float rightThighStart = right.Sample(0f).RotationOf(HumanoidBones.ThighRight).eulerAngles.x;
+            Assert.Less(Normalise(leftThighStart), Normalise(rightThighStart),
+                "left leads at time zero in WalkLeft");
+
+            // Half a cycle later, the lead leg is the same one that was trailing at the start.
+            float leftThighHalf = left.Sample(left.Duration * 0.5f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x;
+            float rightThighHalf = right.Sample(right.Duration * 0.5f).RotationOf(HumanoidBones.ThighRight).eulerAngles.x;
+            Assert.Greater(Normalise(leftThighHalf), Normalise(rightThighHalf),
+                "and trails half a cycle later");
+        }
+
+        [Test]
         public void PosesRejectUnknownBones()
         {
             HumanoidPose pose = new HumanoidPose().With("Tail", Vector3.zero);

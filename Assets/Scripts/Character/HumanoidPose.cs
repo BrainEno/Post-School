@@ -561,5 +561,47 @@ namespace PostSchool.Character
                 .With(HumanoidBones.ForearmLeft, new Vector3(-2f, 0f, 0f))
                 .With(HumanoidBones.ForearmRight, new Vector3(-2f, 0f, 0f));
         }
+
+        /// <summary>
+        /// Weight on the left leg: hips shift left, the right hip lifts a centimetre, the spine
+        /// curves a little toward the weighted side, and the head tilts just enough to keep the
+        /// eyes level. A waiting stance, not at attention.
+        /// </summary>
+        public static HumanoidPose IdleLeft()
+        {
+            return new HumanoidPose()
+                .With(HumanoidBones.Hips, new Vector3(-2f, 0f, -2f))
+                .With(HumanoidBones.Spine, new Vector3(2f, 0f, 2f))
+                .With(HumanoidBones.Chest, new Vector3(1f, 0f, 2f))
+                .With(HumanoidBones.Neck, new Vector3(0f, 2f, 0f))
+                .With(HumanoidBones.Head, new Vector3(0f, 4f, 0f))
+                .With(HumanoidBones.UpperArmLeft, new Vector3(-2f, 0f, 4f))
+                .With(HumanoidBones.ForearmLeft, new Vector3(-10f, 0f, 0f))
+                .With(HumanoidBones.ThighLeft, new Vector3(-2f, 0f, 2f))
+                .With(HumanoidBones.ShinLeft, new Vector3(4f, 0f, 0f))
+                .With(HumanoidBones.ThighRight, new Vector3(4f, 0f, -1f))
+                .With(HumanoidBones.ShinRight, new Vector3(-2f, 0f, 0f));
+        }
+
+        /// <summary>
+        /// Mirror of <see cref="IdleLeft"/>: weight on the right leg, left hip lifted, spine
+        /// curved the other way. The two are never played back to back without a blend --- the
+        /// shift from one weighted leg to the other is what makes standing still read as alive.
+        /// </summary>
+        public static HumanoidPose IdleRight()
+        {
+            return new HumanoidPose()
+                .With(HumanoidBones.Hips, new Vector3(2f, 0f, 2f))
+                .With(HumanoidBones.Spine, new Vector3(2f, 0f, -2f))
+                .With(HumanoidBones.Chest, new Vector3(1f, 0f, -2f))
+                .With(HumanoidBones.Neck, new Vector3(0f, -2f, 0f))
+                .With(HumanoidBones.Head, new Vector3(0f, -4f, 0f))
+                .With(HumanoidBones.UpperArmRight, new Vector3(2f, 0f, -4f))
+                .With(HumanoidBones.ForearmRight, new Vector3(-10f, 0f, 0f))
+                .With(HumanoidBones.ThighLeft, new Vector3(4f, 0f, -1f))
+                .With(HumanoidBones.ShinLeft, new Vector3(-2f, 0f, 0f))
+                .With(HumanoidBones.ThighRight, new Vector3(-2f, 0f, 2f))
+                .With(HumanoidBones.ShinRight, new Vector3(4f, 0f, 0f));
+        }
     }
 }

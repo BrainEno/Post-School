@@ -228,12 +228,6 @@
         "why": "The last side of the same frame. If a retune thickens the chalk lines for the play camera, this entry has to go, and the gate says so: an exemption for a mark that is already legible is a stale one."
       },
       {
-        "name": "Chalk Stick A",
-        "sizeMillimetres": 22.0,
-        "shot": "board_and_podium",
-        "why": "A whole stick of chalk is about 22 mm across and 160 mm long, and the shot reads it at 6.9 px. It lies on the tray, which is only legible from the board shot; making it fatter to please the play camera would put a rolling pin on the ledge."
-      },
-      {
         "name": "Register Ribbon",
         "sizeMillimetres": 16.0,
         "shot": "podium_register",
@@ -248,7 +242,6 @@
     ],
     "characterRegions": []
   },
-
   "shots": [
     {
       "id": "board_and_podium",
@@ -309,7 +302,7 @@
       "camera": {
         "x": 0.0,
         "y": 2.35,
-        "z": -1.9
+        "z": -4.0
       },
       "volume": {
         "minX": -1.5,

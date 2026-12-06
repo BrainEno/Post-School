@@ -4,12 +4,15 @@ namespace PostSchool.Core
 {
     /// <summary>
     /// A simple, readable follow camera for the first prototype. It keeps a fixed offset from the
-    /// target and smooths position with frame-rate-independent damping. Final framing is not decided yet.
+    /// target and smooths position with frame-rate-independent damping. The offset sits near eye level
+    /// (1.75 m up) and a few metres behind (4.2 m) so the player's full body reads clearly at the
+    /// distances this room is played at; the old 6 m / 8 m offset made the figure tiny and the view
+    /// look down from above.
     /// </summary>
     public sealed class FollowCamera : MonoBehaviour
     {
         [SerializeField] private Transform _target;
-        [SerializeField] private Vector3 _offset = new Vector3(0f, 6f, -8f);
+        [SerializeField] private Vector3 _offset = new Vector3(0f, 1.75f, -4.2f);
         [SerializeField] private Vector3 _lookAtOffset = new Vector3(0f, 1.2f, 0f);
         [SerializeField, Min(0f)] private float _followSharpness = 8f;
 

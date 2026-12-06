@@ -79,6 +79,8 @@ namespace PostSchool.Prototype
         private HumanoidAnimator _teacherAnimator;
         private HumanoidClip _wakeClip;
         private HumanoidClip _idleClip;
+        private HumanoidClip _idleLeftClip;
+        private HumanoidClip _idleRightClip;
         private HumanoidClip _qIdleClip;
         private HumanoidClip _qTurnClip;
         private HumanoidClip _qAwayClip;
@@ -859,6 +861,8 @@ namespace PostSchool.Prototype
 
             _wakeClip = HumanoidClips.WakeFromDesk();
             _idleClip = HumanoidClips.StandingIdle();
+            _idleLeftClip = HumanoidClips.StandingIdleLeft();
+            _idleRightClip = HumanoidClips.StandingIdleRight();
             _qIdleClip = HumanoidClips.ClassmateIdle();
             _qTurnClip = HumanoidClips.ClassmateTurnBeat();
             _qAwayClip = HumanoidClips.ClassmateAwayBeat();
@@ -874,7 +878,7 @@ namespace PostSchool.Prototype
             // the later out-parameters unassigned, and C# refuses to read an out variable a short
             // circuit skipped (CS0165). One loop over the clips, and the error names the clip that
             // broke, which is what you want when a bone name is wrong.
-            HumanoidClip[] clips = { _wakeClip, _idleClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip, _qWalkClip, _protagonistWalkClip };
+            HumanoidClip[] clips = { _wakeClip, _idleClip, _idleLeftClip, _idleRightClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip, _qWalkClip, _protagonistWalkClip };
             foreach (HumanoidClip clip in clips)
             {
                 if (clip == null)
@@ -921,6 +925,7 @@ namespace PostSchool.Prototype
             // one across the room both plant their feet. Idle is the fallback clip when the body stops.
             _playerGait = player.AddComponent<GaitPlayer>();
             _playerGait.Configure(_protagonistAnimator, _playerMovement, _protagonistWalkClip, _idleClip,
+                _idleLeftClip, _idleRightClip,
                 protagonistGait.GroundSpeed(HumanoidProportions.Protagonist().LegLength));
             _playerInteractor = player.AddComponent<PlayerInteractor>();
             _playerInteractor.enabled = false;
