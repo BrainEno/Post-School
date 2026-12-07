@@ -925,7 +925,6 @@ namespace PostSchool.Prototype
             // one across the room both plant their feet. Idle is the fallback clip when the body stops.
             _playerGait = player.AddComponent<GaitPlayer>();
             _playerGait.Configure(_protagonistAnimator, _playerMovement, _protagonistWalkClip, _idleClip,
-                _idleLeftClip, _idleRightClip,
                 protagonistGait.GroundSpeed(HumanoidProportions.Protagonist().LegLength));
             _playerInteractor = player.AddComponent<PlayerInteractor>();
             _playerInteractor.enabled = false;
