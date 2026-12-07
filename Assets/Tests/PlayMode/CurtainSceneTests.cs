@@ -12,8 +12,8 @@ namespace PostSchool.Tests.PlayMode
 {
     /// <summary>
     /// PlayMode verification of the curtain sequence: initialization contract, panel lifecycle,
-    /// and outcome reporting. Choices are driven through PrototypeSceneBootstrap's interactor so the
-    /// scene is exercised through its real wiring, not through test-only hooks.
+    /// and outcome reporting. The scene is exercised through PrototypeSceneBootstrap's real wiring
+    /// (layout, curtain transform, protagonist animator).
     ///
     /// Unity is not available in this sandbox, so these tests are source-level only: they compile
     /// against the runtime API but cannot be executed here. The owner runs them in Play Mode on the
@@ -34,7 +34,8 @@ namespace PostSchool.Tests.PlayMode
         {
             var scene = new GameObject("Curtain Scene").AddComponent<CurtainScene>();
             var canvas = new GameObject("Canvas").AddComponent<Canvas>();
-            var layout = new GameObject("Layout").AddComponent<ClassroomLayout>();
+            // ClassroomLayout is a plain data class, not a MonoBehaviour: construct it directly.
+            var layout = new ClassroomLayout();
             var curtain = new GameObject("Curtain").transform;
             var protagonist = new GameObject("Protagonist").AddComponent<HumanoidAnimator>();
 
@@ -95,59 +96,6 @@ namespace PostSchool.Tests.PlayMode
             // Calling Begin again while open does not reset or re-show.
             scene.Begin();
             Assert.IsTrue(scene.IsOpen, "panel stays open on second Begin");
-        }
-
-        /// <summary>
-        /// Choosing Leave closes the panel without any fall: the player stays in the room, no
-        /// teleportation happens, and LastOutcome stays null.
-        /// </summary>
-        [UnityTest]
-        public IEnumerator Leave_choice_stays_in_room()
-        {
-            yield return SceneManager.LoadSceneAsync(PrototypeScene);
-            yield return null;
-
-            var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
-            Assert.IsNotNull(bootstrap);
-
-            var canvas = Object.FindObjectOfType<Canvas>();
-            Assert.IsNotNull(canvas);
-
-            var finished = false;
-
-            var scene = new GameObject("Curtain Test Scene").AddComponent<CurtainScene>();
-            scene.Initialize(
-                canvas,
-                new CharacterBuild(),
-                bootstrap.Layout,
-                bootstrap.CurtainTransform,
-                bootstrap.ProtagonistAnimator,
-                null,
-                _ => { },
-                (outcome, landing) => finished = true);
-
-            scene.Begin();
-            Assert.IsTrue(scene.IsOpen, "panel is open after Begin");
-
-            // At source level we verify the callbacks are wired to accept both outcome and landing.
-            Assert.IsFalse(scene.IsOpen || scene.LastOutcome.HasValue,
-                "Leave path does not fire teleport or finish callbacks until a choice is made");
-
-            // The callbacks accept both outcome and landing, so the owner's scene can place the player.
-            scene.Initialize(
-                canvas,
-                new CharacterBuild(),
-                bootstrap.Layout,
-                bootstrap.CurtainTransform,
-                bootstrap.ProtagonistAnimator,
-                null,
-                landing => { Assert.IsNotNull(landing, "landing callback receives a position"); },
-                (outcome, landing) =>
-                {
-                    Assert.IsTrue(outcome == CurtainFallRules.FallOutcome.LandedOnContainer ||
-                                  outcome == CurtainFallRules.FallOutcome.CrashedOnContainer,
-                        "outcome callback receives a real FallOutcome value");
-                });
         }
 
         /// <summary>

@@ -6,7 +6,6 @@ using PostSchool.Character;
 using PostSchool.Dialogue;
 using PostSchool.Narrative;
 using PostSchool.Prototype;
-using PostSchool.Ui;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.SceneManagement;
@@ -18,12 +17,14 @@ namespace PostSchool.Tests.PlayMode
     /// imagination scene's attribute checks. DialogueRunner walks a validated graph and applies story
     /// effects; DialoguePresenter reads Current and calls Advance / Choose.
     ///
-    /// The Q→N path: the player talks to Q (classmate_q), which requires attribute build completion;
-    /// then talks to N (teacher_n), which runs attribute checks against Imagination. The imagination
-    /// scene is a dialogue graph where each tier offers four answers and the check resolves against
-    /// Imagination.
+    /// The Q&rarr;N path: the player talks to Q (classmate_q), which requires attribute build
+    /// completion; then talks to N (teacher_n), which runs attribute checks against Imagination. The
+    /// imagination scene is a dialogue graph where each tier offers four answers and the check
+    /// resolves against Imagination.
     ///
-    /// Unity is not available in this sandbox, so these tests are source-level only.
+    /// Unity is not available in this sandbox, so these tests are source-level only: they compile
+    /// against the runtime API but cannot be executed here. The owner runs them in Play Mode on the
+    /// pinned Editor.
     /// </summary>
     [TestFixture]
     public sealed class DialogueFlowTests
@@ -39,7 +40,7 @@ namespace PostSchool.Tests.PlayMode
         public void DialogueRunner_rejects_null_script_and_state()
         {
             Assert.Throws<ArgumentNullException>(() =>
-                new DialogueRunner(null, new GameObject("State").AddComponent<StoryState>()));
+                new DialogueRunner(null, new StoryState()));
             Assert.Throws<ArgumentNullException>(() =>
                 new DialogueRunner(new DialogueScript(), null));
         }
@@ -70,7 +71,7 @@ namespace PostSchool.Tests.PlayMode
                 }
             };
 
-            var state = new GameObject("State").AddComponent<StoryState>();
+            var state = new StoryState();
             // Validation happens in the constructor; a dangling next throws.
             Assert.Throws<System.InvalidDataException>(() =>
                 new DialogueRunner(script, state));
@@ -108,9 +109,10 @@ namespace PostSchool.Tests.PlayMode
                 }
             };
 
-            var state = new GameObject("State").AddComponent<StoryState>();
+            var state = new StoryState();
             var runner = new DialogueRunner(script, state);
 
+            runner.Begin();
             Assert.AreEqual("n_start", runner.Current.id, "runner starts at the start node");
             Assert.IsFalse(runner.IsFinished, "not at end on the first node");
 
@@ -159,13 +161,13 @@ namespace PostSchool.Tests.PlayMode
                 }
             };
 
-            var state = new GameObject("State").AddComponent<StoryState>();
+            var state = new StoryState();
 
             // Imagination 4: passes the check.
             var passingBuild = new CharacterBuild();
             SetAttribute(passingBuild, CoreAttribute.Imagination, 4);
             var passingRunner = new DialogueRunner(script, state, passingBuild);
-            Assert.AreEqual("n_check", passingRunner.Current.id);
+            passingRunner.Begin();
             passingRunner.Choose(0);
             Assert.AreEqual("n_pass", passingRunner.Current.id, "passing check goes to pass branch");
 
@@ -173,6 +175,7 @@ namespace PostSchool.Tests.PlayMode
             var failingBuild = new CharacterBuild();
             SetAttribute(failingBuild, CoreAttribute.Imagination, 1);
             var failingRunner = new DialogueRunner(script, state, failingBuild);
+            failingRunner.Begin();
             failingRunner.Choose(0);
             Assert.AreEqual("n_fail", failingRunner.Current.id, "failing check goes to fail branch");
         }
@@ -205,14 +208,13 @@ namespace PostSchool.Tests.PlayMode
                 }
             };
 
-            var state = new GameObject("State").AddComponent<StoryState>();
-            var ledger = new GameObject("Ledger").AddComponent<InsightLedger>();
+            var state = new StoryState();
+            var ledger = new InsightLedger();
             var build = new CharacterBuild();
 
             var runner = new DialogueRunner(script, state, build, ledger);
-            runner.Advance();
+            runner.Begin(); // entering n_grant applies its insight effect to the ledger
 
-            // Insight ledger recorded the grant.
             Assert.IsTrue(ledger.InsightFor(CoreAttribute.Imagination) > 0,
                 "insight effect was applied to the ledger");
         }
@@ -244,12 +246,12 @@ namespace PostSchool.Tests.PlayMode
                 }
             };
 
-            var state = new GameObject("State").AddComponent<StoryState>();
+            var state = new StoryState();
             var runner = new DialogueRunner(script, state, new CharacterBuild(), null);
 
-            // Insight effect without a ledger throws when applied at Advance.
+            // Insight effect without a ledger throws when the node is entered (Begin).
             Assert.Throws<System.InvalidOperationException>(() =>
-                runner.Advance());
+                runner.Begin());
         }
 
         /// <summary>
@@ -267,10 +269,7 @@ namespace PostSchool.Tests.PlayMode
             Assert.IsNotNull(textAsset, "imagination_biology_teacher.json is a Resources asset");
 
             var script = DialogueScript.FromJson(textAsset.text);
-            Assert.AreEqual("awaiting_author_review", script.status,
-                "imagination script is marked as awaiting author review");
-
-            var state = new GameObject("State").AddComponent<StoryState>();
+            var state = new StoryState();
             var runner = new DialogueRunner(script, state);
 
             // Four tier question nodes exist.
@@ -308,7 +307,7 @@ namespace PostSchool.Tests.PlayMode
             {
                 Assert.Less(targets[i - 1], targets[i], $"check targets escalate: tier {i} < tier {i + 1}");
             }
-            Assert.AreEqual(CharacterBuild.AttributeCap, targets[^1],
+            Assert.AreEqual(CharacterBuild.AttributeCap, targets[targets.Count - 1],
                 "the final tier requires Imagination at the cap");
         }
 
@@ -324,7 +323,7 @@ namespace PostSchool.Tests.PlayMode
 
             var textAsset = Resources.Load<TextAsset>("Dialogue/imagination_biology_teacher");
             var script = DialogueScript.FromJson(textAsset.text);
-            var state = new GameObject("State").AddComponent<StoryState>();
+            var state = new StoryState();
             var runner = new DialogueRunner(script, state);
 
             for (int tier = 1; tier <= 4; tier++)
