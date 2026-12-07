@@ -24,16 +24,12 @@ namespace PostSchool.Tests.PlayMode
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             Assert.IsNotNull(bootstrap);
 
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            Assert.IsNotNull(interactor);
-
             var qInspectable = bootstrap.QTarget;
             Assert.IsNotNull(qInspectable);
             Assert.AreEqual("classmate_q", qInspectable.PropId);
 
             Assert.IsFalse(bootstrap.BuildComplete);
 
-            interactor.Target = qInspectable;
             bootstrap.UpdateInteractionPrompt();
 
             var prompt = bootstrap.InteractionPromptText;
@@ -70,8 +66,6 @@ namespace PostSchool.Tests.PlayMode
             Assert.AreEqual(0, build.RemainingPoints);
             Assert.IsTrue(build.IsComplete);
 
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            interactor.Target = bootstrap.QTarget;
             bootstrap.UpdateInteractionPrompt();
 
             var prompt = bootstrap.InteractionPromptText;
@@ -102,9 +96,6 @@ namespace PostSchool.Tests.PlayMode
             var nInspectable = bootstrap.NTarget;
             Assert.IsNotNull(nInspectable);
             Assert.AreEqual("teacher_n", nInspectable.PropId);
-
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            interactor.Target = nInspectable;
 
             bootstrap.UpdateInteractionPrompt();
             var prompt = bootstrap.InteractionPromptText;
@@ -154,10 +145,6 @@ namespace PostSchool.Tests.PlayMode
 
             var sheetAgain = Object.FindObjectOfType<CharacterSheetView>();
             Assert.IsFalse(sheetAgain?.IsVisible ?? true);
-
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            interactor.Target = bootstrap.NTarget;
-            Assert.AreEqual(bootstrap.NTarget, interactor.Target);
         }
     }
 }

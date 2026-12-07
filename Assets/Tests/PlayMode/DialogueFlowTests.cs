@@ -1,8 +1,10 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using PostSchool.Character;
 using PostSchool.Dialogue;
+using PostSchool.Narrative;
 using PostSchool.Prototype;
 using PostSchool.Ui;
 using UnityEngine;
@@ -39,7 +41,7 @@ namespace PostSchool.Tests.PlayMode
             Assert.Throws<ArgumentNullException>(() =>
                 new DialogueRunner(null, new GameObject("State").AddComponent<StoryState>()));
             Assert.Throws<ArgumentNullException>(() =>
-                new DialogueRunner(ScriptableObject.CreateInstance<DialogueScript>(), null));
+                new DialogueRunner(new DialogueScript(), null));
         }
 
         /// <summary>
@@ -49,23 +51,28 @@ namespace PostSchool.Tests.PlayMode
         [Test]
         public void DialogueRunner_validates_choice_destinations()
         {
-            var script = ScriptableObject.CreateInstance<DialogueScript>();
-            script.nodes = new DialogueNode[]
+            var script = new DialogueScript
             {
-                new DialogueNode
+                id = "dangling_script",
+                status = "placeholder",
+                startNode = "start",
+                nodes = new DialogueNode[]
                 {
-                    id = "start",
-                    kind = DialogueKinds.Choice,
-                    choices = new DialogueChoice[]
+                    new DialogueNode
                     {
-                        new DialogueChoice { text = "Option A", next = "missing", effects = System.Array.Empty<string>() }
+                        id = "start",
+                        kind = DialogueKinds.Choice,
+                        choices = new DialogueChoice[]
+                        {
+                            new DialogueChoice { text = "Option A", next = "missing", effects = System.Array.Empty<string>() }
+                        }
                     }
                 }
             };
 
             var state = new GameObject("State").AddComponent<StoryState>();
             // Validation happens in the constructor; a dangling next throws.
-            Assert.Throws<System.InvalidOperationException>(() =>
+            Assert.Throws<System.InvalidDataException>(() =>
                 new DialogueRunner(script, state));
         }
 
@@ -75,39 +82,41 @@ namespace PostSchool.Tests.PlayMode
         [Test]
         public void DialogueRunner_advances_through_a_linear_graph()
         {
-            var script = ScriptableObject.CreateInstance<DialogueScript>();
-            script.id = "test_script";
-            script.status = "placeholder";
-            script.startNode = "n_start";
-            script.nodes = new DialogueNode[]
+            var script = new DialogueScript
             {
-                new DialogueNode
+                id = "test_script",
+                status = "placeholder",
+                startNode = "n_start",
+                nodes = new DialogueNode[]
                 {
-                    id = "n_start",
-                    kind = DialogueKinds.Line,
-                    presentation = DialoguePresentations.Speech,
-                    speaker = "Q",
-                    text = "Hello.",
-                    next = "n_end",
-                    effects = System.Array.Empty<string>()
-                },
-                new DialogueNode
-                {
-                    id = "n_end",
-                    kind = DialogueKinds.End,
-                    text = string.Empty
+                    new DialogueNode
+                    {
+                        id = "n_start",
+                        kind = DialogueKinds.Line,
+                        presentation = DialoguePresentations.Speech,
+                        speaker = "Q",
+                        text = "Hello.",
+                        next = "n_end",
+                        effects = System.Array.Empty<string>()
+                    },
+                    new DialogueNode
+                    {
+                        id = "n_end",
+                        kind = DialogueKinds.End,
+                        text = string.Empty
+                    }
                 }
             };
 
             var state = new GameObject("State").AddComponent<StoryState>();
             var runner = new DialogueRunner(script, state);
 
-            Assert.AreEqual("n_start", runner.CurrentNodeId, "runner starts at the start node");
-            Assert.IsFalse(runner.IsAtEnd, "not at end on the first node");
+            Assert.AreEqual("n_start", runner.Current.id, "runner starts at the start node");
+            Assert.IsFalse(runner.IsFinished, "not at end on the first node");
 
             runner.Advance();
-            Assert.AreEqual("n_end", runner.CurrentNodeId, "advanced to the end node");
-            Assert.IsTrue(runner.IsAtEnd, "at end on the final node");
+            Assert.AreEqual("n_end", runner.Current.id, "advanced to the end node");
+            Assert.IsTrue(runner.IsFinished, "at end on the final node");
         }
 
         /// <summary>
@@ -117,38 +126,37 @@ namespace PostSchool.Tests.PlayMode
         [Test]
         public void DialogueRunner_resolves_attribute_check_choice()
         {
-            var script = ScriptableObject.CreateInstance<DialogueScript>();
-            script.id = "check_script";
-            script.status = "placeholder";
-            script.startNode = "n_check";
-            script.nodes = new DialogueNode[]
+            var script = new DialogueScript
             {
-                new DialogueNode
+                id = "check_script",
+                status = "placeholder",
+                startNode = "n_check",
+                nodes = new DialogueNode[]
                 {
-                    id = "n_check",
-                    kind = DialogueKinds.Choice,
-                    presentation = DialoguePresentations.PlayerChoice,
-                    speaker = "Q",
-                    text = "Do you imagine the lesson?",
-                    next = "n_pass",
-                    failureNext = "n_fail",
-                    checkAttribute = "Imagination",
-                    minimumValue = 3,
-                    choices = new DialogueChoice[]
+                    new DialogueNode
                     {
-                        new DialogueChoice
+                        id = "n_check",
+                        kind = DialogueKinds.Choice,
+                        presentation = DialoguePresentations.PlayerChoice,
+                        speaker = "Q",
+                        text = "Do you imagine the lesson?",
+                        next = "n_pass",
+                        choices = new DialogueChoice[]
                         {
-                            text = "Yes, I hold the fantasy.",
-                            next = "n_pass",
-                            failureNext = "n_fail",
-                            checkAttribute = "Imagination",
-                            minimumValue = 3,
-                            effects = System.Array.Empty<string>()
+                            new DialogueChoice
+                            {
+                                text = "Yes, I hold the fantasy.",
+                                next = "n_pass",
+                                failureNext = "n_fail",
+                                checkAttribute = "Imagination",
+                                minimumValue = 3,
+                                effects = System.Array.Empty<string>()
+                            }
                         }
-                    }
-                },
-                new DialogueNode { id = "n_pass", kind = DialogueKinds.Line, text = "Passed.", effects = System.Array.Empty<string>() },
-                new DialogueNode { id = "n_fail", kind = DialogueKinds.Line, text = "Failed.", effects = System.Array.Empty<string>() }
+                    },
+                    new DialogueNode { id = "n_pass", kind = DialogueKinds.Line, text = "Passed.", effects = System.Array.Empty<string>() },
+                    new DialogueNode { id = "n_fail", kind = DialogueKinds.Line, text = "Failed.", effects = System.Array.Empty<string>() }
+                }
             };
 
             var state = new GameObject("State").AddComponent<StoryState>();
@@ -157,16 +165,16 @@ namespace PostSchool.Tests.PlayMode
             var passingBuild = new CharacterBuild();
             SetAttribute(passingBuild, CoreAttribute.Imagination, 4);
             var passingRunner = new DialogueRunner(script, state, passingBuild);
-            Assert.AreEqual("n_check", passingRunner.CurrentNodeId);
+            Assert.AreEqual("n_check", passingRunner.Current.id);
             passingRunner.Choose(0);
-            Assert.AreEqual("n_pass", passingRunner.CurrentNodeId, "passing check goes to pass branch");
+            Assert.AreEqual("n_pass", passingRunner.Current.id, "passing check goes to pass branch");
 
             // Imagination 1: fails the check.
             var failingBuild = new CharacterBuild();
             SetAttribute(failingBuild, CoreAttribute.Imagination, 1);
             var failingRunner = new DialogueRunner(script, state, failingBuild);
             failingRunner.Choose(0);
-            Assert.AreEqual("n_fail", failingRunner.CurrentNodeId, "failing check goes to fail branch");
+            Assert.AreEqual("n_fail", failingRunner.Current.id, "failing check goes to fail branch");
         }
 
         /// <summary>
@@ -177,22 +185,24 @@ namespace PostSchool.Tests.PlayMode
         [Test]
         public void DialogueRunner_applies_insight_effects_through_ledger()
         {
-            var script = ScriptableObject.CreateInstance<DialogueScript>();
-            script.id = "insight_script";
-            script.status = "placeholder";
-            script.startNode = "n_grant";
-            script.nodes = new DialogueNode[]
+            var script = new DialogueScript
             {
-                new DialogueNode
+                id = "insight_script",
+                status = "placeholder",
+                startNode = "n_grant",
+                nodes = new DialogueNode[]
                 {
-                    id = "n_grant",
-                    kind = DialogueKinds.Line,
-                    speaker = "Q",
-                    text = "You gain insight.",
-                    next = "n_end",
-                    effects = new[] { "insight:Imagination:2" }
-                },
-                new DialogueNode { id = "n_end", kind = DialogueKinds.End, text = string.Empty }
+                    new DialogueNode
+                    {
+                        id = "n_grant",
+                        kind = DialogueKinds.Line,
+                        speaker = "Q",
+                        text = "You gain insight.",
+                        next = "n_end",
+                        effects = new[] { "insight:Imagination:2" }
+                    },
+                    new DialogueNode { id = "n_end", kind = DialogueKinds.End, text = string.Empty }
+                }
             };
 
             var state = new GameObject("State").AddComponent<StoryState>();
@@ -203,7 +213,7 @@ namespace PostSchool.Tests.PlayMode
             runner.Advance();
 
             // Insight ledger recorded the grant.
-            Assert.IsTrue(ledger.HasInsight(CoreAttribute.Imagination),
+            Assert.IsTrue(ledger.InsightFor(CoreAttribute.Imagination) > 0,
                 "insight effect was applied to the ledger");
         }
 
@@ -214,27 +224,32 @@ namespace PostSchool.Tests.PlayMode
         [Test]
         public void DialogueRunner_rejects_insight_without_ledger()
         {
-            var script = ScriptableObject.CreateInstance<DialogueScript>();
-            script.id = "no_ledger_script";
-            script.status = "placeholder";
-            script.startNode = "n_grant";
-            script.nodes = new DialogueNode[]
+            var script = new DialogueScript
             {
-                new DialogueNode
+                id = "no_ledger_script",
+                status = "placeholder",
+                startNode = "n_grant",
+                nodes = new DialogueNode[]
                 {
-                    id = "n_grant",
-                    kind = DialogueKinds.Line,
-                    speaker = "Q",
-                    text = "You gain insight.",
-                    next = "n_end",
-                    effects = new[] { "insight:Imagination:2" }
-                },
-                new DialogueNode { id = "n_end", kind = DialogueKinds.End, text = string.Empty }
+                    new DialogueNode
+                    {
+                        id = "n_grant",
+                        kind = DialogueKinds.Line,
+                        speaker = "Q",
+                        text = "You gain insight.",
+                        next = "n_end",
+                        effects = new[] { "insight:Imagination:2" }
+                    },
+                    new DialogueNode { id = "n_end", kind = DialogueKinds.End, text = string.Empty }
+                }
             };
 
             var state = new GameObject("State").AddComponent<StoryState>();
+            var runner = new DialogueRunner(script, state, new CharacterBuild(), null);
+
+            // Insight effect without a ledger throws when applied at Advance.
             Assert.Throws<System.InvalidOperationException>(() =>
-                new DialogueRunner(script, state, new CharacterBuild(), null));
+                runner.Advance());
         }
 
         /// <summary>
@@ -261,7 +276,7 @@ namespace PostSchool.Tests.PlayMode
             // Four tier question nodes exist.
             for (int tier = 1; tier <= 4; tier++)
             {
-                var node = script.nodes != null ? FindNode(script, $"n_r{tier}_q") : null;
+                var node = FindNode(script, $"n_r{tier}_q");
                 Assert.IsNotNull(node, $"tier {tier} question node n_r{tier}_q exists");
                 Assert.AreEqual(DialogueKinds.Choice, node.kind, $"n_r{tier}_q is a choice node");
 

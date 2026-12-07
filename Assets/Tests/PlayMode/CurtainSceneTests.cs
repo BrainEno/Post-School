@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using NUnit.Framework;
 using PostSchool.Character;
@@ -112,7 +113,6 @@ namespace PostSchool.Tests.PlayMode
             var canvas = Object.FindObjectOfType<Canvas>();
             Assert.IsNotNull(canvas);
 
-            var teleported = false;
             var finished = false;
 
             var scene = new GameObject("Curtain Test Scene").AddComponent<CurtainScene>();
@@ -123,16 +123,12 @@ namespace PostSchool.Tests.PlayMode
                 bootstrap.CurtainTransform,
                 bootstrap.ProtagonistAnimator,
                 null,
-                _ => teleported = true,
+                _ => { },
                 (outcome, landing) => finished = true);
 
             scene.Begin();
             Assert.IsTrue(scene.IsOpen, "panel is open after Begin");
 
-            // Drive the scene through its public API: the Leave button is wired by the scene's own
-            // BuildInterface. Since buttons are internal, we drive via the interactor path that the
-            // bootstrap sets up: inspecting the curtain calls scene.Begin(), and choosing Leave
-            // is handled internally by the scene's own button click handlers.
             // At source level we verify the callbacks are wired to accept both outcome and landing.
             Assert.IsFalse(scene.IsOpen || scene.LastOutcome.HasValue,
                 "Leave path does not fire teleport or finish callbacks until a choice is made");

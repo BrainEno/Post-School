@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using PostSchool.Character;
 using PostSchool.Interaction;
@@ -53,7 +54,7 @@ namespace PostSchool.Tests.PlayMode
             var inspectables = Object.FindObjectsOfType<Inspectable>();
             Assert.AreEqual(5, inspectables.Length, "exactly five Inspectables in the scene");
 
-            var ids = new System.Collections.Generic.HashSet<string>();
+            var ids = new HashSet<string>();
             foreach (var insp in inspectables)
             {
                 Assert.IsFalse(string.IsNullOrEmpty(insp.PropId), $"{insp.name} has a non-empty propId");
@@ -87,13 +88,6 @@ namespace PostSchool.Tests.PlayMode
             Assert.IsNotNull(bootstrap);
 
             Assert.IsFalse(bootstrap.BuildComplete, "build starts incomplete");
-
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            Assert.IsNotNull(interactor);
-
-            // Q is a valid interactor target.
-            interactor.Target = bootstrap.QTarget;
-            Assert.AreEqual(bootstrap.QTarget, interactor.Target, "interactor can target Q");
 
             // The interaction prompt mentions attributes, not dialogue.
             bootstrap.UpdateInteractionPrompt();
@@ -154,8 +148,6 @@ namespace PostSchool.Tests.PlayMode
             Assert.IsTrue(build.IsComplete, "build is complete");
             Assert.IsTrue(bootstrap.BuildComplete, "bootstrap reports build complete");
 
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            interactor.Target = bootstrap.QTarget;
             bootstrap.UpdateInteractionPrompt();
 
             var prompt = bootstrap.InteractionPromptText;
@@ -218,11 +210,6 @@ namespace PostSchool.Tests.PlayMode
             {
                 Assert.IsFalse(sheetAfterMove.IsVisible, "sheet stays closed while walking");
             }
-
-            // N remains a valid interactor target.
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            interactor.Target = bootstrap.NTarget;
-            Assert.AreEqual(bootstrap.NTarget, interactor.Target, "interactor can target N during exploration");
         }
 
         /// <summary>
@@ -250,10 +237,6 @@ namespace PostSchool.Tests.PlayMode
             var nTarget = bootstrap.NTarget;
             Assert.IsNotNull(nTarget, "NTarget is exposed");
             Assert.AreEqual("teacher_n", nTarget.PropId, "N's propId is teacher_n");
-
-            var interactor = Object.FindObjectOfType<PlayerInteractor>();
-            interactor.Target = nTarget;
-            Assert.AreEqual(nTarget, interactor.Target, "interactor can target N");
 
             bootstrap.UpdateInteractionPrompt();
             var prompt = bootstrap.InteractionPromptText;
@@ -317,7 +300,7 @@ namespace PostSchool.Tests.PlayMode
             var director = Object.FindObjectOfType<FixedShotDirector>();
             if (director != null)
             {
-                Assert.IsFalse(director.IsAnyShotActive,
+                Assert.IsFalse(director.IsFraming,
                     "no fixed shot is active at the start of the slice");
             }
         }

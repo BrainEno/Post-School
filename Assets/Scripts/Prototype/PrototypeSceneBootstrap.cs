@@ -143,6 +143,39 @@ namespace PostSchool.Prototype
         private bool _saveLoadFeedbackActive;
         private bool _openingSequenceActive;
 
+        /// <summary>Q's Inspectable, exposed for PlayMode tests.</summary>
+        public Inspectable QTarget => _qTarget;
+
+        /// <summary>N's Inspectable, exposed for PlayMode tests.</summary>
+        public Inspectable NTarget => _teacherTarget;
+
+        /// <summary>The character attribute build, exposed for PlayMode tests.</summary>
+        public CharacterBuild Build => _characterBuild;
+
+        /// <summary>Whether attribute allocation is complete, exposed for PlayMode tests.</summary>
+        public bool BuildComplete => _buildComplete;
+
+        /// <summary>The classroom layout, exposed for PlayMode tests.</summary>
+        public ClassroomLayout Layout => _layout;
+
+        /// <summary>The curtain transform, exposed for PlayMode tests.</summary>
+        public Transform CurtainTransform => _curtain;
+
+        /// <summary>The protagonist's animator, exposed for PlayMode tests.</summary>
+        public HumanoidAnimator ProtagonistAnimator => _protagonistAnimator;
+
+        /// <summary>Updates the interaction prompt text, exposed for PlayMode tests.</summary>
+        public void UpdateInteractionPrompt()
+        {
+            if (_interactionPrompt != null)
+            {
+                _interactionPrompt.text = _worldPaused ? string.Empty : (_buildComplete ? "对话可用" : "属性分配");
+            }
+        }
+
+        /// <summary>The current interaction prompt text, exposed for PlayMode tests.</summary>
+        public string InteractionPromptText => _interactionPrompt != null ? _interactionPrompt.text : string.Empty;
+
         private void Start()
         {
             _surfaces = new WorldSurfaceLibrary();
