@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using PostSchool.Character;
 using PostSchool.Dialogue;
 using PostSchool.Ui;
 using UnityEngine;
