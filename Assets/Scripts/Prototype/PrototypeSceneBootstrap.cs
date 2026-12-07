@@ -29,6 +29,7 @@ namespace PostSchool.Prototype
         private const string ImaginationResourcePath = "Dialogue/imagination_biology_teacher";
         private const string TeacherRevisitResourcePath = "Dialogue/classroom_teacher_n_revisit";
         private const string SheetTextResourcePath = "CharacterSheet/character_sheet_text_placeholder";
+        private const string CharacterRulesResourcePath = "Character/character_rules";
         private const string SaveFileName = "prototype-save.json";
         private const string ClassroomLayoutResourcePath = "World/classroom_layout";
 
@@ -51,6 +52,15 @@ namespace PostSchool.Prototype
         private CharacterBuild _characterBuild;
         private StoryState _storyState;
         private CharacterSheetView _characterSheet;
+
+        /// <summary>The growth dossier (C). Opens only after the creation sheet has been confirmed.</summary>
+        private CharacterDossierView _dossier;
+
+        /// <summary>Numbers and ids for skills, checks, and the experience curve. Loaded once at start.</summary>
+        private CharacterRules _rules;
+
+        /// <summary>Experience, level and skill levels. Owned here; the dossier and dialogue only read or request changes.</summary>
+        private CharacterProgression _progression;
         private DialoguePresenter _dialoguePresenter;
         private PlayerMovement _playerMovement;
         private PlayerInteractor _playerInteractor;
@@ -194,15 +204,20 @@ namespace PostSchool.Prototype
             _storyState = new StoryState();
             _storyState.FlagChanged += OnStoryFlagChanged;
             _characterBuild = new CharacterBuild();
+            _rules = LoadCharacterRules();
+            _progression = new CharacterProgression(_rules);
+            _insight = new InsightLedger();
             CharacterSheetText sheetText = LoadSheetText();
 
             Canvas canvas = PrototypeUiFactory.CreateCanvas();
             CreateInteractionPrompt(canvas.transform);
             _characterSheet = canvas.gameObject.AddComponent<CharacterSheetView>();
             _characterSheet.Initialize(canvas.transform, _characterBuild, sheetText, CompleteCharacterBuild);
+            _dossier = canvas.gameObject.AddComponent<CharacterDossierView>();
+            _dossier.Initialize(canvas.transform, _characterBuild, _progression, sheetText, CanOpenDossier, OnDossierVisibilityChanged);
             _dialoguePresenter = canvas.gameObject.AddComponent<DialoguePresenter>();
-            _openingRunner = new DialogueRunner(script, _storyState, _characterBuild);
-            _teacherRunner = new DialogueRunner(teacherScript, _storyState, _characterBuild);
+            _openingRunner = new DialogueRunner(script, _storyState, _characterBuild, null, _progression);
+            _teacherRunner = new DialogueRunner(teacherScript, _storyState, _characterBuild, null, _progression);
 
             // The imagined lesson is the only scene that pays out: it awards insight, so it needs the
             // ledger, and it is built with the same character build the attribute checks resolve against.
@@ -212,10 +227,9 @@ namespace PostSchool.Prototype
                 throw new InvalidOperationException($"Missing dialogue resource '{ImaginationResourcePath}'.");
             }
 
-            _insight = new InsightLedger();
             _imaginationRunner = new DialogueRunner(
-                DialogueScript.FromJson(imaginationAsset.text), _storyState, _characterBuild, _insight);
-            _teacherRevisitRunner = new DialogueRunner(revisitScript, _storyState, _characterBuild);
+                DialogueScript.FromJson(imaginationAsset.text), _storyState, _characterBuild, _insight, _progression);
+            _teacherRevisitRunner = new DialogueRunner(revisitScript, _storyState, _characterBuild, null, _progression);
             _dialoguePresenter.Initialize(canvas.transform, _openingRunner, PauseWorldForDialogue, HandleDialogueEnded);
 
             // After the sheet exists, so the scene has the same build object the sheet spends points on.
@@ -252,6 +266,9 @@ namespace PostSchool.Prototype
             // The paper sheet owns the screen while it is open: no prompt churn, no save shortcuts.
             if (_characterSheet != null && _characterSheet.IsVisible) return;
 
+            // The dossier owns the screen too; its own Update handles C, Esc and the allocation keys.
+            if (_dossier != null && _dossier.IsVisible) return;
+
             HandleSaveLoadShortcuts();
             if (_saveLoadFeedbackActive && Time.unscaledTime >= _temporaryPromptUntil)
             {
@@ -272,8 +289,8 @@ namespace PostSchool.Prototype
 
             Inspectable target = _playerInteractor != null ? _playerInteractor.Target : null;
             _interactionPrompt.text = target != null
-                ? $"按 E 互动：{target.DisplayName}\nF5 保存 · F9 读取"
-                : "WASD / 方向键移动 · 靠近人物或物件后按 E 互动\nF5 保存 · F9 读取";
+                ? $"按 E 互动：{target.DisplayName}\nF5 保存 · F9 读取 · C 角色档案"
+                : "WASD / 方向键移动 · 靠近人物或物件后按 E 互动\nF5 保存 · F9 读取 · C 角色档案";
         }
 
         private void OnDisable()
@@ -727,6 +744,15 @@ namespace PostSchool.Prototype
             // ResumeWorldAfterDialogue also re-enables movement, which puts the player back in control;
             // without it the panel closing would leave the room frozen (world time is still zero).
             ResumeWorldAfterDialogue();
+
+            // Experience for finishing a scene is paid once per scene; a revisit that ends pays nothing more.
+            int levelBeforeScene = _progression.Level;
+            ExperienceAward sceneAward = _progression.AwardExperience("scene:" + _activeScene, _rules.Progression.XpPerScene);
+            if (sceneAward.WasAwarded)
+            {
+                string notice = $"经验 +{sceneAward.Gained} · 本场结束。" + LevelUpNotice(levelBeforeScene);
+                ShowTemporaryPrompt(notice);
+            }
 
             // The imagining is over: the front of the room empties.
             if (_activeScene == QuizScene.ImaginedBiologyTeacher) SetImaginedTeacherVisible(false);
@@ -1303,9 +1329,9 @@ namespace PostSchool.Prototype
             {
                 // Q's questions are the prologue, and the prologue plays once. After that Q has
                 // nothing new to say in this slice, so the prompt shows the placeholder instead of
-                // starting a conversation that has already happened.
+                // starting a conversation that has already happened. Looking at him is still a check.
                 if (!_openingFinished) BeginDialogue(_dialoguePresenter, ResolveScene());
-                else ShowTemporaryPrompt("Q 已经在背知识点了。（此阶段没有新的对话。）");
+                else ShowInspection(inspectable, "Q 已经在背知识点了。（此阶段没有新的对话。）");
                 return;
             }
 
@@ -1315,8 +1341,94 @@ namespace PostSchool.Prototype
                 return;
             }
 
-            _interactionPrompt.text = inspectable.DisplayName + "\n" + inspectable.Description;
-            _temporaryPromptUntil = Time.unscaledTime + 3.5f;
+            ShowInspection(inspectable, inspectable.DisplayName + "\n" + inspectable.Description);
+        }
+
+        /// <summary>
+        /// Shows what the player sees when they examine something. The first examination of a prop pays a
+        /// little experience. If the prop has a skill check bound in the rules, the check runs now: a pass
+        /// reveals the hidden detail and writes its story flag, a failure shows only the ordinary text.
+        /// Either way the result is stated, so the player can see which skill decided what they learned.
+        /// </summary>
+        private void ShowInspection(Inspectable inspectable, string baseText)
+        {
+            int levelBefore = _progression.Level;
+            _progression.AwardExperience("inspect:" + inspectable.PropId, _rules.Progression.XpPerInspection);
+
+            string text = baseText;
+            float duration = 3.5f;
+            InspectionRule rule = _rules.InspectionFor(inspectable.PropId);
+            if (rule != null)
+            {
+                SkillCheckResult result = SkillCheckResolver.Resolve(_characterBuild, _progression, rule.CheckId);
+                _progression.RecordCheck(result);
+
+                string outcome;
+                if (result.Passed)
+                {
+                    _storyState.Set(rule.RevealNamespace, rule.RevealFlag);
+                    outcome = rule.RevealText;
+                }
+                else
+                {
+                    outcome = rule.FailText;
+                }
+
+                text = SkillCheckResolver.Describe(result) + "\n" + baseText + "\n" + outcome;
+                duration = 7f;
+            }
+
+            text += LevelUpNotice(levelBefore);
+            _interactionPrompt.text = text;
+            _temporaryPromptUntil = Time.unscaledTime + duration;
+        }
+
+        /// <summary>A short line announcing levels gained since <paramref name="levelBefore"/>, or empty when none.</summary>
+        private string LevelUpNotice(int levelBefore)
+        {
+            int gained = _progression.Level - levelBefore;
+            if (gained <= 0) return string.Empty;
+
+            int points = gained * _rules.Progression.SkillPointsPerLevel;
+            return $"\n【升级】等级 {_progression.Level}，获得 {points} 点技能点（按 C 打开角色档案）。";
+        }
+
+        private static CharacterRules LoadCharacterRules()
+        {
+            TextAsset rulesAsset = Resources.Load<TextAsset>(CharacterRulesResourcePath);
+            if (rulesAsset == null)
+            {
+                throw new InvalidOperationException(
+                    $"Missing character rules '{CharacterRulesResourcePath}'. Check Assets/Resources/{CharacterRulesResourcePath}.json and its import status.");
+            }
+
+            return CharacterRules.FromJson(rulesAsset.text, CharacterRulesResourcePath);
+        }
+
+        /// <summary>The dossier opens only when the character is complete and nothing else holds the screen.</summary>
+        private bool CanOpenDossier()
+        {
+            if (!_buildComplete || _openingSequenceActive) return false;
+            if (_dialoguePresenter == null || _dialoguePresenter.IsActive) return false;
+            if (CurtainSceneActive) return false;
+            return _characterSheet == null || !_characterSheet.IsVisible;
+        }
+
+        /// <summary>The dossier takes the player's input while open and returns it when closed, unless another screen holds it.</summary>
+        private void OnDossierVisibilityChanged(bool open)
+        {
+            if (open)
+            {
+                _playerMovement.InputEnabled = false;
+                _playerInteractor.enabled = false;
+                return;
+            }
+
+            if (_buildComplete && !_dialoguePresenter.IsActive && !CurtainSceneActive)
+            {
+                _playerMovement.InputEnabled = true;
+                _playerInteractor.enabled = true;
+            }
         }
 
         private static CharacterSheetText LoadSheetText()
@@ -1339,7 +1451,7 @@ namespace PostSchool.Prototype
             if (keyboard.f5Key.wasPressedThisFrame)
             {
                 string path = Path.Combine(Application.persistentDataPath, SaveFileName);
-                bool saved = PrototypeSaveStore.TrySave(path, _characterBuild, _storyState, out string error);
+                bool saved = PrototypeSaveStore.TrySave(path, _characterBuild, _storyState, _progression, _insight, out string error);
                 ShowTemporaryPrompt(saved ? "原型存档已保存。" : "保存失败：" + error);
                 return;
             }
@@ -1347,13 +1459,14 @@ namespace PostSchool.Prototype
             if (keyboard.f9Key.wasPressedThisFrame)
             {
                 string path = Path.Combine(Application.persistentDataPath, SaveFileName);
-                if (!PrototypeSaveStore.TryLoad(path, _characterBuild, _storyState, out string error))
+                if (!PrototypeSaveStore.TryLoad(path, _characterBuild, _storyState, _progression, _insight, out string error))
                 {
                     ShowTemporaryPrompt("读取失败：" + error);
                     return;
                 }
 
                 if (_characterSheet != null) _characterSheet.RefreshFromModel();
+                if (_dossier != null) _dossier.RefreshFromModel();
                 _buildComplete = _characterBuild.IsComplete;
                 _characterSheet.SetVisible(!_buildComplete);
                 if (_buildComplete)
@@ -1461,8 +1574,10 @@ namespace PostSchool.Prototype
 
         private void CreateInteractionPrompt(Transform canvas)
         {
-            PrototypeUiFactory.CreatePanel(canvas, "Interaction Prompt Background", new Vector2(0.025f, 0.025f), new Vector2(0.49f, 0.13f), new Color(0.06f, 0.065f, 0.075f, 0.88f));
-            _interactionPrompt = PrototypeUiFactory.CreateText(canvas, "Interaction Prompt", new Vector2(0.04f, 0.04f), new Vector2(0.475f, 0.115f), "先完成五项属性的点数分配。", 18, Color.white, TextAnchor.MiddleLeft);
+            // Taller than the old 0.13 strip: an examined object can now carry a check line, a reveal and a
+            // level-up notice, and those must not run out of the box.
+            PrototypeUiFactory.CreatePanel(canvas, "Interaction Prompt Background", new Vector2(0.025f, 0.025f), new Vector2(0.49f, 0.2f), new Color(0.06f, 0.065f, 0.075f, 0.88f));
+            _interactionPrompt = PrototypeUiFactory.CreateText(canvas, "Interaction Prompt", new Vector2(0.04f, 0.03f), new Vector2(0.475f, 0.19f), "先完成五项属性的点数分配。", 18, Color.white, TextAnchor.MiddleLeft);
         }
 
         private void AddNameMarker(Transform parent, string marker)

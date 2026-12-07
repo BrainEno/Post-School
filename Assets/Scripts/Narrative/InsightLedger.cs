@@ -77,5 +77,48 @@ namespace PostSchool.Narrative
         {
             _insight.Clear();
         }
+
+        /// <summary>Banked insight per attribute, in <see cref="CoreAttribute"/> order. Used by the save file.</summary>
+        public int[] CopyValues()
+        {
+            int[] values = new int[CharacterBuild.AttributeCount];
+            foreach (CoreAttribute attribute in (CoreAttribute[])Enum.GetValues(typeof(CoreAttribute)))
+            {
+                values[(int)attribute] = InsightFor(attribute);
+            }
+
+            return values;
+        }
+
+        /// <summary>
+        /// Restores banked insight from a save. Validates the whole table before writing, so a bad save
+        /// leaves the ledger untouched.
+        /// </summary>
+        public bool TryRestore(int[] values, out string error)
+        {
+            if (values == null || values.Length != CharacterBuild.AttributeCount)
+            {
+                error = $"Saved insight must list exactly {CharacterBuild.AttributeCount} values, one per attribute.";
+                return false;
+            }
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (values[i] < 0)
+                {
+                    error = $"Saved insight for attribute index {i} cannot be negative ({values[i]}).";
+                    return false;
+                }
+            }
+
+            _insight.Clear();
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (values[i] > 0) _insight[(CoreAttribute)i] = values[i];
+            }
+
+            error = string.Empty;
+            return true;
+        }
     }
 }

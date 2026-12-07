@@ -1,0 +1,338 @@
+{
+  "id": "character_rules",
+  "status": "placeholder_pending_owner_text",
+  "protagonistName": "【占位】未命名的学生",
+  "progression": {
+    "levelExperience": [0, 8, 20, 36, 56, 80],
+    "startingSkillPoints": 2,
+    "skillPointsPerLevel": 2,
+    "xpPerScene": 4,
+    "xpPerInspection": 1,
+    "xpPerPassedCheck": 3
+  },
+  "checkFormula": {
+    "attributeWeight": 1,
+    "skillWeight": 1
+  },
+  "skills": [
+    {
+      "id": "endurance",
+      "attribute": "Physique",
+      "name": "耐力",
+      "description": "【占位】身体能撑多久，取决于它之前有没有被好好照顾过。",
+      "usage": "长时间站立、奔跑、被推挤之后仍能保持行动。",
+      "checkTags": ["体力", "持久"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "pain_endurance",
+      "attribute": "Physique",
+      "name": "忍痛",
+      "description": "【占位】疼还在，但你决定它是否进入你的句子。",
+      "usage": "受伤、摔落、被压住时的检定；压低身体反应对判断的干扰。",
+      "checkTags": ["疼痛", "摔落"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "physical_force",
+      "attribute": "Physique",
+      "name": "身体力量",
+      "description": "【占位】推门、挪桌子、按住挣扎的人，身体先替你回答。",
+      "usage": "推拉、开启卡住的物件、身体对抗。",
+      "checkTags": ["力量", "对抗"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "body_awareness",
+      "attribute": "Physique",
+      "name": "身体意识",
+      "description": "【占位】你知道自己的脚在哪里，即使你并不想知道。",
+      "usage": "平衡、攀爬，以及判断与窗台、幕布边缘之间的距离。",
+      "checkTags": ["平衡", "空间"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "coordination",
+      "attribute": "Physique",
+      "name": "行动协调",
+      "description": "【占位】手和眼睛之间的距离，比你以为的要短。",
+      "usage": "精细动作：翻找书包、拿起细小的物件。",
+      "checkTags": ["精细", "动作"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "impulse",
+      "attribute": "Physique",
+      "name": "冲动本能",
+      "description": "【占位】有时你的身体比你更早行动。",
+      "usage": "时间紧迫时抢先反应；对话中的抢答与失控式回应。",
+      "checkTags": ["冲动", "反射"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "willpower",
+      "attribute": "Psyche",
+      "name": "意志",
+      "description": "【占位】决定要做的事，在疲惫之后仍然是那件事。",
+      "usage": "抵抗情绪压力与诱惑性选项的检定。",
+      "checkTags": ["意志", "自持"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "empathy",
+      "attribute": "Psyche",
+      "name": "共情",
+      "description": "【占位】你能感觉到别人的难处，哪怕他们说的是别的事。",
+      "usage": "察觉对方的真实情绪与言外之意。",
+      "checkTags": ["情绪", "他人"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "emotional_read",
+      "attribute": "Psyche",
+      "name": "情绪感应",
+      "description": "【占位】空气的温度变化，有时先于任何一句话。",
+      "usage": "读取氛围、紧张与回避。",
+      "checkTags": ["气氛", "回避"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "psychological_defense",
+      "attribute": "Psyche",
+      "name": "心理防御",
+      "description": "【占位】有些话进不来，因为你已经替自己挡住了。",
+      "usage": "抵挡不利的心理暗示与压力。",
+      "checkTags": ["防御", "压力"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "social_influence",
+      "attribute": "Psyche",
+      "name": "社交影响",
+      "description": "【占位】你说话的方式，会让别人愿意停下来听。",
+      "usage": "说服、转移话题、让对方改变立场。",
+      "checkTags": ["说服", "社交"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "inner_echo",
+      "attribute": "Psyche",
+      "name": "内心回声",
+      "description": "【占位】某个声音在你说完之后，又把它重复了一遍。",
+      "usage": "内心独白与自我怀疑；它可能正确，也可能出错。",
+      "checkTags": ["内心", "回声"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "logic",
+      "attribute": "Intellect",
+      "name": "逻辑",
+      "description": "【占位】一句话和另一句话若对不上，你会先注意到那道缝。",
+      "usage": "发现陈述之间的矛盾，检查前后不一致的细节。",
+      "checkTags": ["矛盾", "推理"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "knowledge",
+      "attribute": "Intellect",
+      "name": "知识",
+      "description": "【占位】课本上写过的东西，你大多记得它在哪一页。",
+      "usage": "识别学科内容与物件的用途，如刻度、公式、课本的版式。",
+      "checkTags": ["学科", "用途"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "language",
+      "attribute": "Intellect",
+      "name": "语言表达",
+      "description": "【占位】词语在你口中会换一种分量。",
+      "usage": "措辞、解释，把混乱的话说清楚。",
+      "checkTags": ["措辞", "解释"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "abstract_association",
+      "attribute": "Intellect",
+      "name": "抽象联想",
+      "description": "【占位】两件无关的东西，有时会在你脑中碰到一起。",
+      "usage": "连接不同线索之间的抽象关系。",
+      "checkTags": ["联想", "抽象"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "event_deduction",
+      "attribute": "Intellect",
+      "name": "事件推演",
+      "description": "【占位】如果事情是这样发生的，接下来会是哪一种。",
+      "usage": "根据已知的事件，推测没有被看见的过程。",
+      "checkTags": ["推演", "时序"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "memory",
+      "attribute": "Intellect",
+      "name": "记忆",
+      "description": "【占位】你记得的不一定发生过，但你确实记得。",
+      "usage": "回想具体的课程、名字、日期与物品的位置。",
+      "checkTags": ["回想", "细节"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "observation",
+      "attribute": "Perception",
+      "name": "观察",
+      "description": "【占位】房间的每个角落，都在等人看它一眼。",
+      "usage": "发现隐藏的物件与被遗漏的细节。",
+      "checkTags": ["搜查", "细节"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "hearing",
+      "attribute": "Perception",
+      "name": "听觉",
+      "description": "【占位】走廊里的脚步，你总比别人先听见。",
+      "usage": "听见远处或压低的对话，判断声音的来源。",
+      "checkTags": ["声音", "远处"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "intuition",
+      "attribute": "Perception",
+      "name": "直觉",
+      "description": "【占位】没有证据的时候，你仍然会偏向某一边。",
+      "usage": "信息不足时给出倾向性的判断；它不保证正确。",
+      "checkTags": ["预感", "判断"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "reaction",
+      "attribute": "Perception",
+      "name": "反应",
+      "description": "【占位】别人刚开始动，你已经偏了一下身子。",
+      "usage": "躲避、接住、在突发事件中先于他人行动。",
+      "checkTags": ["突发", "躲闪"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "composure",
+      "attribute": "Perception",
+      "name": "镇定",
+      "description": "【占位】你的手可以不抖，哪怕别的部分做不到。",
+      "usage": "在尴尬、紧张或被注视时保持冷静。",
+      "checkTags": ["冷静", "注视"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "environment",
+      "attribute": "Perception",
+      "name": "环境敏感",
+      "description": "【占位】温度、气味与光线的变化，都会被记到某个地方。",
+      "usage": "察觉空间里的异常：光线、气味、物件位置的变化。",
+      "checkTags": ["环境", "异常"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "symbolic_association",
+      "attribute": "Imagination",
+      "name": "象征联想",
+      "description": "【占位】窗外的云，像一句没说完的话。",
+      "usage": "把物件或场景读作象征，打开带有隐喻意味的对话选项。",
+      "checkTags": ["象征", "隐喻"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "dream_thinking",
+      "attribute": "Imagination",
+      "name": "梦境思维",
+      "description": "【占位】梦里的逻辑不需要通过考试。",
+      "usage": "以非线性的方式理解场景，接受不合常理的线索。",
+      "checkTags": ["梦境", "非线性"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "image_projection",
+      "attribute": "Imagination",
+      "name": "形象投射",
+      "description": "【占位】你能在空白的地方，放上一个人。",
+      "usage": "在对话中构造他人的形象与动机；它可能失真。",
+      "checkTags": ["投射", "形象"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "absurd_link",
+      "attribute": "Imagination",
+      "name": "荒诞联结",
+      "description": "【占位】两件毫不相干的事，在你这里会突然有了关系。",
+      "usage": "荒诞的解释与玩笑式的回应；它可能打开一条路，也可能堵住一条路。",
+      "checkTags": ["荒诞", "玩笑"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "possibility_building",
+      "attribute": "Imagination",
+      "name": "可能性构造",
+      "description": "【占位】这件事也可以是另一种样子。",
+      "usage": "列出替代的解释，为对话提供新的可能。",
+      "checkTags": ["替代", "假设"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    },
+    {
+      "id": "fiction_sense",
+      "attribute": "Imagination",
+      "name": "虚构感知",
+      "description": "【占位】你能分辨哪一段是自己编的，哪一段不是——有时可以。",
+      "usage": "辨认自己的想象与观察之间的界线，降低错觉误导的风险。",
+      "checkTags": ["界线", "真伪"],
+      "levelCosts": [1, 1, 2, 2, 3]
+    }
+  ],
+  "checks": [
+    {
+      "id": "observation_schoolbag_pocket",
+      "skill": "observation",
+      "difficulty": 4,
+      "label": "观察 · 书包侧袋"
+    },
+    {
+      "id": "logic_set_square_recut",
+      "skill": "logic",
+      "difficulty": 5,
+      "label": "逻辑 · 三角尺刻度"
+    },
+    {
+      "id": "empathy_q_after_prologue",
+      "skill": "empathy",
+      "difficulty": 5,
+      "label": "共情 · Q"
+    },
+    {
+      "id": "memory_timetable_resolve",
+      "skill": "memory",
+      "difficulty": 5,
+      "label": "记忆 · 课表"
+    }
+  ],
+  "inspections": [
+    {
+      "propId": "schoolbag",
+      "checkId": "observation_schoolbag_pocket",
+      "revealFlag": "objective:schoolbag_note_found",
+      "revealText": "【占位】侧袋最里层压着一张折了两次的纸条，字迹被汗洇开，只能看清一个数字。",
+      "failText": "【占位】侧袋里只有那支笔和一团皱纸，你没有分辨出更多。"
+    },
+    {
+      "propId": "set_square",
+      "checkId": "logic_set_square_recut",
+      "revealFlag": "objective:set_square_recut_noticed",
+      "revealText": "【占位】补刻的刻度与原来的间距对不上，像是为另一把尺子准备的。",
+      "failText": "【占位】刻度歪斜，你只看得出它被修过。"
+    },
+    {
+      "propId": "classmate_q",
+      "checkId": "empathy_q_after_prologue",
+      "revealFlag": "recollection:q_hesitation_noticed",
+      "revealText": "【占位】他说到「没去考试」时停了一拍，视线先落在你的书包上，然后才回到黑板。",
+      "failText": "【占位】他的表情没有变化，你只知道自己在等他先开口。"
+    }
+  ]
+}

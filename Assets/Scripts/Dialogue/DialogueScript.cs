@@ -22,6 +22,7 @@ namespace PostSchool.Dialogue
         public const string Recollection = "recollection";
         public const string Imagination = "imagination";
         public const string AttributeCheck = "attribute_check";
+        public const string SkillCheck = "skill_check";
         public const string PlayerChoice = "player_choice";
     }
 
@@ -77,5 +78,12 @@ namespace PostSchool.Dialogue
         public string checkAttribute;
         public int minimumValue;
         public string failureNext;
+
+        /// <summary>
+        /// Optional skill check, named by id in Assets/Resources/Character/character_rules.json. It is the
+        /// preferred form: the difficulty lives in the rules, not in the dialogue. Cannot be combined with
+        /// <see cref="checkAttribute"/> on the same choice.
+        /// </summary>
+        public string checkId;
     }
 }

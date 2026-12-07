@@ -21,17 +21,41 @@ namespace PostSchool.Persistence
         public int earnedPoints;
         public string[] objectiveFlags;
         public string[] recollectionFlags;
+
+        // ---- Schema 2: the growing character. Absent in schema 1, which reads as a fresh progression. ----
+
+        /// <summary>Cumulative experience. Level is derived from it on load.</summary>
+        public int experience;
+
+        /// <summary>Experience sources already paid out, so the same scene or check cannot pay twice.</summary>
+        public string[] awardedExperienceSources;
+
+        /// <summary>Skill ids with a non-zero level. Parallel to <see cref="skillLevels"/>.</summary>
+        public string[] skillIds;
+
+        public int[] skillLevels;
+
+        /// <summary>Banked insight per attribute, in CoreAttribute order.</summary>
+        public int[] insightValues;
     }
 
     /// <summary>
-    /// Versioned local snapshot for the prototype's character build and story flags.
+    /// Versioned local snapshot of the character (attributes, progression, banked insight) and the story flags.
     /// It intentionally does not claim to resume a dialogue node or scene position.
+    ///
+    /// Schema 2 is written. Schema 1 files are still read: they predate experience and skills, so they load
+    /// as a character with zero experience and no skill levels. That is the true state of those saves; the
+    /// starting skill allowance is granted by the rules, not by the file.
     /// </summary>
     public static class PrototypeSaveStore
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
-        public static bool TrySave(string path, CharacterBuild build, StoryState storyState, out string error)
+        /// <summary>The oldest schema this build can still read.</summary>
+        public const int OldestReadableSchemaVersion = 1;
+
+        public static bool TrySave(string path, CharacterBuild build, StoryState storyState,
+            CharacterProgression progression, InsightLedger insight, out string error)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -39,9 +63,9 @@ namespace PostSchool.Persistence
                 return false;
             }
 
-            if (build == null || storyState == null)
+            if (build == null || storyState == null || progression == null || insight == null)
             {
-                error = "A character build and story state are required to save.";
+                error = "A character build, story state, progression and insight ledger are required to save.";
                 return false;
             }
 
@@ -57,6 +81,11 @@ namespace PostSchool.Persistence
                     earnedPoints = build.EarnedPoints,
                     objectiveFlags = storyState.CopyObjectiveFlags(),
                     recollectionFlags = storyState.CopyRecollectionFlags(),
+                    experience = progression.Experience,
+                    awardedExperienceSources = progression.CopyAwardedSources(),
+                    skillIds = SkillIdsInRulesOrder(progression.Rules),
+                    skillLevels = progression.CopySkillLevels(),
+                    insightValues = insight.CopyValues(),
                 };
 
                 string fullPath = Path.GetFullPath(path);
@@ -117,7 +146,8 @@ namespace PostSchool.Persistence
             }
         }
 
-        public static bool TryLoad(string path, CharacterBuild build, StoryState storyState, out string error)
+        public static bool TryLoad(string path, CharacterBuild build, StoryState storyState,
+            CharacterProgression progression, InsightLedger insight, out string error)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -125,9 +155,9 @@ namespace PostSchool.Persistence
                 return false;
             }
 
-            if (build == null || storyState == null)
+            if (build == null || storyState == null || progression == null || insight == null)
             {
-                error = "A character build and story state are required to load.";
+                error = "A character build, story state, progression and insight ledger are required to load.";
                 return false;
             }
 
@@ -148,20 +178,40 @@ namespace PostSchool.Persistence
                     return false;
                 }
 
-                if (data.schemaVersion != CurrentSchemaVersion)
+                if (data.schemaVersion < OldestReadableSchemaVersion || data.schemaVersion > CurrentSchemaVersion)
                 {
-                    error = $"Save schema {data.schemaVersion} is not supported; expected {CurrentSchemaVersion}.";
+                    error = $"Save schema {data.schemaVersion} is not supported; expected {OldestReadableSchemaVersion} to {CurrentSchemaVersion}.";
                     return false;
                 }
 
+                if (data.schemaVersion == 1)
+                {
+                    // Schema 1 predates the growing character: no experience, no sources, no skills, no insight.
+                    data.experience = 0;
+                    data.awardedExperienceSources = Array.Empty<string>();
+                    data.skillIds = Array.Empty<string>();
+                    data.skillLevels = Array.Empty<int>();
+                    data.insightValues = new int[CharacterBuild.AttributeCount];
+                }
+
+                // Validate every part against throw-away copies before touching a live object, so a save that
+                // is wrong in its last section cannot leave the character half-restored.
                 CharacterBuild validatedBuild = new CharacterBuild();
                 if (!validatedBuild.TryRestoreValues(data.attributeValues, data.earnedPoints, out error)) return false;
+
                 StoryState validatedStory = new StoryState();
                 if (!validatedStory.TryRestoreFlags(data.objectiveFlags, data.recollectionFlags, out error)) return false;
 
-                // Validate all input before mutating either live state object.
+                CharacterProgression validatedProgression = new CharacterProgression(progression.Rules);
+                if (!validatedProgression.TryRestore(data.experience, data.awardedExperienceSources, data.skillIds, data.skillLevels, out error)) return false;
+
+                InsightLedger validatedInsight = new InsightLedger();
+                if (!validatedInsight.TryRestore(data.insightValues, out error)) return false;
+
                 if (!build.TryRestoreValues(data.attributeValues, data.earnedPoints, out error)) return false;
                 if (!storyState.TryRestoreFlags(data.objectiveFlags, data.recollectionFlags, out error)) return false;
+                if (!progression.TryRestore(data.experience, data.awardedExperienceSources, data.skillIds, data.skillLevels, out error)) return false;
+                if (!insight.TryRestore(data.insightValues, out error)) return false;
 
                 error = string.Empty;
                 return true;
@@ -175,6 +225,17 @@ namespace PostSchool.Persistence
                 error = "Could not read prototype save: " + exception.Message;
                 return false;
             }
+        }
+
+        private static string[] SkillIdsInRulesOrder(CharacterRules rules)
+        {
+            string[] ids = new string[rules.Skills.Count];
+            for (int i = 0; i < ids.Length; i++)
+            {
+                ids[i] = rules.Skills[i].Id;
+            }
+
+            return ids;
         }
     }
 }
