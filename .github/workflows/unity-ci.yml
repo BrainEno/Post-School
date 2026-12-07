@@ -137,6 +137,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Verify the installed Unity Editor
@@ -220,6 +221,8 @@ jobs:
       - name: Extract C# compiler errors for Agent-readable diagnostics
         if: always()
         continue-on-error: true
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'unity-editmode.log'
@@ -250,8 +253,12 @@ jobs:
             foreach ($item in $errors) {
               $report.Add("- $($item.File):$($item.Line):$($item.Column) [$($item.Code)] $($item.Message)")
             }
+          } elseif ($env:CHECKOUT_OUTCOME -eq 'failure') {
+            $report.Add('Repository checkout failed before Unity could be launched. No compiler result is available. Inspect the Checkout step log for the GitHub connectivity error.')
+          } elseif (-not (Test-Path $log)) {
+            $report.Add('Unity Editor did not produce a log. Inspect the runner/job log for the earlier failure.')
           } else {
-            $report.Add('No standard C# compiler errors were parsed. Inspect the full Unity Editor log and the runner job log.')
+            $report.Add('No standard C# compiler diagnostics were parsed. Inspect the full Unity Editor log and the runner job log.')
           }
           $report | Out-File -FilePath $diagnostics -Encoding utf8
 
@@ -260,6 +267,10 @@ jobs:
             $summary += "- $($item.File):$($item.Line):$($item.Column) [$($item.Code)] $($item.Message)"
           }
           if ($errors.Count -gt 60) { $summary += "- ... and $($errors.Count - 60) more; download the unity-ci-diagnostics artifact." }
+          if ($env:CHECKOUT_OUTCOME -eq 'failure') {
+            $summary += 'Checkout failed before Unity Editor could run. See the Checkout step log for the GitHub connection error.'
+            "::error title=Unity Editor not launched::Repository checkout failed before Unity could run; inspect the Checkout step log."
+          }
           $summary -join [Environment]::NewLine | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
           foreach ($item in ($errors | Select-Object -First 50)) {
