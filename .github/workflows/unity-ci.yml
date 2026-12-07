@@ -217,6 +217,66 @@ jobs:
             exit 1
           }
 
+      - name: Extract C# compiler errors for Agent-readable diagnostics
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'unity-editmode.log'
+          $diagnostics = Join-Path $env:RUNNER_TEMP 'unity-ci-diagnostics.md'
+          $errors = @()
+          if (Test-Path $log) {
+            $pattern = '(?<file>(?:Assets|Packages).+?\.cs)\((?<line>\d+),(?<column>\d+)\): error (?<code>CS\d+): (?<message>.*)'
+            $errors = @(Select-String -Path $log -Pattern $pattern | ForEach-Object {
+              [pscustomobject]@{
+                File = $_.Matches[0].Groups['file'].Value.Replace('\','/')
+                Line = [int]$_.Matches[0].Groups['line'].Value
+                Column = [int]$_.Matches[0].Groups['column'].Value
+                Code = $_.Matches[0].Groups['code'].Value
+                Message = $_.Matches[0].Groups['message'].Value.Trim()
+              }
+            })
+          }
+
+          $report = [System.Collections.Generic.List[string]]::new()
+          $report.Add('# Unity CI diagnostics')
+          $report.Add('')
+          $report.Add("- C# compiler errors detected: $($errors.Count)")
+          $report.Add("- Full Unity Editor log: unity-editmode.log (attached artifact)")
+          $report.Add("- NUnit results: unity-editmode-results.xml (when produced)")
+          $report.Add('')
+          if ($errors.Count -gt 0) {
+            $report.Add('## C# compiler errors')
+            foreach ($item in $errors) {
+              $report.Add("- $($item.File):$($item.Line):$($item.Column) [$($item.Code)] $($item.Message)")
+            }
+          } else {
+            $report.Add('No standard C# compiler errors were parsed. Inspect the full Unity Editor log and the runner job log.')
+          }
+          $report | Out-File -FilePath $diagnostics -Encoding utf8
+
+          $summary = @('## Unity C# compiler diagnostics', '', "- Parsed compiler errors: **$($errors.Count)**", '')
+          foreach ($item in ($errors | Select-Object -First 60)) {
+            $summary += "- $($item.File):$($item.Line):$($item.Column) [$($item.Code)] $($item.Message)"
+          }
+          if ($errors.Count -gt 60) { $summary += "- ... and $($errors.Count - 60) more; download the unity-ci-diagnostics artifact." }
+          $summary -join [Environment]::NewLine | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          foreach ($item in ($errors | Select-Object -First 50)) {
+            $message = ($item.Message -replace '\r?\n',' ') -replace '%','%25'
+            $file = $item.File -replace '%','%25' -replace ':','%3A' -replace ',','%2C'
+            "::error file=$file,line=$($item.Line),col=$($item.Column),title=$($item.Code)::$message"
+          }
+
+      - name: Upload Agent-readable Unity diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unity-ci-diagnostics
+          path: ${{ runner.temp }}/unity-ci-diagnostics.md
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Report failing EditMode tests as check annotations
         # Reporting only. This step never changes the job's conclusion: it re-reads the NUnit XML
         # the test step already wrote and turns each failed test case into a check annotation, so
