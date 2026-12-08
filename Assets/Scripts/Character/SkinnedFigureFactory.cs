@@ -1516,6 +1516,26 @@ namespace PostSchool.Character
             ProceduralSkeleton skeleton = HumanoidRig.Create(figure, proportions, out Transform skeletonRoot);
 
             Mesh mesh = SkinnedFigureFactory.BuildBody(proportions, skeleton, role, out BoneWeight4[] weights);
+
+            // The authored figure (tools/character_pipeline/build_*.py) replaces the procedural body
+            // whenever its FBX is in the project; without it the procedural mesh is the fallback, and
+            // in a player build it is the only body there is (documented in docs/CHARACTER_PIPELINE.md).
+            Mesh authored = null;
+#if UNITY_EDITOR
+            authored = AuthoredFigureMesh.TryLoad(role, proportions, skeleton);
+            if (authored != null)
+            {
+                // The procedural mesh was a means, not the deliverable: release it before the swap.
+                UnityEngine.Object.DestroyImmediate(mesh);
+                mesh = authored;
+            }
+#else
+            if (!WarnedPlayerFallback)
+            {
+                WarnedPlayerFallback = true;
+                Debug.LogWarning("Authored character figures are editor-only; using procedural bodies.");
+            }
+#endif
             Vector3[] bindVertices = mesh.vertices;
 
             GameObject meshObject = new GameObject("Body");
@@ -1533,7 +1553,14 @@ namespace PostSchool.Character
             // Bind poses must be captured in the rest pose, before anything animates.
             skeleton.CaptureBindPose(meshObject.transform);
             renderer.sharedMesh.bindposes = skeleton.BindPoses(meshObject.transform);
-            renderer.sharedMesh.boneWeights = ToUnityWeights(weights);
+            if (authored == null)
+            {
+                renderer.sharedMesh.boneWeights = ToUnityWeights(weights);
+            }
+
+            // One weight array either way: authored meshes carry theirs from the FBX (plus the ink),
+            // and the figure's tests read figure.Weights as the mesh's own — same length, same sum.
+            weights = ToFigureWeights(renderer.sharedMesh.boneWeights);
 
             return new SkinnedFigure(root.transform, skeletonRoot, skeleton, renderer, mesh, weights, bindVertices);
         }
@@ -1543,6 +1570,30 @@ namespace PostSchool.Character
             Transform[] array = new Transform[bones.Count];
             for (int i = 0; i < bones.Count; i++) array[i] = bones[i];
             return array;
+        }
+
+        private static bool WarnedPlayerFallback;
+
+        private static BoneWeight4[] ToFigureWeights(BoneWeight[] unity)
+        {
+            var figure = new BoneWeight4[unity.Length];
+            for (int i = 0; i < unity.Length; i++)
+            {
+                BoneWeight w = unity[i];
+                figure[i] = new BoneWeight4
+                {
+                    bone0 = w.boneIndex0,
+                    bone1 = w.boneIndex1,
+                    bone2 = w.boneIndex2,
+                    bone3 = w.boneIndex3,
+                    weight0 = w.weight0,
+                    weight1 = w.weight1,
+                    weight2 = w.weight2,
+                    weight3 = w.weight3,
+                };
+            }
+
+            return figure;
         }
 
         private static BoneWeight[] ToUnityWeights(BoneWeight4[] weights)
