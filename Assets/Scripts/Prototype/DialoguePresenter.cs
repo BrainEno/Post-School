@@ -26,6 +26,7 @@ namespace PostSchool.Prototype
 
         /// <summary>Nodes whose inner voices have already been spoken, so a voice does not repeat.</summary>
         private readonly HashSet<string> _spokenInnerVoiceNodes = new HashSet<string>(StringComparer.Ordinal);
+        private bool _innerVoiceNoticeShown;
 
         // One codepoint that is guaranteed to be in the shipped face and to occupy exactly one
         // full-width advance: the pitch the snap below needs is read off this line rather than assumed
