@@ -91,8 +91,8 @@ namespace PostSchool.Prototype
             _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
             _build = build ?? throw new ArgumentNullException(nameof(build));
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
-            _curtain = curtain;
-            _protagonist = protagonist;
+            _curtain = curtain ?? throw new ArgumentNullException(nameof(curtain));
+            _protagonist = protagonist ?? throw new ArgumentNullException(nameof(protagonist));
             _idleClip = idleClip;
             _onTeleported = onTeleported ?? throw new ArgumentNullException(nameof(onTeleported));
             _onFinished = onFinished ?? throw new ArgumentNullException(nameof(onFinished));

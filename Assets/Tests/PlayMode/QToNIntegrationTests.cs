@@ -42,6 +42,27 @@ namespace PostSchool.Tests.PlayMode
     {
         private const string PrototypeScene = "PostSchool_Prototype";
 
+        private static IEnumerator CompleteOpeningDialogs(DialoguePresenter presenter)
+        {
+            int frames = 0;
+            while ((presenter == null || !presenter.IsActive) && frames++ < 600)
+                yield return null;
+
+            Assert.IsNotNull(presenter);
+            Assert.IsTrue(presenter.IsActive, "the opening dialogue becomes active");
+
+            int actions = 0;
+            while (presenter.IsActive && actions++ < 256)
+            {
+                if (presenter.IsAwaitingChoice) presenter.Choose(0);
+                else presenter.AdvanceOrClose();
+                yield return null;
+            }
+
+            Assert.IsFalse(presenter.IsActive, "Q and the imagined lesson both reach their end");
+        }
+
+
         /// <summary>
         /// The bootstrap scene loads and creates all five runtime Inspectables with stable,
         /// unique propIds: schoolbag, set_square, classmate_q, teacher_n, front_curtain.
@@ -93,6 +114,8 @@ namespace PostSchool.Tests.PlayMode
 
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             Assert.IsNotNull(bootstrap);
+            var dialogue = Object.FindObjectOfType<DialoguePresenter>();
+            yield return CompleteOpeningDialogs(dialogue);
 
             Assert.IsFalse(bootstrap.BuildComplete, "build starts incomplete");
 
@@ -105,20 +128,16 @@ namespace PostSchool.Tests.PlayMode
                 $"prompt should mention attribute allocation, got: {prompt}"
             );
 
-            // Dialogue is not active right after the scene loads (the opening coroutine has not
-            // reached the dialogue beat yet).
-            var dialogue = Object.FindObjectOfType<DialoguePresenter>();
-            if (dialogue != null)
-            {
-                Assert.IsFalse(dialogue.IsActive, "dialogue does not start before attributes are complete");
-            }
-
-            // The sheet is visible (opened by the bootstrap when the build is incomplete).
+            Assert.IsFalse(dialogue.IsActive, "the opening dialogue has ended");
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
-            if (sheet != null)
-            {
-                Assert.IsTrue(sheet.IsVisible, "sheet is visible before attributes are complete");
-            }
+            Assert.IsNotNull(sheet);
+            Assert.IsTrue(sheet.IsVisible, "sheet is visible before attributes are complete");
+
+            // Closing the paper does not bypass the gate: Q opens it again rather than starting dialogue.
+            sheet.Close();
+            bootstrap.QTarget.Inspect();
+            Assert.IsTrue(sheet.IsVisible, "Q inspection reopens the allocation sheet before confirmation");
+            Assert.IsFalse(dialogue.IsActive, "Q does not start dialogue while attributes are incomplete");
         }
 
         /// <summary>

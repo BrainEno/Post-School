@@ -14,12 +14,31 @@ namespace PostSchool.Tests.PlayMode
     /// is enforced at 5, reset returns to base, and confirm requires a complete build. These tests
     /// drive CharacterSheetView through its public API in the prototype scene.
     ///
-    /// Unity is not available in this sandbox, so these tests are source-level only.
     /// </summary>
     [TestFixture]
     public sealed class CharacterSheetAllocationTests
     {
         private const string PrototypeScene = "PostSchool_Prototype";
+
+        private static IEnumerator CompleteOpeningDialogs(DialoguePresenter presenter)
+        {
+            int frames = 0;
+            while ((presenter == null || !presenter.IsActive) && frames++ < 600)
+                yield return null;
+
+            Assert.IsNotNull(presenter);
+            Assert.IsTrue(presenter.IsActive, "the opening dialogue becomes active");
+
+            int actions = 0;
+            while (presenter.IsActive && actions++ < 256)
+            {
+                if (presenter.IsAwaitingChoice) presenter.Choose(0);
+                else presenter.AdvanceOrClose();
+                yield return null;
+            }
+
+            Assert.IsFalse(presenter.IsActive, "Q and the imagined lesson both reach their end");
+        }
 
         /// <summary>
         /// A fresh CharacterBuild starts with all five attributes at base value 1 and seven free
@@ -182,15 +201,15 @@ namespace PostSchool.Tests.PlayMode
             Assert.AreEqual(0, build.EarnedPoints, "no earned points yet");
 
             // Earned points can raise an attribute that's below cap.
-            Assert.IsTrue(build.TryRaiseEarned(CoreAttribute.Physique),
+            Assert.IsTrue(build.TryRaiseEarned(CoreAttribute.Perception),
                 "can earn a point in an attribute below cap");
             Assert.AreEqual(1, build.EarnedPoints, "one earned point recorded");
             // RemainingPoints is unchanged by earned growth.
             Assert.AreEqual(0, build.RemainingPoints, "creation budget still exhausted after earning");
 
             // Cannot earn past cap.
-            while (build.TryRaiseEarned(CoreAttribute.Physique)) { }
-            Assert.AreEqual(CharacterBuild.AttributeCap, build.GetValue(CoreAttribute.Physique),
+            while (build.TryRaiseEarned(CoreAttribute.Perception)) { }
+            Assert.AreEqual(CharacterBuild.AttributeCap, build.GetValue(CoreAttribute.Perception),
                 "earned growth stops at cap");
         }
 
@@ -206,16 +225,16 @@ namespace PostSchool.Tests.PlayMode
 
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             Assert.IsNotNull(bootstrap);
+            var dialogue = Object.FindObjectOfType<DialoguePresenter>();
+            yield return CompleteOpeningDialogs(dialogue);
 
             // Build starts incomplete.
             Assert.IsFalse(bootstrap.BuildComplete, "build starts incomplete");
 
-            // Sheet may be present (opened by the bootstrap when the scene starts).
+            // The sheet is presented after the complete opening dialogue chain.
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
-            if (sheet != null)
-            {
-                Assert.IsTrue(sheet.IsVisible, "sheet is visible when build is incomplete");
-            }
+            Assert.IsNotNull(sheet);
+            Assert.IsTrue(sheet.IsVisible, "sheet is visible when build is incomplete");
 
             // Complete the build.
             var build = bootstrap.Build;
@@ -228,14 +247,10 @@ namespace PostSchool.Tests.PlayMode
             }
 
             Assert.IsTrue(build.IsComplete, "all seven points spent");
-            Assert.IsTrue(bootstrap.BuildComplete, "bootstrap reports build complete");
-
-            // Sheet should no longer be visible after completion.
-            var sheetAfter = Object.FindObjectOfType<CharacterSheetView>();
-            if (sheetAfter != null)
-            {
-                Assert.IsFalse(sheetAfter.IsVisible, "sheet closes when build is complete");
-            }
+            Assert.IsFalse(bootstrap.BuildComplete, "spending points alone does not bypass confirmation");
+            sheet.Confirm();
+            Assert.IsTrue(bootstrap.BuildComplete, "the real confirmation action completes the build");
+            Assert.IsFalse(sheet.IsVisible, "confirmation closes the sheet");
         }
 
         /// <summary>

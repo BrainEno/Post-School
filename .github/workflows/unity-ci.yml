@@ -378,6 +378,9 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 200 }
             throw 'Unity PlayMode result XML is missing the test-run root.'
           }
+          if ([int]$run.total -le 0) {
+            throw 'Unity discovered zero PlayMode tests; the suite must not pass vacuously.'
+          }
 
           $summary = @(
             '## Unity PlayMode tests'

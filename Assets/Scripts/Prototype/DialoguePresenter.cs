@@ -67,6 +67,8 @@ namespace PostSchool.Prototype
         private string _lastAnnouncedNode;
 
         public bool IsActive => _panel != null && _panel.gameObject.activeSelf;
+        public bool IsAwaitingChoice => _runner != null && _runner.Current != null
+            && _runner.Current.kind == DialogueKinds.Choice;
 
         public void Initialize(Transform canvas, DialogueRunner runner, Action onStarted, Action onEnded, InnerVoice innerVoice = null, CharacterBuild characterBuild = null)
         {
@@ -215,15 +217,17 @@ namespace PostSchool.Prototype
             return scroll;
         }
 
-        private void Choose(int index)
+        public void Choose(int index)
         {
+            if (!IsActive || _runner == null || !IsAwaitingChoice) return;
             _runner.Choose(index);
             Render();
             AnnounceNode();
         }
 
-        private void AdvanceOrClose()
+        public void AdvanceOrClose()
         {
+            if (!IsActive || _runner == null || _runner.Current == null) return;
             if (_runner.IsFinished)
             {
                 SetVisible(false);

@@ -496,7 +496,7 @@ namespace PostSchool.Ui
             Refresh();
         }
 
-        private void Confirm()
+        public void Confirm()
         {
             if (!_interactive) return;
 

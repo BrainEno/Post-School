@@ -199,6 +199,7 @@ namespace PostSchool.Tests.PlayMode
                     {
                         id = "n_grant",
                         kind = DialogueKinds.Line,
+                        presentation = DialoguePresentations.Speech,
                         speaker = "Q",
                         text = "You gain insight.",
                         next = "n_end",
@@ -237,6 +238,7 @@ namespace PostSchool.Tests.PlayMode
                     {
                         id = "n_grant",
                         kind = DialogueKinds.Line,
+                        presentation = DialoguePresentations.Speech,
                         speaker = "Q",
                         text = "You gain insight.",
                         next = "n_end",

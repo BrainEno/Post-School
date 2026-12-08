@@ -1398,9 +1398,18 @@ namespace PostSchool.Prototype
 
             if (_qTarget != null && inspectable == _qTarget)
             {
-                // Q's questions are the prologue, and the prologue plays once. After that Q has
-                // nothing new to say in this slice, so the prompt shows the placeholder instead of
-                // starting a conversation that has already happened. Looking at him is still a check.
+                if (!_buildComplete)
+                {
+                    if (_characterSheet != null)
+                    {
+                        _characterSheet.SetInteractive(true);
+                        _characterSheet.SetVisible(true);
+                    }
+                    return;
+                }
+
+                // Q's authored prologue plays once during the opening. After attributes are confirmed,
+                // inspecting him again is a deliberate look, not a replay of already-heard dialogue.
                 if (!_openingFinished) BeginDialogue(_dialoguePresenter, ResolveScene());
                 else ShowInspection(inspectable, "Q 已经在背知识点了。（此阶段没有新的对话。）");
                 return;
