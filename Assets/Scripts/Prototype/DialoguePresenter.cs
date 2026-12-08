@@ -276,14 +276,7 @@ namespace PostSchool.Prototype
             }
 
             _stream.text = StreamHead + text + StreamTail;
-            _status.text = _runner.HasLastAttributeCheck
-                ? string.Format(
-                    "最近检定：{0} {1} / {2} · {3}",
-                    PostSchool.Character.CoreAttributeNames.DisplayName(_runner.LastAttributeCheck.Attribute),
-                    _runner.LastAttributeCheck.Value,
-                    _runner.LastAttributeCheck.MinimumValue,
-                    _runner.LastAttributeCheck.Passed ? "达到阈值" : "未达到阈值，仍可继续")
-                : string.Empty;
+            _status.text = StatusLineFor();
 
             bool isChoice = _runner.Current.kind == DialogueKinds.Choice;
             DialogueChoice[] choices = isChoice ? _runner.Current.choices : Array.Empty<DialogueChoice>();
@@ -294,13 +287,13 @@ namespace PostSchool.Prototype
                 if (visible)
                 {
                     DialogueChoice choice = choices[i];
-                    string label = choices[i].text;
-                    if (!string.IsNullOrWhiteSpace(choice.checkAttribute) && _characterBuild != null)
+                    string label = LabelForChoice(i, choice.text, isChoice);
+                    if (!string.IsNullOrWhiteSpace(choice.checkAttribute) && _characterBuild != null
+                        && CoreAttributeNames.TryParse(choice.checkAttribute, out CoreAttribute checkAttribute))
                     {
-                        CoreAttributeNames.TryParse(choice.checkAttribute, out CoreAttribute checkAttribute);
                         int current = _characterBuild.GetValue(checkAttribute);
                         bool meets = current >= choice.minimumValue;
-                        string mark = meets ? "✓ " : "- ";
+                        string mark = meets ? "[+] " : "[-] ";
                         string colour = meets ? "#D9B079" : "#A8A093";
                         label = $"{mark}<color={colour}>{CoreAttributeNames.DisplayName(checkAttribute)} {current}/{choice.minimumValue}</color>  {label}";
                     }
@@ -416,6 +409,10 @@ namespace PostSchool.Prototype
             {
                 output.Append("<color=#E7C976>【属性检定】").Append(safeText).Append("</color>\n\n");
             }
+            else if (entry.Presentation == DialoguePresentations.SkillCheck)
+            {
+                output.Append("<color=#9FC7C2>【技能检定】").Append(safeText).Append("</color>\n\n");
+            }
             else
             {
                 output.Append(safeText).Append("\n\n");
@@ -428,8 +425,47 @@ namespace PostSchool.Prototype
                 ? line.ParsedAttribute.ToString()
                 : Escape(line.voiceTitle);
             string safeText = Escape(line.text);
-            output.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(InnerVoiceColour)).Append(">【内心声音 · ");
-            output.Append(speaker).Append("】").Append(safeText).Append("</color>\n\n");
+            output.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(InnerVoiceColour)).Append(">\u3010\u5185\u5fc3\u58f0\u97f3 \u00b7 ");
+            output.Append(speaker).Append("\u3011").Append(safeText).Append("</color>\n\n");
+        }
+
+        /// <summary>
+        /// The most recent check, in one line. A skill check takes precedence because only one kind can be
+        /// the latest resolution; an attribute check result is still shown when no skill check has happened.
+        /// </summary>
+        private string StatusLineFor()
+        {
+            if (_runner.HasLastSkillCheck)
+            {
+                return "\u6700\u8fd1\u68c0\u5b9a\uff1a" + PostSchool.Character.SkillCheckResolver.Describe(_runner.LastSkillCheck)
+                    + (_runner.LastSkillCheck.Passed ? string.Empty : "\uff08\u4ecd\u53ef\u7ee7\u7eed\uff09");
+            }
+
+            if (_runner.HasLastAttributeCheck)
+            {
+                return string.Format(
+                    "\u6700\u8fd1\u68c0\u5b9a\uff1a{0} {1} / {2} \u00b7 {3}",
+                    PostSchool.Character.CoreAttributeNames.DisplayName(_runner.LastAttributeCheck.Attribute),
+                    _runner.LastAttributeCheck.Value,
+                    _runner.LastAttributeCheck.MinimumValue,
+                    _runner.LastAttributeCheck.Passed ? "\u8fbe\u5230\u9608\u503c" : "\u672a\u8fbe\u5230\u9608\u503c\uff0c\u4ecd\u53ef\u7ee7\u7eed");
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// A choice's text, with its skill check appended when it has one.
+        /// </summary>
+        private string LabelForChoice(int index, string text, bool isChoice)
+        {
+            if (!isChoice) return text;
+
+            PostSchool.Character.SkillCheckDefinition check = _runner.CheckFor(index);
+            if (check == null) return text;
+
+            string skillName = _runner.Rules.Skill(check.SkillId).Name;
+            return text + "\u3014" + skillName + " " + check.Difficulty + "\u3015";
         }
 
         private static string DisplaySpeaker(string speaker)

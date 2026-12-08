@@ -48,6 +48,7 @@ namespace PostSchool.Dialogue
         private readonly StoryState _state;
         private readonly CharacterBuild _characterBuild;
         private readonly InsightLedger _insight;
+        private readonly CharacterProgression _progression;
         private readonly Dictionary<string, DialogueNode> _nodes = new Dictionary<string, DialogueNode>(StringComparer.Ordinal);
         private readonly List<DialogueHistoryEntry> _history = new List<DialogueHistoryEntry>();
 
@@ -67,11 +68,22 @@ namespace PostSchool.Dialogue
         /// fails loudly.
         /// </summary>
         public DialogueRunner(DialogueScript script, StoryState state, CharacterBuild characterBuild, InsightLedger insight)
+            : this(script, state, characterBuild, insight, null)
+        {
+        }
+
+        /// <summary>
+        /// Adds the growing character. Skill checks need both the build (attributes) and the progression
+        /// (skill levels and experience); a script with <c>checkId</c> choices fails at load without them.
+        /// </summary>
+        public DialogueRunner(DialogueScript script, StoryState state, CharacterBuild characterBuild, InsightLedger insight,
+            CharacterProgression progression)
         {
             _script = script ?? throw new ArgumentNullException(nameof(script));
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _characterBuild = characterBuild;
             _insight = insight;
+            _progression = progression;
 
             IndexNodes();
             Validate();
@@ -87,6 +99,31 @@ namespace PostSchool.Dialogue
 
         public AttributeCheckResult LastAttributeCheck { get; private set; }
 
+        public bool HasLastSkillCheck { get; private set; }
+
+        public SkillCheckResult LastSkillCheck { get; private set; }
+
+        /// <summary>The rules behind the skill checks, or null when this runner has no progression.</summary>
+        public CharacterRules Rules => _progression != null ? _progression.Rules : null;
+
+        /// <summary>
+        /// The skill check attached to a choice of the current node, or null. The presenter uses it to show
+        /// the check before the player commits to the choice.
+        /// </summary>
+        public SkillCheckDefinition CheckFor(int choiceIndex)
+        {
+            RequireCurrent(DialogueKinds.Choice);
+
+            DialogueChoice[] choices = Current.choices;
+            if (choiceIndex < 0 || choiceIndex >= choices.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(choiceIndex), choiceIndex, $"Node '{Current.id}' offers {choices.Length} choices.");
+            }
+
+            string checkId = choices[choiceIndex].checkId;
+            return string.IsNullOrWhiteSpace(checkId) ? null : _progression.Rules.Check(checkId);
+        }
+
         public IReadOnlyList<DialogueHistoryEntry> History => _history;
 
         public void Begin()
@@ -94,6 +131,8 @@ namespace PostSchool.Dialogue
             _history.Clear();
             HasLastAttributeCheck = false;
             LastAttributeCheck = default;
+            HasLastSkillCheck = false;
+            LastSkillCheck = default;
             Current = null;
             Enter(_script.startNode);
         }
@@ -115,9 +154,16 @@ namespace PostSchool.Dialogue
             }
 
             DialogueChoice choice = choices[index];
-            if (!string.IsNullOrWhiteSpace(choice.checkAttribute) && _characterBuild == null)
+            bool hasAttributeCheck = !string.IsNullOrWhiteSpace(choice.checkAttribute);
+            bool hasSkillCheck = !string.IsNullOrWhiteSpace(choice.checkId);
+            if (hasAttributeCheck && _characterBuild == null)
             {
                 throw new InvalidOperationException($"Choice in node '{Current.id}' requires an attribute build. Pass the character build to DialogueRunner.");
+            }
+
+            if (hasSkillCheck && (_characterBuild == null || _progression == null))
+            {
+                throw new InvalidOperationException($"Choice in node '{Current.id}' requires a skill check, which needs both a character build and a CharacterProgression.");
             }
 
             _history.Add(new DialogueHistoryEntry(string.Empty, DialoguePresentations.PlayerChoice, choice.text));
@@ -125,7 +171,17 @@ namespace PostSchool.Dialogue
 
             string destination = choice.next;
             HasLastAttributeCheck = false;
-            if (!string.IsNullOrWhiteSpace(choice.checkAttribute))
+            HasLastSkillCheck = false;
+            if (hasSkillCheck)
+            {
+                SkillCheckResult result = SkillCheckResolver.Resolve(_characterBuild, _progression, choice.checkId);
+                _progression.RecordCheck(result);
+                LastSkillCheck = result;
+                HasLastSkillCheck = true;
+                destination = result.Passed ? choice.next : choice.failureNext;
+                _history.Add(new DialogueHistoryEntry(string.Empty, DialoguePresentations.SkillCheck, SkillCheckResolver.Describe(result)));
+            }
+            else if (hasAttributeCheck)
             {
                 CoreAttributeNames.TryParse(choice.checkAttribute, out CoreAttribute attribute);
                 LastAttributeCheck = AttributeCheckResolver.Resolve(_characterBuild, attribute, choice.minimumValue);
@@ -292,6 +348,12 @@ namespace PostSchool.Dialogue
                 ValidateEffects(node.id, choice.effects);
                 Lookup(choice.next);
 
+                if (!string.IsNullOrWhiteSpace(choice.checkId))
+                {
+                    ValidateSkillCheck(node.id, choice);
+                    continue;
+                }
+
                 bool hasCheck = !string.IsNullOrWhiteSpace(choice.checkAttribute);
                 if (!hasCheck)
                 {
@@ -315,6 +377,35 @@ namespace PostSchool.Dialogue
 
                 Lookup(choice.failureNext);
             }
+        }
+
+        private void ValidateSkillCheck(string nodeId, DialogueChoice choice)
+        {
+            if (!string.IsNullOrWhiteSpace(choice.checkAttribute))
+            {
+                throw new InvalidDataException($"Choice in node '{nodeId}' sets both checkId and checkAttribute. Use one kind of check per choice.");
+            }
+
+            if (_progression == null)
+            {
+                throw new InvalidDataException($"Choice in node '{nodeId}' uses skill check '{choice.checkId}', but this runner was built without a CharacterProgression.");
+            }
+
+            try
+            {
+                _progression.Rules.Check(choice.checkId);
+            }
+            catch (KeyNotFoundException error)
+            {
+                throw new InvalidDataException($"Choice in node '{nodeId}' names an unknown skill check. {error.Message}", error);
+            }
+
+            if (choice.minimumValue != 0)
+            {
+                throw new InvalidDataException($"Choice in node '{nodeId}' sets minimumValue, which applies only to checkAttribute. Remove it; the difficulty lives in the rules.");
+            }
+
+            Lookup(choice.failureNext);
         }
 
         private static void ValidateEffects(string nodeId, string[] effects)

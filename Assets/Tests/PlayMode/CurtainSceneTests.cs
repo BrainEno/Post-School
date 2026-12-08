@@ -69,10 +69,10 @@ namespace PostSchool.Tests.PlayMode
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
-            var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
+            var bootstrap = UnityEngine.Object.FindObjectOfType<PrototypeSceneBootstrap>();
             Assert.IsNotNull(bootstrap);
 
-            var canvas = Object.FindObjectOfType<Canvas>();
+            var canvas = UnityEngine.Object.FindObjectOfType<Canvas>();
             Assert.IsNotNull(canvas);
 
             var scene = new GameObject("Curtain Test Scene").AddComponent<CurtainScene>();
@@ -105,14 +105,14 @@ namespace PostSchool.Tests.PlayMode
         [Test]
         public void Fall_outcome_enum_has_three_document_endings()
         {
-            var values = System.Enum.GetValues(typeof(CurtainFallRules.FallOutcome));
+            var values = System.Enum.GetValues(typeof(FallOutcome));
             Assert.AreEqual(3, values.Length, "FallOutcome has three documented values");
-            Assert.AreEqual(CurtainFallRules.FallOutcome.LandedOnContainer,
-                CurtainFallRules.FallOutcome.LandedOnContainer);
-            Assert.AreEqual(CurtainFallRules.FallOutcome.CrashedOnContainer,
-                CurtainFallRules.FallOutcome.CrashedOnContainer);
-            Assert.AreEqual(CurtainFallRules.FallOutcome.MissedAndFellToStreet,
-                CurtainFallRules.FallOutcome.MissedAndFellToStreet);
+            Assert.AreEqual(FallOutcome.LandedOnContainer,
+                FallOutcome.LandedOnContainer);
+            Assert.AreEqual(FallOutcome.CrashedOnContainer,
+                FallOutcome.CrashedOnContainer);
+            Assert.AreEqual(FallOutcome.MissedAndFellToStreet,
+                FallOutcome.MissedAndFellToStreet);
         }
 
         /// <summary>
@@ -126,10 +126,10 @@ namespace PostSchool.Tests.PlayMode
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
-            var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
+            var bootstrap = UnityEngine.Object.FindObjectOfType<PrototypeSceneBootstrap>();
             Assert.IsNotNull(bootstrap);
 
-            var canvas = Object.FindObjectOfType<Canvas>();
+            var canvas = UnityEngine.Object.FindObjectOfType<Canvas>();
             Assert.IsNotNull(canvas);
 
             var scene = new GameObject("Curtain Test Scene").AddComponent<CurtainScene>();

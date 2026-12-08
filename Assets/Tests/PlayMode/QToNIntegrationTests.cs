@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using PostSchool.Character;
+using PostSchool.Core;
 using PostSchool.Interaction;
 using PostSchool.Prototype;
 using PostSchool.Ui;

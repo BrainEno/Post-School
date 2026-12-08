@@ -137,6 +137,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Verify the installed Unity Editor
@@ -216,6 +217,76 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 200 }
             exit 1
           }
+
+      - name: Extract C# compiler errors for Agent-readable diagnostics
+        if: always()
+        continue-on-error: true
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'unity-editmode.log'
+          $diagnostics = Join-Path $env:RUNNER_TEMP 'unity-ci-diagnostics.md'
+          $errors = @()
+          if (Test-Path $log) {
+            $pattern = '(?<file>(?:Assets|Packages).+?\.cs)\((?<line>\d+),(?<column>\d+)\): error (?<code>CS\d+): (?<message>.*)'
+            $errors = @(Select-String -Path $log -Pattern $pattern | ForEach-Object {
+              [pscustomobject]@{
+                File = $_.Matches[0].Groups['file'].Value.Replace('\','/')
+                Line = [int]$_.Matches[0].Groups['line'].Value
+                Column = [int]$_.Matches[0].Groups['column'].Value
+                Code = $_.Matches[0].Groups['code'].Value
+                Message = $_.Matches[0].Groups['message'].Value.Trim()
+              }
+            })
+          }
+
+          $report = [System.Collections.Generic.List[string]]::new()
+          $report.Add('# Unity CI diagnostics')
+          $report.Add('')
+          $report.Add("- C# compiler errors detected: $($errors.Count)")
+          $report.Add("- Full Unity Editor log: unity-editmode.log (attached artifact)")
+          $report.Add("- NUnit results: unity-editmode-results.xml (when produced)")
+          $report.Add('')
+          if ($errors.Count -gt 0) {
+            $report.Add('## C# compiler errors')
+            foreach ($item in $errors) {
+              $report.Add("- $($item.File):$($item.Line):$($item.Column) [$($item.Code)] $($item.Message)")
+            }
+          } elseif ($env:CHECKOUT_OUTCOME -eq 'failure') {
+            $report.Add('Repository checkout failed before Unity could be launched. No compiler result is available. Inspect the Checkout step log for the GitHub connectivity error.')
+          } elseif (-not (Test-Path $log)) {
+            $report.Add('Unity Editor did not produce a log. Inspect the runner/job log for the earlier failure.')
+          } else {
+            $report.Add('No standard C# compiler diagnostics were parsed. Inspect the full Unity Editor log and the runner job log.')
+          }
+          $report | Out-File -FilePath $diagnostics -Encoding utf8
+
+          $summary = @('## Unity C# compiler diagnostics', '', "- Parsed compiler errors: **$($errors.Count)**", '')
+          foreach ($item in ($errors | Select-Object -First 60)) {
+            $summary += "- $($item.File):$($item.Line):$($item.Column) [$($item.Code)] $($item.Message)"
+          }
+          if ($errors.Count -gt 60) { $summary += "- ... and $($errors.Count - 60) more; download the unity-ci-diagnostics artifact." }
+          if ($env:CHECKOUT_OUTCOME -eq 'failure') {
+            $summary += 'Checkout failed before Unity Editor could run. See the Checkout step log for the GitHub connection error.'
+            "::error title=Unity Editor not launched::Repository checkout failed before Unity could run; inspect the Checkout step log."
+          }
+          $summary -join [Environment]::NewLine | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          foreach ($item in ($errors | Select-Object -First 50)) {
+            $message = ($item.Message -replace '\r?\n',' ') -replace '%','%25'
+            $file = $item.File -replace '%','%25' -replace ':','%3A' -replace ',','%2C'
+            "::error file=$file,line=$($item.Line),col=$($item.Column),title=$($item.Code)::$message"
+          }
+
+      - name: Upload Agent-readable Unity diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unity-ci-diagnostics
+          path: ${{ runner.temp }}/unity-ci-diagnostics.md
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Report failing EditMode tests as check annotations
         # Reporting only. This step never changes the job's conclusion: it re-reads the NUnit XML

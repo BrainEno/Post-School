@@ -73,7 +73,7 @@ namespace PostSchool.Tests.PlayMode
 
             var state = new StoryState();
             // Validation happens in the constructor; a dangling next throws.
-            Assert.Throws<System.InvalidDataException>(() =>
+            Assert.Throws<System.IO.InvalidDataException>(() =>
                 new DialogueRunner(script, state));
         }
 
