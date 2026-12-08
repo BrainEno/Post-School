@@ -17,9 +17,12 @@ namespace PostSchool.Tests.PlayMode
 
         private static IEnumerator CompleteOpeningDialogs(DialoguePresenter presenter)
         {
-            int frames = 0;
-            while ((presenter == null || !presenter.IsActive) && frames++ < 1800)
-                yield return null;
+            int waits = 0;
+            // Batch-mode PlayMode tests can advance hundreds of frames faster than wall time. The
+            // opening animation is driven by unscaledDeltaTime, so wait in real-time slices rather
+            // than assuming a fixed number of yielded frames equals the authored 5-second sequence.
+            while ((presenter == null || !presenter.IsActive) && waits++ < 160)
+                yield return new WaitForSecondsRealtime(0.05f);
 
             Assert.IsNotNull(presenter);
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
