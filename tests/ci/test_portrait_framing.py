@@ -23,6 +23,8 @@ import json
 import math
 import re
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import tempfile
 import unittest
@@ -50,7 +52,7 @@ SHOT = {"fov": 34.0, "headMetres": 0.25, "headPixels": 340.0, "frameHeight": 108
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8")
 
 
 @unittest.skipIf(check is None, f"the tool does not import: {_import_error}")

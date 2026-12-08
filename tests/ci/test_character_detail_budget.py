@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import copy
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import unittest
 from pathlib import Path
@@ -29,7 +31,7 @@ TOOL = ROOT / "tools" / "character_detail_budget.py"
 
 
 def run(*extra: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(TOOL), *extra], capture_output=True, text=True,
+    return subprocess.run([sys.executable, str(TOOL), *extra], capture_output=True, text=True, encoding="utf-8",
                           check=False)
 
 
@@ -236,7 +238,7 @@ class TheGateRefusesAmbiguousInput(unittest.TestCase):
             both = Path(tmp) / "atlas.cs"
             both.write_text(overlap, encoding="utf-8")
             audit = subprocess.run([sys.executable, str(ROOT / "tools" / "texture_forge.py"), "--audit"],
-                                   capture_output=True, text=True, check=False, cwd=ROOT)
+                                   capture_output=True, text=True, encoding="utf-8", check=False, cwd=ROOT)
             self.assertEqual(audit.returncode, 0, "the shipped atlas has to stay clean for any of this "
                                                    "to mean anything")
             moved = Path(tmp) / "moved.cs"

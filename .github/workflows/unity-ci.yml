@@ -331,3 +331,119 @@ jobs:
             ${{ runner.temp }}/unity-editmode.log
           if-no-files-found: warn
           retention-days: 14
+
+  playmode-tests:
+    name: PlayMode tests (local Windows Unity 6000.3.29f1)
+    needs: [static-checks, editmode-tests]
+    runs-on: [self-hosted, windows, x64, post-school-unity]
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Verify the installed Unity Editor
+        shell: pwsh
+        run: |
+          $version = "6000.3.29f1"
+          $key = "HKLM:\SOFTWARE\Unity Technologies\Installer\Unity $version"
+          $location = (Get-ItemProperty -Path $key -ErrorAction Stop).'Location x64'
+          $editor = Join-Path $location 'Editor\Unity.exe'
+          if (-not (Test-Path $editor)) {
+            throw "Unity Editor $version not found at $editor"
+          }
+
+      - name: Run PlayMode tests using the machine's activated Unity Personal license
+        shell: pwsh
+        run: |
+          $version = "6000.3.29f1"
+          $key = "HKLM:\SOFTWARE\Unity Technologies\Installer\Unity $version"
+          $location = (Get-ItemProperty -Path $key -ErrorAction Stop).'Location x64'
+          $editor = Join-Path $location 'Editor\Unity.exe'
+          $results = Join-Path $env:GITHUB_WORKSPACE 'unity-playmode-results.xml'
+          $log = Join-Path $env:GITHUB_WORKSPACE 'unity-playmode.log'
+          Remove-Item $results, $log -Force -ErrorAction SilentlyContinue
+
+          $argumentLine = '-batchmode -nographics -projectPath "' + $env:GITHUB_WORKSPACE + '" -runTests -testPlatform PlayMode -testResults "' + $results + '" -logFile "' + $log + '"'
+          $unityProcess = Start-Process -FilePath $editor -ArgumentList $argumentLine -Wait -PassThru
+          $unityExit = $unityProcess.ExitCode
+
+          if (-not (Test-Path $results)) {
+            if (Test-Path $log) { Get-Content $log -Tail 200 }
+            throw "Unity did not produce PlayMode test results (exit code $unityExit)."
+          }
+
+          [xml]$xml = Get-Content $results -Raw
+          $run = $xml.SelectSingleNode('/test-run')
+          if ($null -eq $run) {
+            if (Test-Path $log) { Get-Content $log -Tail 200 }
+            throw 'Unity PlayMode result XML is missing the test-run root.'
+          }
+          if ([int]$run.total -le 0) {
+            throw 'Unity discovered zero PlayMode tests; the suite must not pass vacuously.'
+          }
+
+          $summary = @(
+            '## Unity PlayMode tests'
+            ''
+            "- Result: **$($run.result)**"
+            "- Total: $($run.total)"
+            "- Passed: $($run.passed)"
+            "- Failed: $($run.failed)"
+            "- Skipped: $($run.skipped)"
+            "- Unity exit code: $unityExit"
+          ) -join [Environment]::NewLine
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          if ($unityExit -ne 0 -or $run.result -ne 'Passed' -or [int]$run.failed -gt 0) {
+            if (Test-Path $log) { Get-Content $log -Tail 200 }
+            exit 1
+          }
+
+      - name: Report failing PlayMode tests as check annotations
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $results = Join-Path $env:GITHUB_WORKSPACE 'unity-playmode-results.xml'
+          if (-not (Test-Path $results)) { exit 0 }
+          [xml]$xml = Get-Content $results -Raw
+          foreach ($case in $xml.SelectNodes('//test-case[@result="Failed"]')) {
+            $messageNode = $case.SelectSingleNode('failure/message')
+            $message = if ($null -ne $messageNode) { $messageNode.InnerText } else { 'no failure message' }
+            $message = ($message -replace "\r?\n", ' ').Trim()
+            if ($message.Length -gt 400) { $message = $message.Substring(0, 400) }
+            "::error title=PlayMode test failed::$($case.fullname) -- $message"
+          }
+
+      - name: Upload PlayMode test results and editor log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unity-playmode-results
+          path: |
+            unity-playmode-results.xml
+            unity-playmode.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  screenshot-verification:
+    name: Fixed-shot verification at three resolutions
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: [static-checks, editmode-tests, playmode-tests]
+    runs-on: [self-hosted, windows, x64, post-school-unity]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Verify fixed shots at three resolutions
+        shell: pwsh
+        run: |
+          foreach ($h in @(1080, 900, 720)) {
+            $w = [math]::Round($h * 16 / 9)
+            Write-Host ("Verifying authored shots at " + $w + "x" + $h + " ...")
+            py tools/fixed_shot_check.py --height $h
+            if ($LASTEXITCODE -ne 0) {
+              throw ("Fixed-shot check failed at " + $w + "x" + $h)
+            }
+          }

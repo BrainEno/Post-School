@@ -35,6 +35,12 @@ namespace PostSchool.Core
         /// </summary>
         public float GroundSpeed { get; private set; }
 
+        /// <summary>
+        /// The sign of the last horizontal move input: -1 for left, 0 for none, +1 for right. Used by
+        /// <see cref="GaitPlayer"/> to pick which side idle the figure settles into when it stops.
+        /// </summary>
+        public int LastHorizontalDirection { get; private set; }
+
         /// <summary>The authored walking speed, for anything that has to match it.</summary>
         public float MoveSpeed => _moveSpeed;
 
@@ -78,6 +84,12 @@ namespace PostSchool.Core
             Vector3 velocity = move * _moveSpeed + Vector3.up * _verticalVelocity;
             _controller.Move(velocity * Time.deltaTime);
             GroundSpeed = move.magnitude * _moveSpeed;
+
+            // Remember the dominant horizontal direction so the idle can settle left or right.
+            if (Mathf.Abs(input.x) > Mathf.Abs(input.y))
+            {
+                LastHorizontalDirection = input.x > 0f ? 1 : input.x < 0f ? -1 : 0;
+            }
 
             if (move.sqrMagnitude > 0.0001f)
             {

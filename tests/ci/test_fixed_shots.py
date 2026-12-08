@@ -26,6 +26,8 @@ from __future__ import annotations
 import json
 import math
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import tempfile
 import unittest
@@ -52,7 +54,7 @@ def shipped_layout() -> dict:
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8")
 
 
 def run_on(mutate, *args: str) -> subprocess.CompletedProcess:
@@ -125,6 +127,39 @@ class ShippedShots(unittest.TestCase):
         result = run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("PASS", result.stdout)
+
+    def test_each_shot_declares_its_smallest_authored_subject_detail(self) -> None:
+        expected = {
+            "board_and_podium": 18.0,  # chalk frame
+            "podium_register": 26.0,   # registration marks
+            "window_bay": 50.0,        # dado rail / hatch band
+            "curtain_drop": 10.0,      # fold cord
+        }
+        actual = {shot["id"]: shot["markMillimetres"] for shot in shipped_layout()["shots"]}
+        self.assertEqual(expected, actual)
+
+    def test_all_shots_pass_at_the_three_supported_display_heights(self) -> None:
+        for height in (1080, 900, 720):
+            with self.subTest(height=height):
+                result = run("--height", str(height))
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_a_shot_cannot_hide_a_too_small_declared_detail_at_720p(self) -> None:
+        def shrink(layout: dict) -> None:
+            shot_by_id(layout, "board_and_podium")["markMillimetres"] = 10.0
+
+        result = run_on(shrink, "--height", "720")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("a 10 mm mark reaches", result.stdout)
+        self.assertIn("the floor is 3 px", result.stdout)
+
+    def test_a_non_positive_subject_detail_budget_is_refused(self) -> None:
+        def remove_budget(layout: dict) -> None:
+            shot_by_id(layout, "board_and_podium")["markMillimetres"] = 0.0
+
+        result = run_on(remove_budget)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("detail-mark fields are not complete or valid", result.stdout)
 
     def test_every_shot_shows_its_subject_bigger_than_the_free_camera_does(self) -> None:
         """The promise, in the numbers a player can be shown: gain over the follow camera, per shot."""
@@ -258,7 +293,7 @@ class DataContract(unittest.TestCase):
         """Not a subset: a field with no key in any shot is a promise the data stopped keeping, and a key
         with no field is dropped by JsonUtility."""
         fields = check.class_fields("CameraShot")
-        self.assertEqual({"id", "subject", "fov", "camera", "volume", "note"}, fields)
+        self.assertEqual({"id", "subject", "fov", "markMillimetres", "camera", "volume", "note"}, fields)
         for shot in shipped_layout()["shots"]:
             self.assertEqual(fields, set(shot), shot["id"])
 
@@ -332,7 +367,8 @@ class RoomModel(unittest.TestCase):
         layout = shipped_layout()
         eye = check.legibility.camera(layout)
         self.assertEqual(3, len(eye))
-        self.assertGreater(eye[1], 2.0, "the follow camera looks down from above the player, not off the floor")
+        self.assertGreaterEqual(eye[1], 0.5, "the follow camera sits at eye level, not off the floor")
+        self.assertLessEqual(eye[1], 3.0, "the follow camera sits at eye level, not up at the ceiling")
         self.assertGreater(check.legibility.field_of_view(), 20.0)
 
 

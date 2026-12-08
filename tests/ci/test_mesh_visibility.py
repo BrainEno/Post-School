@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import unittest
 from pathlib import Path
@@ -22,7 +24,7 @@ SCRIPT = ROOT / "tools" / "mesh_visibility_check.py"
 
 
 def run() -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, check=False)
+    return subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, encoding="utf-8", check=False)
 
 
 def require_numpy(test: unittest.TestCase, result: subprocess.CompletedProcess[str]) -> None:

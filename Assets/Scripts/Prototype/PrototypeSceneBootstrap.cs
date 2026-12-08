@@ -29,6 +29,7 @@ namespace PostSchool.Prototype
         private const string ImaginationResourcePath = "Dialogue/imagination_biology_teacher";
         private const string TeacherRevisitResourcePath = "Dialogue/classroom_teacher_n_revisit";
         private const string SheetTextResourcePath = "CharacterSheet/character_sheet_text_placeholder";
+        private const string InnerVoiceResourcePath = "CharacterSheet/inner_voice";
         private const string CharacterRulesResourcePath = "Character/character_rules";
         private const string SaveFileName = "prototype-save.json";
         private const string ClassroomLayoutResourcePath = "World/classroom_layout";
@@ -62,6 +63,7 @@ namespace PostSchool.Prototype
         /// <summary>Experience, level and skill levels. Owned here; the dossier and dialogue only read or request changes.</summary>
         private CharacterProgression _progression;
         private DialoguePresenter _dialoguePresenter;
+        private InnerVoice _innerVoice;
         private PlayerMovement _playerMovement;
         private PlayerInteractor _playerInteractor;
         private CharacterController _playerCharacterController;
@@ -87,6 +89,8 @@ namespace PostSchool.Prototype
         private HumanoidAnimator _teacherAnimator;
         private HumanoidClip _wakeClip;
         private HumanoidClip _idleClip;
+        private HumanoidClip _idleLeftClip;
+        private HumanoidClip _idleRightClip;
         private HumanoidClip _qIdleClip;
         private HumanoidClip _qTurnClip;
         private HumanoidClip _qAwayClip;
@@ -119,6 +123,8 @@ namespace PostSchool.Prototype
         /// its own limb lengths (docs/VISUAL_FIDELITY_PLAN.md stage 3). Built once, at scene build, so a
         /// profile that does not fit a skeleton fails at load rather than on the first step.</summary>
         private HumanoidClip _protagonistWalkClip;
+        private HumanoidClip _protagonistWalkLeftClip;
+        private HumanoidClip _protagonistWalkRightClip;
         private HumanoidClip _qWalkClip;
         private HumanoidClip _teacherWalkClip;
         private GaitPlayer _playerGait;
@@ -148,6 +154,45 @@ namespace PostSchool.Prototype
         private bool _buildComplete;
         private bool _saveLoadFeedbackActive;
         private bool _openingSequenceActive;
+
+        /// <summary>Q's Inspectable, exposed for PlayMode tests.</summary>
+        public Inspectable QTarget => _qTarget;
+
+        /// <summary>N's Inspectable, exposed for PlayMode tests.</summary>
+        public Inspectable NTarget => _teacherTarget;
+
+        /// <summary>The character attribute build, exposed for PlayMode tests.</summary>
+        public CharacterBuild Build => _characterBuild;
+
+        /// <summary>Whether attribute allocation is complete, exposed for PlayMode tests.</summary>
+        public bool BuildComplete => _buildComplete;
+
+        /// <summary>Whether the scripted wake-up and teacher entrance are still running.</summary>
+        public bool OpeningSequenceActive => _openingSequenceActive;
+
+        /// <summary>Whether Q's authored prologue has finished.</summary>
+        public bool OpeningFinished => _openingFinished;
+
+        /// <summary>The classroom layout, exposed for PlayMode tests.</summary>
+        public ClassroomLayout Layout => _layout;
+
+        /// <summary>The curtain transform, exposed for PlayMode tests.</summary>
+        public Transform CurtainTransform => _curtain;
+
+        /// <summary>The protagonist's animator, exposed for PlayMode tests.</summary>
+        public HumanoidAnimator ProtagonistAnimator => _protagonistAnimator;
+
+        /// <summary>Updates the interaction prompt text, exposed for PlayMode tests.</summary>
+        public void UpdateInteractionPrompt()
+        {
+            if (_interactionPrompt != null)
+            {
+                _interactionPrompt.text = _worldPaused ? string.Empty : (_buildComplete ? "对话可用" : "属性分配");
+            }
+        }
+
+        /// <summary>The current interaction prompt text, exposed for PlayMode tests.</summary>
+        public string InteractionPromptText => _interactionPrompt != null ? _interactionPrompt.text : string.Empty;
 
         private void Start()
         {
@@ -213,6 +258,9 @@ namespace PostSchool.Prototype
             CreateInteractionPrompt(canvas.transform);
             _characterSheet = canvas.gameObject.AddComponent<CharacterSheetView>();
             _characterSheet.Initialize(canvas.transform, _characterBuild, sheetText, CompleteCharacterBuild);
+            InnerVoiceText innerVoiceText = LoadInnerVoiceText();
+            _innerVoice = new InnerVoice(_characterBuild, innerVoiceText.AllLines(), innerVoiceText.status, innerVoiceText.draftNotice);
+
             _dossier = canvas.gameObject.AddComponent<CharacterDossierView>();
             _dossier.Initialize(canvas.transform, _characterBuild, _progression, sheetText, CanOpenDossier, OnDossierVisibilityChanged);
             _dialoguePresenter = canvas.gameObject.AddComponent<DialoguePresenter>();
@@ -230,7 +278,7 @@ namespace PostSchool.Prototype
             _imaginationRunner = new DialogueRunner(
                 DialogueScript.FromJson(imaginationAsset.text), _storyState, _characterBuild, _insight, _progression);
             _teacherRevisitRunner = new DialogueRunner(revisitScript, _storyState, _characterBuild, null, _progression);
-            _dialoguePresenter.Initialize(canvas.transform, _openingRunner, PauseWorldForDialogue, HandleDialogueEnded);
+            _dialoguePresenter.Initialize(canvas.transform, _openingRunner, PauseWorldForDialogue, HandleDialogueEnded, _innerVoice, _characterBuild);
 
             // After the sheet exists, so the scene has the same build object the sheet spends points on.
             CreateCurtainInteraction(canvas);
@@ -252,6 +300,23 @@ namespace PostSchool.Prototype
         private void Update()
         {
             if (_interactionPrompt == null || _dialoguePresenter == null) return;
+
+            // C 键打开/关闭角色表：在对话和幕布场景之外可用，用于查看属性并花 earned points 加点。
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.cKey.wasPressedThisFrame && _characterSheet != null && !_buildComplete)
+            {
+                if (!_characterSheet.IsVisible)
+                {
+                    _characterSheet.SetVisible(true);
+                    _characterSheet.SetInteractive(true);
+                }
+                else
+                {
+                    _characterSheet.SetVisible(false);
+                }
+                return;
+            }
+
             if (_openingSequenceActive)
             {
                 _interactionPrompt.text = string.Empty;
@@ -862,6 +927,8 @@ namespace PostSchool.Prototype
 
             _wakeClip = HumanoidClips.WakeFromDesk();
             _idleClip = HumanoidClips.StandingIdle();
+            _idleLeftClip = HumanoidClips.StandingIdleLeft();
+            _idleRightClip = HumanoidClips.StandingIdleRight();
             _qIdleClip = HumanoidClips.ClassmateIdle();
             _qTurnClip = HumanoidClips.ClassmateTurnBeat();
             _qAwayClip = HumanoidClips.ClassmateAwayBeat();
@@ -872,12 +939,14 @@ namespace PostSchool.Prototype
             // figure stayed on StandingIdle, which is the single reason the room felt like a prop being
             // dragged rather than a person crossing it.
             _protagonistWalkClip = HumanoidClips.Walk(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
+            _protagonistWalkLeftClip = HumanoidClips.WalkLeft(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
+            _protagonistWalkRightClip = HumanoidClips.WalkRight(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
 
             // Every clip is checked, not the first one that fails: the `||` chain this replaced left
             // the later out-parameters unassigned, and C# refuses to read an out variable a short
             // circuit skipped (CS0165). One loop over the clips, and the error names the clip that
             // broke, which is what you want when a bone name is wrong.
-            HumanoidClip[] clips = { _wakeClip, _idleClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip, _qWalkClip, _protagonistWalkClip };
+            HumanoidClip[] clips = { _wakeClip, _idleClip, _idleLeftClip, _idleRightClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip, _qWalkClip, _protagonistWalkClip, _protagonistWalkLeftClip, _protagonistWalkRightClip };
             foreach (HumanoidClip clip in clips)
             {
                 if (clip == null)
@@ -923,8 +992,16 @@ namespace PostSchool.Prototype
             // The walk rides on the measured ground speed, so a slower walk up to the podium and a quicker
             // one across the room both plant their feet. Idle is the fallback clip when the body stops.
             _playerGait = player.AddComponent<GaitPlayer>();
-            _playerGait.Configure(_protagonistAnimator, _playerMovement, _protagonistWalkClip, _idleClip,
-                protagonistGait.GroundSpeed(HumanoidProportions.Protagonist().LegLength));
+            _playerGait.Configure(
+                _protagonistAnimator,
+                _playerMovement,
+                _protagonistWalkClip,
+                _idleClip,
+                protagonistGait.GroundSpeed(HumanoidProportions.Protagonist().LegLength),
+                _protagonistWalkLeftClip,
+                _protagonistWalkRightClip,
+                _idleLeftClip,
+                _idleRightClip);
             _playerInteractor = player.AddComponent<PlayerInteractor>();
             _playerInteractor.enabled = false;
 
@@ -1327,9 +1404,18 @@ namespace PostSchool.Prototype
 
             if (_qTarget != null && inspectable == _qTarget)
             {
-                // Q's questions are the prologue, and the prologue plays once. After that Q has
-                // nothing new to say in this slice, so the prompt shows the placeholder instead of
-                // starting a conversation that has already happened. Looking at him is still a check.
+                if (!_buildComplete)
+                {
+                    if (_characterSheet != null)
+                    {
+                        _characterSheet.SetInteractive(true);
+                        _characterSheet.SetVisible(true);
+                    }
+                    return;
+                }
+
+                // Q's authored prologue plays once during the opening. After attributes are confirmed,
+                // inspecting him again is a deliberate look, not a replay of already-heard dialogue.
                 if (!_openingFinished) BeginDialogue(_dialoguePresenter, ResolveScene());
                 else ShowInspection(inspectable, "Q 已经在背知识点了。（此阶段没有新的对话。）");
                 return;
@@ -1441,6 +1527,18 @@ namespace PostSchool.Prototype
             }
 
             return CharacterSheetText.FromJson(sheetAsset.text, SheetTextResourcePath);
+        }
+
+        private static InnerVoiceText LoadInnerVoiceText()
+        {
+            TextAsset innerVoiceAsset = Resources.Load<TextAsset>(InnerVoiceResourcePath);
+            if (innerVoiceAsset == null)
+            {
+                throw new InvalidOperationException(
+                    $"Missing inner voice text '{InnerVoiceResourcePath}'. Check Assets/Resources/{InnerVoiceResourcePath}.json and its import status.");
+            }
+
+            return InnerVoiceText.FromJson(innerVoiceAsset.text, InnerVoiceResourcePath);
         }
 
         private void HandleSaveLoadShortcuts()

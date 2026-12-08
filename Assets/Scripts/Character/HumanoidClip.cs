@@ -120,11 +120,15 @@ namespace PostSchool.Character
     {
         public const string WakeName = "WakeFromDesk";
         public const string IdleName = "StandingIdle";
+        public const string IdleLeftName = "StandingIdleLeft";
+        public const string IdleRightName = "StandingIdleRight";
         public const string QIdleName = "ClassmateIdle";
         public const string QTurnName = "ClassmateTurnBeat";
         public const string QAwayName = "ClassmateAwayBeat";
         public const string QGlanceName = "ClassmateGlanceBeat";
         public const string WalkName = "WalkCycle";
+        public const string WalkLeftName = "WalkLeft";
+        public const string WalkRightName = "WalkRight";
         public const string TeacherIdleName = "TeacherAtPodiumIdle";
         public const string FallName = "FallFromTheCurtain";
         public const string CrashName = "CrashLanding";
@@ -162,6 +166,48 @@ namespace PostSchool.Character
             HumanoidPose d = a.Clone().With(HumanoidBones.Hips, new Vector3(0f, 0f, 2.4f)).With(HumanoidBones.Spine, new Vector3(2f, 0f, -1.6f));
 
             return new HumanoidClip(IdleName, loops: true)
+                .Add(0f, a)
+                .Add(2.2f, b)
+                .Add(3.4f, d)
+                .Add(4.6f, c)
+                .Add(5.5f, a.Clone())
+                .Add(6f, a);
+        }
+
+        /// <summary>
+        /// The same 6 s idle loop as <see cref="StandingIdle"/>, but every key is built from
+        /// <see cref="HumanoidPoses.IdleLeft"/>: weight on the left leg, right hip lifted. Loops
+        /// seamlessly because the first and last poses match.
+        /// </summary>
+        public static HumanoidClip StandingIdleLeft()
+        {
+            HumanoidPose a = HumanoidPoses.IdleLeft();
+            HumanoidPose b = a.Clone().With(HumanoidBones.Head, new Vector3(-2f, 14f, 4f)).With(HumanoidBones.Chest, new Vector3(0f, 0f, 2f));
+            HumanoidPose c = a.Clone().With(HumanoidBones.Head, new Vector3(1f, -16f, 2f)).With(HumanoidBones.Neck, new Vector3(3f, -6f, 0f));
+            HumanoidPose d = a.Clone().With(HumanoidBones.Hips, new Vector3(-4f, 0f, 2.4f)).With(HumanoidBones.Spine, new Vector3(2f, 0f, -1.6f));
+
+            return new HumanoidClip(IdleLeftName, loops: true)
+                .Add(0f, a)
+                .Add(2.2f, b)
+                .Add(3.4f, d)
+                .Add(4.6f, c)
+                .Add(5.5f, a.Clone())
+                .Add(6f, a);
+        }
+
+        /// <summary>
+        /// The mirror of <see cref="StandingIdleLeft"/>: weight on the right leg, left hip lifted.
+        /// The two idle loops are never blended into each other directly --- a blend through the
+        /// centred idle is what makes the weight shift read as a real transfer.
+        /// </summary>
+        public static HumanoidClip StandingIdleRight()
+        {
+            HumanoidPose a = HumanoidPoses.IdleRight();
+            HumanoidPose b = a.Clone().With(HumanoidBones.Head, new Vector3(-2f, 14f, 4f)).With(HumanoidBones.Chest, new Vector3(0f, 0f, 2f));
+            HumanoidPose c = a.Clone().With(HumanoidBones.Head, new Vector3(1f, -16f, 2f)).With(HumanoidBones.Neck, new Vector3(3f, -6f, 0f));
+            HumanoidPose d = a.Clone().With(HumanoidBones.Hips, new Vector3(4f, 0f, 2.4f)).With(HumanoidBones.Spine, new Vector3(2f, 0f, -1.6f));
+
+            return new HumanoidClip(IdleRightName, loops: true)
                 .Add(0f, a)
                 .Add(2.2f, b)
                 .Add(3.4f, d)
@@ -326,6 +372,54 @@ namespace PostSchool.Character
         }
 
         /// <summary>
+        /// A walk cycle whose first key is left-foot contact: the left leg leads at time zero. The
+        /// cycle is identical to <see cref="Walk"/> in every pose and timing, only the phase differs ---
+        /// half a cycle offset so the right foot leads at time zero instead. Use <c>WalkLeft</c> when
+        /// the body is already angled toward the left (the player pressed A and the figure turned)
+        /// and <c>WalkRight</c> when it is angled toward the right; the foot that leads into the turn
+        /// is the one already weighted, so the step into the new direction reads as a push-off rather
+        /// than a slide.
+        /// </summary>
+        public static HumanoidClip WalkLeft(HumanoidGait gait, HumanoidProportions proportions)
+        {
+            if (gait == null) throw new ArgumentNullException(nameof(gait));
+            if (proportions == null) throw new ArgumentNullException(nameof(proportions));
+
+            float leg = proportions.LegLength;
+            float quarter = gait.cycleSeconds * 0.25f;
+            HumanoidPose contactLeft = HumanoidPoses.WalkContact(gait, leg, leftForward: true);
+
+            return new HumanoidClip(WalkLeftName, loops: true)
+                .Add(0f, contactLeft)
+                .Add(quarter, HumanoidPoses.WalkPass(gait, leg, leftForward: true))
+                .Add(quarter * 2f, HumanoidPoses.WalkContact(gait, leg, leftForward: false))
+                .Add(quarter * 3f, HumanoidPoses.WalkPass(gait, leg, leftForward: false))
+                .Add(gait.cycleSeconds, contactLeft);
+        }
+
+        /// <summary>
+        /// A walk cycle whose first key is right-foot contact: the right leg leads at time zero.
+        /// Otherwise identical to <see cref="WalkLeft"/>; the two are the same cycle at opposite
+        /// phases, and a clip that starts with the weighted foot leads into its direction cleanly.
+        /// </summary>
+        public static HumanoidClip WalkRight(HumanoidGait gait, HumanoidProportions proportions)
+        {
+            if (gait == null) throw new ArgumentNullException(nameof(gait));
+            if (proportions == null) throw new ArgumentNullException(nameof(proportions));
+
+            float leg = proportions.LegLength;
+            float quarter = gait.cycleSeconds * 0.25f;
+            HumanoidPose contactRight = HumanoidPoses.WalkContact(gait, leg, leftForward: false);
+
+            return new HumanoidClip(WalkRightName, loops: true)
+                .Add(0f, contactRight)
+                .Add(quarter, HumanoidPoses.WalkPass(gait, leg, leftForward: false))
+                .Add(quarter * 2f, HumanoidPoses.WalkContact(gait, leg, leftForward: true))
+                .Add(quarter * 3f, HumanoidPoses.WalkPass(gait, leg, leftForward: true))
+                .Add(gait.cycleSeconds, contactRight);
+        }
+
+        /// <summary>
         /// Q's walk, kept under the name the opening already used. The clip is no longer its own authored
         /// thing: it is <c>Walk(Classmate(), Classmate proportions)</c>, so there is exactly one place a
         /// walk is decided — the gait — and the cutscene callers did not have to change their minds.
@@ -437,7 +531,8 @@ namespace PostSchool.Character
         {
             return new[]
             {
-                WakeFromDesk(), StandingIdle(), ClassmateIdle(), ClassmateWalk(), TeacherAtPodiumIdle(),
+                WakeFromDesk(), StandingIdle(), StandingIdleLeft(), StandingIdleRight(),
+                ClassmateIdle(), ClassmateWalk(), TeacherAtPodiumIdle(),
                 ClassmateTurnBeat(), ClassmateAwayBeat(), ClassmateGlanceBeat(-75f),
                 FallFromTheCurtain(6.4f), CrashLanding(6.4f),
 
@@ -445,6 +540,8 @@ namespace PostSchool.Character
                 // whose poses do not fit the skeleton they are meant to bend -- fails on the list rather
                 // than in play. This catalogue is what the CI gate compares against, too.
                 Walk(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist()),
+                WalkLeft(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist()),
+                WalkRight(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist()),
                 Walk(HumanoidGaits.Classmate(), HumanoidProportions.Classmate()),
                 Walk(HumanoidGaits.Teacher(), HumanoidProportions.TeacherN()),
             };

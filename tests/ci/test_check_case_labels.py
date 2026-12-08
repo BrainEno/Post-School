@@ -12,6 +12,8 @@ Run: python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 from __future__ import annotations
 
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import tempfile
 import sys
 import unittest
@@ -22,7 +24,7 @@ SCRIPT = ROOT / "tools" / "check_case_labels.py"
 
 
 def run() -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, check=False)
+    return subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, encoding="utf-8", check=False)
 
 
 class CaseLabelTests(unittest.TestCase):
@@ -57,7 +59,7 @@ class CaseLabelTests(unittest.TestCase):
 
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "--root", tmp],
-                capture_output=True, text=True, check=False,
+                capture_output=True, text=True, encoding="utf-8", check=False,
             )
 
         self.assertEqual(result.returncode, 1, "a case label naming an undeclared type must fail the check")

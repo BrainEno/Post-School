@@ -41,6 +41,7 @@ namespace PostSchool.Dialogue
             DialoguePresentations.Narration,
             DialoguePresentations.Recollection,
             DialoguePresentations.Imagination,
+            DialoguePresentations.PlayerChoice,
         };
 
 

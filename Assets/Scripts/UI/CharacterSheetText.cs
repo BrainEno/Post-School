@@ -25,6 +25,7 @@ namespace PostSchool.Ui
         public string budgetLabel;
         public string skillLabel;
         public string thresholdLabel;
+        public string closeLabel;
         public AttributeSheetText[] attributes;
 
         /// <summary>Parses the sheet text asset and fails with an actionable error when it is unusable.</summary>

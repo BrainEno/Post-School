@@ -20,6 +20,8 @@ import math
 import re
 import shutil
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import tempfile
 import unittest
@@ -45,7 +47,7 @@ else:
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8")
 
 
 ATTRIBUTES = {

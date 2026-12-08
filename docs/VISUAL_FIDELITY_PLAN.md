@@ -8,8 +8,8 @@
 三条用代码与仓库自身参数算出来的事实，它们决定了做事的顺序：
 
 1. **清晰度低，一半不是分辨率，是"没人开抗锯齿 + 在半尺寸下看"。** `Assets/Settings/PC_RPAsset.asset` 的 `m_MSAA` 原本是 **1**（关闭），而截图那次的实际渲染尺寸是 **934×566**（Game 视图 1401×849 ÷ 1.5× 缩放）。这个计划已把 `m_MSAA` 改成 4；开发者侧还应把 Game 视图 Scale 调回 1×、并选一个固定分辨率（1920×1080）。
-2. **教室不是没有细节，是细节只有 1–3 px。** `tools/detail_legibility_check.py`（本计划新增，已进 CI）把 `ClassroomBuilder.cs` 里 **69 处** `Box(...)/Part(...)` 的实际尺寸，按 `FollowCamera` 的默认机位（眼点 (0, 6, −7.5)，俯仰看向 (0, 1.2, 0)）、场景相机的 60° 视场投到屏幕上：1080p 下 **1 px = 7.8 mm**（取房间内最近点），于是 18 mm 的粉笔线 = 2.30 px、18 mm 的时针 = 2.30 px、20 mm 的粉笔头 = 2.55 px；**12 处**落在"看得见但不成画"的 1–3 px 带里。业主截图那个尺寸下 1 px = 14.9 mm，同一批标记掉到 0.77–1.2 px，其中 4 处（墙根标记 8 mm、视窗补光 10 mm、吊灯吊线 12 mm）**彻底不足一像素**。这些数值全部由代码算出，没有一处是我猜的；工具把测不到的地方（尺寸只在运行时才知道）也逐条列出，而不是默默通过——写下这段时是 8 处，Stage 4 里让门读懂 C# 之后剩 1 处，见下文。
-3. **人物的"粗糙"首先是尺度的问题。** 跟随镜头离人 9.33 m，所以 1.657 m 的全身在 1080p 里只有 **166 px**，头 22 px，肩宽 37 px。我们为了脸部标记做过一整轮工程（最紧余量 +0.596 mm，见 `docs/CLASSROOM_ART.md` 与 EditMode 用例），可在 22 px 的头上，一条 5 mm 的眼睛裂缝只有 **0.5 px**。极乐迪斯科的对白立绘头部约 500–650 px，是我们的 **20 倍以上**。**在把人的成像尺寸提高一个数量级之前，任何加多边形的工作都看不见。**
+2. **教室不是没有细节，是细节只有 1–3 px。** `tools/detail_legibility_check.py`（本计划新增，已进 CI）把 `ClassroomBuilder.cs` 里的实际尺寸，按 `FollowCamera` 的默认机位（眼点 (0, 1.75, −3.7)，即人眼高度、跟随目标后方 4.2 m）、场景相机的 60° 视场投到屏幕上：1080p 下 **1 px = 6.9 mm**（取房间内最近点），18 mm 的粉笔线 = 2.59 px。机位从高空（9.33 m）改为人眼高度（4.2 m）后，远处的标记更容易分辨，近处的小标记反而更挤——这是预算表要逐条权衡的地方。**12 处**落在"看得见但不成画"的 1–3 px 带里。业主截图那个尺寸下 1 px = 14.9 mm，同一批标记掉到 0.77–1.2 px，其中 4 处（墙根标记 8 mm、视窗补光 10 mm、吊灯吊线 12 mm）**彻底不足一像素**。这些数值全部由代码算出，没有一处是我猜的；工具把测不到的地方（尺寸只在运行时才知道）也逐条列出，而不是默默通过——写下这段时是 8 处，Stage 4 里让门读懂 C# 之后剩 1 处，见下文。
+3. **人物的"粗糙"首先是尺度的问题。** 跟随镜头离人 4.2 m（眼点 (0, 1.75, −3.7)）、不是 9.33 m，所以 1.657 m 的全身在 1080p 里约 **426 px**，头约 68 px，肩宽约 100 px。我们为了脸部标记做过一整轮工程（最紧余量 +0.596 mm，见 `docs/CLASSROOM_ART.md` 与 EditMode 用例），人眼高度机位让全身在教室距离下能被看清，而不再是“往下看小人”。脸部标记在 68 px 的头上，一条 5 mm 的眼睛裂缝约 **1.2 px**——低于阈值，但已不是 0.5 px 的不可读级别。极乐迪斯科的对白立绘头部约 500–650 px，是我们的 **约 10 倍**。**在把人的成像尺寸提高一个数量级之前，任何加多边形的工作都看不见。**
 
 ## 一、极乐迪斯科是怎么做到的（检索结果，不是猜测）
 
@@ -37,7 +37,7 @@
 
 - [x] **已落地（2026-11-29）**：`classroom_layout.json` 的 `dialogueShot` + `DialogueShot`（含 `Validate`）+ `Assets/Scripts/Core/DialogueShotCamera.cs`，在 `PauseWorldForDialogue` / `RestoreWorldState` 两处交接。实际数字：`fov 34°`、头承诺 340 px、画面 1080 → 竖直视域 0.794 m → 机位 1.30 m、1 px = 0.73 mm；5 mm 的眼皮线从 1.8 px（旧跟随机位 9.33 m）涨到 6.8 px，头从 166 px（全身）涨到 339 px（头像）。门：`tools/portrait_framing_check.py` + `tests/ci/test_portrait_framing.py`（14 条）接进 `static-checks`。**没做**：RenderTexture 立绘层、逐说话人分镜——肖像现在只拍 Q。下面原提案保留，作为已实现部分的出处：
 - 对白期间加一条**肖像机位**：`DialoguePresenter` 激活时切到一支 2.0–2.5 m 的近机位（或独立的 `RenderTexture` 立绘相机 + UI `RawImage`），目标：头部在屏幕上 **≥ 300 px**。极乐迪斯科靠这个层承担了大量表演。
-- [x] **已落地（2026-12-03）**：`classroom_layout.json` 的 `shots`（四支：黑板墙 / 讲台点名册 / 西窗 / 幕布）+ `ClassroomLayout.CameraShot` + `Assets/Scripts/Core/FixedShotDirector.cs`。提案里写的字段是 `position / lookAt / fov / 触发区域`，落地时**把 `lookAt` 换成了 `subject`**：锚点由 `TryGetSubjectAnchor` 从同一份 JSON 读回，理由是"同一件事写两遍第一次重测就废"。提案要求的门本来挂在 `check_unity_project.py` 上，实际做成独立的 `tools/fixed_shot_check.py`（+26 条 `tests/ci/test_fixed_shots.py`），因为这条门要读 `FollowCamera.cs`、`classroom_layout.json` 与 `ClassroomLayout.cs` 三处，塞进项目结构检查器会让两边都变模糊。实测增益：10 mm 的标记从跟随机位下的 0.2–1.8 px 涨到 3.3–9.4 px（×2.7 到 ×18.3），`1 px = 1.06–3.05 mm`。数字与全部摆放规则见 `docs/CLASSROOM_ART.md` §十。
+- [x] **已落地（2026-12-03）**：`classroom_layout.json` 的 `shots`（四支：黑板墙 / 讲台点名册 / 西窗 / 幕布）+ `ClassroomLayout.CameraShot` + `Assets/Scripts/Core/FixedShotDirector.cs`。提案里写的字段是 `position / lookAt / fov / 触发区域`，落地时**把 `lookAt` 换成了 `subject`**：锚点由 `TryGetSubjectAnchor` 从同一份 JSON 读回，理由是"同一件事写两遍第一次重测就废"。提案要求的门本来挂在 `check_unity_project.py` 上，实际做成独立的 `tools/fixed_shot_check.py`（+26 条 `tests/ci/test_fixed_shots.py`），因为这条门要读 `FollowCamera.cs`、`classroom_layout.json` 与 `ClassroomLayout.cs` 三处，塞进项目结构检查器会让两边都变模糊。实测增益：10 mm 的标记从跟随机位下的 0.4–11.7 px 涨到 3.2–9.4 px（×1.8 到 ×13.8），`1 px = 2.1–3.1 mm`。数字与全部摆放规则见 `docs/CLASSROOM_ART.md` §十。
 - 门（可机检）：`check_unity_project.py` 新增一条 `shots` 校验——镜头必须在房间内或明确标注的窗外、不得穿过课桌 footprint（复用 `SegmentHitsRect` 那套），并且**每个镜头都算一遍 `detail_legibility_check` 的像素表**，写进 `docs/`。（已由上面的 `fixed_shot_check.py` 兑现，但用的是"地面矩形不与学生桌椅 footprint 相交"而不是射线穿桌检测：四支镜头都是静态点，检测点比方框更直白，也不需要在 Python 里重做一遍 C# 的线段算术。）
 - 审：Play Mode 走一遍序章；对话时能否看清 Q 的眼睛裂缝；切换镜头时导航与交互是否仍然可读（文档 2.5 明写的红线）。
 - 不做：运镜表演、Timeline 化的过场（AGENTS：原型期不做演出级东西）。
@@ -137,3 +137,38 @@
 * **动画要能挂在几何上，不然它就只是数据**。`BagHandleRestPosition`、`SetSquareRestPosition`、`SetSquareLeanDegrees` 都是被两处以上读取的：网格、触发框、Q 的视线。单一出处是这一轮唯一让"剧本说他在看三角尺"和"他确实在看"成为同一件事的机制。
 
 仍未验证的一栏照旧：Unity 里的实际观感、蒙皮在极端姿势下是否撕裂、以及后现代那三笔是否过头——需要 Owner 在 Play 模式里判。
+
+
+## 追加：叙事流与窗台门验收（2026-12-05 追加）
+
+### B 幻想流（想象生物课）
+
+B（代课生物老师）与主人公的想象课是本切片中第一个用属性检定改变「主人公是什么」的场景，而不只是「主人公读到了什么」。`Assets/Resources/Dialogue/imagination_biology_teacher.json` 是排练脚本，状态为 `awaiting_author_review`：文字归业主审阅，结构与检定数字归本仓库机检。
+
+`tests/ci/test_imagination_scene.py` 逐条验收：
+
+| 验收点 | 含义 |
+|---|---|
+| 四层每层恰好四个答案，第四个是出路 | 玩家总有退出，不会被困在幻想里 |
+| 检定目标可达且递增 | tier 1 起点低，tier 4 要求 Imagination 到上限 5 |
+| 通过与失败进入不同节点且文本不同 | 检定有重量，不是同一段话换个 ID |
+| 举起幻想奖励最高，提前离开奖励最低 | 完整体验有正向激励，不惩罚好奇 |
+| 场景不设置 objective 旗标 | 想象的内容不持久化为世界状态，不为后续章节埋伏笔 |
+
+机检命令：`python3 -m unittest tests.ci.test_imagination_scene -v`（含在 `tests/ci` 全量发现中，320 条全部通过）。
+
+### 幕布流（窗台门）
+
+`CurtainScene` 实现三个选择：`Observe`（先看，Perception 检定降低体魄目标但增加眩晕概率）、`StepThrough`（不看直接走，体魄检定，盲目目标 4）、`Leave`（退回房间，不检定）。结果通过 `LastOutcome` / `LastLanding` / `LastObserved` 报告，供持有场景决定后续：把主人公放回集装箱上、显示状态行、或奖励洞察。
+
+`tests/ci/test_curtain_fall.py`（EditMode）已验收规则本身：Perception 2 可观察，盲目目标体魄 4，知情目标体魄 3，眩晕概率随 Perception 升高（8%→48%），落点在集装箱盖上，高度在房间与街道之间。
+
+PlayMode 用例 `CurtainSceneTests` 进一步验收：`Initialize` 拒绝空依赖、`Begin` 打开面板并重置追踪、`Leave` 不触发传送或结束、三个 `FallOutcome` 枚举值齐全、公开属性 `IsOpen` / `LastOutcome` / `LastObserved` 可供持有场景读取。
+
+机检命令：`python3 -m unittest tests.ci.test_curtain_fall -v`（EditMode，Unity 编译后运行），PlayMode 用例在 `Assets/Tests/PlayMode/CurtainSceneTests.cs`（源码级，等 owner 的 Windows Unity Runner 执行）。
+
+### 门与审
+
+- **门**：`test_imagination_scene` 全绿、`test_curtain_fall` 全绿、`CurtainSceneTests` 编译通过（Unity 侧）。
+- **审**：业主在 Play Mode 里走一遍 Q→对话→属性表→探索→N 路径，再走一遍幕布的三个选项，确认每个结局的文本与落点动画匹配设计意图。
+

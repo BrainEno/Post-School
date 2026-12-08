@@ -228,12 +228,6 @@
         "why": "The last side of the same frame. If a retune thickens the chalk lines for the play camera, this entry has to go, and the gate says so: an exemption for a mark that is already legible is a stale one."
       },
       {
-        "name": "Chalk Stick A",
-        "sizeMillimetres": 22.0,
-        "shot": "board_and_podium",
-        "why": "A whole stick of chalk is about 22 mm across and 160 mm long, and the shot reads it at 6.9 px. It lies on the tray, which is only legible from the board shot; making it fatter to please the play camera would put a rolling pin on the ledge."
-      },
-      {
         "name": "Register Ribbon",
         "sizeMillimetres": 16.0,
         "shot": "podium_register",
@@ -248,7 +242,6 @@
     ],
     "characterRegions": []
   },
-
   "shots": [
     {
       "id": "board_and_podium",
@@ -265,13 +258,14 @@
         "maxX": 1.5,
         "minZ": 5.0,
         "maxZ": 7.0
-      }
+      },
+      "markMillimetres": 18.0
     },
     {
       "id": "podium_register",
       "subject": "podium",
       "fov": 40.0,
-      "note": "The podium top from the teacher's own side, at 1.6 m: the register is the object the scene is about, and it is 10 mm details on a wood top.",
+      "note": "The podium top from the teacher's own side, at 1.6 m: the register is the object the scene is about, and its 26 mm registration marks sit on the wood rail.",
       "camera": {
         "x": 1.45,
         "y": 1.42,
@@ -282,13 +276,14 @@
         "maxX": 1.5,
         "minZ": 7.6,
         "maxZ": 8.6
-      }
+      },
+      "markMillimetres": 26.0
     },
     {
       "id": "window_bay",
       "subject": "window:window_west_south",
       "fov": 45.0,
-      "note": "The dusk bay: the curtained window and the wall's hatch band, from the floor between the last desk column and the protagonist's desk.",
+      "note": "The dusk bay: the curtained west window and its 50 mm dado rail/hatch band, from the floor between the last desk column and the protagonist's desk.",
       "camera": {
         "x": -2.6,
         "y": 1.5,
@@ -299,7 +294,8 @@
         "maxX": 3.2,
         "minZ": 0.2,
         "maxZ": 2.0
-      }
+      },
+      "markMillimetres": 50.0
     },
     {
       "id": "curtain_drop",
@@ -309,14 +305,15 @@
       "camera": {
         "x": 0.0,
         "y": 2.35,
-        "z": -1.9
+        "z": -4.0
       },
       "volume": {
         "minX": -1.5,
         "maxX": 1.5,
         "minZ": -2.6,
         "maxZ": -1.4
-      }
+      },
+      "markMillimetres": 10.0
     }
   ]
 }

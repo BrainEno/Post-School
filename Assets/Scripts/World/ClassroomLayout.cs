@@ -367,6 +367,13 @@ namespace PostSchool.World
         /// <summary>Vertical field of view: wide enough to hold a wall, tight enough to compose it.</summary>
         public float fov = 45f;
 
+        /// <summary>
+        /// Width in millimetres of the smallest authored feature this shot is responsible for resolving.
+        /// This is a review/CI budget, not a camera setting; the Python gate projects it at each target
+        /// resolution and checks that the shot earns more pixels than the free-follow camera.
+        /// </summary>
+        public float markMillimetres = 10f;
+
         /// <summary>Where the camera stands, in world metres. The room never moves, so this is not relative.</summary>
         public Vector3 camera;
 
@@ -398,6 +405,12 @@ namespace PostSchool.World
             if (!(fov >= 25f && fov <= 60f))
             {
                 error = $"shot '{id}' has a {fov:0.#} deg field of view; a room is framed between 25 and 60.";
+                return false;
+            }
+
+            if (!(markMillimetres > 0f && markMillimetres <= 100f))
+            {
+                error = $"shot '{id}' declares a {markMillimetres:0.##} mm detail mark; the legibility budget must be greater than 0 and no more than 100 mm.";
                 return false;
             }
 

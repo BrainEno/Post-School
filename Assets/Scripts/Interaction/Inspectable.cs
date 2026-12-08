@@ -32,11 +32,13 @@ namespace PostSchool.Interaction
             _placeholderDescription = placeholderDescription ?? string.Empty;
         }
 
-        private void Awake()
+        private void Start()
         {
+            // Start runs after runtime AddComponent() callers have had a chance to call Configure().
+            // Inspector-authored components still get a diagnostic if their serialized id was omitted.
             if (string.IsNullOrWhiteSpace(_propId))
             {
-                Debug.LogError($"Inspectable '{name}' has no propId. Set a stable id so story flags can refer to it.", this);
+                Debug.LogError($"Inspectable '{name}' has no propId. Set a stable id or call Configure() before Start.", this);
             }
         }
 

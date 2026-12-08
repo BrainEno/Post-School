@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using PostSchool.Character;
 using PostSchool.Dialogue;
 using PostSchool.Ui;
 using UnityEngine;
@@ -16,6 +17,16 @@ namespace PostSchool.Prototype
 
         /// <summary>Left and right inset of the stream inside the viewport, in canvas units.</summary>
         private const float SidePadding = 8f;
+
+        /// <summary>Resource path for the inner-voice copy asset.</summary>
+        private const string InnerVoiceResourcePath = "Dialogue/inner_voice";
+
+        /// <summary>Colour used for inner-voice lines in the stream.</summary>
+        private static readonly Color InnerVoiceColour = new Color(0.71f, 0.55f, 0.35f, 1f);
+
+        /// <summary>Nodes whose inner voices have already been spoken, so a voice does not repeat.</summary>
+        private readonly HashSet<string> _spokenInnerVoiceNodes = new HashSet<string>(StringComparer.Ordinal);
+        private bool _innerVoiceNoticeShown;
 
         // One codepoint that is guaranteed to be in the shipped face and to occupy exactly one
         // full-width advance: the pitch the snap below needs is read off this line rather than assumed
@@ -40,6 +51,8 @@ namespace PostSchool.Prototype
 
         private readonly List<Button> _choiceButtons = new List<Button>();
         private DialogueRunner _runner;
+        private InnerVoice _innerVoice;
+        private CharacterBuild _characterBuild;
         private Action _onStarted;
         private Action _onEnded;
         private Image _panel;
@@ -54,11 +67,15 @@ namespace PostSchool.Prototype
         private string _lastAnnouncedNode;
 
         public bool IsActive => _panel != null && _panel.gameObject.activeSelf;
+        public bool IsAwaitingChoice => _runner != null && _runner.Current != null
+            && _runner.Current.kind == DialogueKinds.Choice;
 
-        public void Initialize(Transform canvas, DialogueRunner runner, Action onStarted, Action onEnded)
+        public void Initialize(Transform canvas, DialogueRunner runner, Action onStarted, Action onEnded, InnerVoice innerVoice = null, CharacterBuild characterBuild = null)
         {
             if (canvas == null) throw new ArgumentNullException(nameof(canvas));
             _runner = runner ?? throw new ArgumentNullException(nameof(runner));
+            _innerVoice = innerVoice;
+            _characterBuild = characterBuild;
             _onStarted = onStarted ?? throw new ArgumentNullException(nameof(onStarted));
             _onEnded = onEnded ?? throw new ArgumentNullException(nameof(onEnded));
 
@@ -200,15 +217,17 @@ namespace PostSchool.Prototype
             return scroll;
         }
 
-        private void Choose(int index)
+        public void Choose(int index)
         {
+            if (!IsActive || _runner == null || !IsAwaitingChoice) return;
             _runner.Choose(index);
             Render();
             AnnounceNode();
         }
 
-        private void AdvanceOrClose()
+        public void AdvanceOrClose()
         {
+            if (!IsActive || _runner == null || _runner.Current == null) return;
             if (_runner.IsFinished)
             {
                 SetVisible(false);
@@ -246,6 +265,32 @@ namespace PostSchool.Prototype
                 AppendEntry(text, entry);
             }
 
+            // Insert inner voices for the current node, each spoken once per node.
+            if (_innerVoice != null && _runner.Current != null)
+            {
+                string currentId = _runner.Current.id;
+                if (!_spokenInnerVoiceNodes.Contains(currentId))
+                {
+                    IReadOnlyList<InnerVoiceLine> speaking = _innerVoice.VoicesFor(currentId);
+                    if (speaking.Count > 0)
+                    {
+                        if (!_innerVoiceNoticeShown && _innerVoice.IsPlaceholder
+                            && !string.IsNullOrWhiteSpace(_innerVoice.DraftNotice))
+                        {
+                            text.Append("<color=#A8A093>").Append(Escape(_innerVoice.DraftNotice)).Append("</color>").Append((char)10).Append((char)10);
+                            _innerVoiceNoticeShown = true;
+                        }
+
+                        foreach (InnerVoiceLine line in speaking)
+                        {
+                            AppendInnerVoice(text, line);
+                            _innerVoice.Speak(line);
+                        }
+                        _spokenInnerVoiceNodes.Add(currentId);
+                    }
+                }
+            }
+
             _stream.text = StreamHead + text + StreamTail;
             _status.text = StatusLineFor();
 
@@ -257,7 +302,18 @@ namespace PostSchool.Prototype
                 _choiceButtons[i].gameObject.SetActive(visible);
                 if (visible)
                 {
-                    _choiceButtons[i].GetComponentInChildren<Text>().text = LabelForChoice(i, choices[i].text, isChoice);
+                    DialogueChoice choice = choices[i];
+                    string label = LabelForChoice(i, choice.text, isChoice);
+                    if (!string.IsNullOrWhiteSpace(choice.checkAttribute) && _characterBuild != null
+                        && CoreAttributeNames.TryParse(choice.checkAttribute, out CoreAttribute checkAttribute))
+                    {
+                        int current = _characterBuild.GetValue(checkAttribute);
+                        bool meets = current >= choice.minimumValue;
+                        string mark = meets ? "[+] " : "[-] ";
+                        string colour = meets ? "#D9B079" : "#A8A093";
+                        label = $"{mark}<color={colour}>{CoreAttributeNames.DisplayName(checkAttribute)} {current}/{choice.minimumValue}</color>  {label}";
+                    }
+                    _choiceButtons[i].GetComponentInChildren<Text>().text = label;
                 }
             }
 
@@ -379,6 +435,16 @@ namespace PostSchool.Prototype
             }
         }
 
+        private void AppendInnerVoice(StringBuilder output, InnerVoiceLine line)
+        {
+            string speaker = string.IsNullOrWhiteSpace(line.voiceTitle)
+                ? line.ParsedAttribute.ToString()
+                : Escape(line.voiceTitle);
+            string safeText = Escape(line.text);
+            output.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(InnerVoiceColour)).Append(">\u3010\u5185\u5fc3\u58f0\u97f3 \u00b7 ");
+            output.Append(speaker).Append("\u3011").Append(safeText).Append("</color>\n\n");
+        }
+
         /// <summary>
         /// The most recent check, in one line. A skill check takes precedence because only one kind can be
         /// the latest resolution; an attribute check result is still shown when no skill check has happened.
@@ -387,26 +453,25 @@ namespace PostSchool.Prototype
         {
             if (_runner.HasLastSkillCheck)
             {
-                return "最近检定：" + PostSchool.Character.SkillCheckResolver.Describe(_runner.LastSkillCheck)
-                    + (_runner.LastSkillCheck.Passed ? string.Empty : "（仍可继续）");
+                return "\u6700\u8fd1\u68c0\u5b9a\uff1a" + PostSchool.Character.SkillCheckResolver.Describe(_runner.LastSkillCheck)
+                    + (_runner.LastSkillCheck.Passed ? string.Empty : "\uff08\u4ecd\u53ef\u7ee7\u7eed\uff09");
             }
 
             if (_runner.HasLastAttributeCheck)
             {
                 return string.Format(
-                    "最近检定：{0} {1} / {2} · {3}",
+                    "\u6700\u8fd1\u68c0\u5b9a\uff1a{0} {1} / {2} \u00b7 {3}",
                     PostSchool.Character.CoreAttributeNames.DisplayName(_runner.LastAttributeCheck.Attribute),
                     _runner.LastAttributeCheck.Value,
                     _runner.LastAttributeCheck.MinimumValue,
-                    _runner.LastAttributeCheck.Passed ? "达到阈值" : "未达到阈值，仍可继续");
+                    _runner.LastAttributeCheck.Passed ? "\u8fbe\u5230\u9608\u503c" : "\u672a\u8fbe\u5230\u9608\u503c\uff0c\u4ecd\u53ef\u7ee7\u7eed");
             }
 
             return string.Empty;
         }
 
         /// <summary>
-        /// A choice's text, with its check appended as "〔观察 4〕" when it has one. The player sees what
-        /// they are about to test before they pick it.
+        /// A choice's text, with its skill check appended when it has one.
         /// </summary>
         private string LabelForChoice(int index, string text, bool isChoice)
         {
@@ -416,7 +481,7 @@ namespace PostSchool.Prototype
             if (check == null) return text;
 
             string skillName = _runner.Rules.Skill(check.SkillId).Name;
-            return text + "〔" + skillName + " " + check.Difficulty + "〕";
+            return text + "\u3014" + skillName + " " + check.Difficulty + "\u3015";
         }
 
         private static string DisplaySpeaker(string speaker)

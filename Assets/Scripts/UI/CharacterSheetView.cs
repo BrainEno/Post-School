@@ -62,6 +62,7 @@ namespace PostSchool.Ui
         private Text _remainingNumerals;
         private Button _confirmButton;
         private Button _resetButton;
+        private Button _closeButton;
         private int _selected;
         private bool _interactive;
 
@@ -433,26 +434,31 @@ namespace PostSchool.Ui
 
         private void BuildFooter(Transform sheet)
         {
-            _budgetDetail = SheetWidgets.CreateLabel(sheet, "Budget Detail", new Rect(0.618f, 0.272f, 0.948f, 0.312f),
-                string.Empty, 11, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.55f));
-
-            _resetButton = SheetWidgets.CreateButton(sheet, "Reset Sheet", new Rect(0.618f, 0.202f, 0.772f, 0.264f),
-                _text.resetLabel, ResetBuild, 13, CharacterSheetPalette.Ink);
-
-            _confirmButton = SheetWidgets.CreateButton(sheet, "Confirm Sheet", new Rect(0.782f, 0.202f, 0.948f, 0.264f),
-                _text.confirmLabel, Confirm, 16, CharacterSheetPalette.Ochre, filled: true);
-
-            // One reserved line for scene-level status (save/load), so the printed layout never shifts.
-            _feedback = SheetWidgets.CreateText(sheet, "Status Note", new Rect(0.618f, 0.168f, 0.948f, 0.198f),
+            // Bottom-right column, stacked bottom-to-top so nothing overlaps:
+            // Feedback -> Catalogue note -> Catalogue label -> Close -> Reset/Confirm -> Budget Detail
+            _feedback = SheetWidgets.CreateText(sheet, "Status Note", new Rect(0.618f, 0.045f, 0.948f, 0.075f),
                 string.Empty, 11, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Oxblood, 0.9f),
                 TextAnchor.MiddleLeft);
 
-            SheetWidgets.CreateLabel(sheet, "Catalogue", new Rect(0.618f, 0.130f, 0.948f, 0.166f),
-                _text.catalogueLabel, 11, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.42f));
-
-            SheetWidgets.CreateText(sheet, "Catalogue Note", new Rect(0.618f, 0.086f, 0.948f, 0.128f),
+            SheetWidgets.CreateText(sheet, "Catalogue Note", new Rect(0.618f, 0.090f, 0.948f, 0.125f),
                 _text.catalogueNote, 10, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.4f),
                 TextAnchor.UpperLeft);
+
+            SheetWidgets.CreateLabel(sheet, "Catalogue", new Rect(0.618f, 0.135f, 0.948f, 0.165f),
+                _text.catalogueLabel, 11, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.42f), TextAnchor.MiddleRight);
+
+            _closeButton = SheetWidgets.CreateButton(sheet, "Close Sheet", new Rect(0.618f, 0.170f, 0.948f, 0.205f),
+                _text.closeLabel ?? "合上档案", Close, 13, CharacterSheetPalette.Ink);
+
+            _resetButton = SheetWidgets.CreateButton(sheet, "Reset Sheet", new Rect(0.618f, 0.210f, 0.772f, 0.264f),
+                _text.resetLabel, ResetBuild, 13, CharacterSheetPalette.Ink);
+
+            _confirmButton = SheetWidgets.CreateButton(sheet, "Confirm Sheet", new Rect(0.782f, 0.210f, 0.948f, 0.264f),
+                _text.confirmLabel, Confirm, 16, CharacterSheetPalette.Ochre, filled: true);
+
+            _budgetDetail = SheetWidgets.CreateLabel(sheet, "Budget Detail", new Rect(0.618f, 0.272f, 0.948f, 0.312f),
+                string.Empty, 11, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.55f));
+
         }
 
         private void Allocate(int index)
@@ -490,7 +496,7 @@ namespace PostSchool.Ui
             Refresh();
         }
 
-        private void Confirm()
+        public void Confirm()
         {
             if (!_interactive) return;
 
@@ -508,6 +514,13 @@ namespace PostSchool.Ui
 
             SetInteractive(false);
             _onComplete.Invoke();
+            SetVisible(false);
+        }
+
+        /// <summary>Closes the sheet without completing the build. Used when reopening mid-play.</summary>
+        public void Close()
+        {
+            if (!_interactive) return;
             SetVisible(false);
         }
 
@@ -659,6 +672,7 @@ namespace PostSchool.Ui
             if (WasPressed(keyboard.equalsKey) || WasPressed(keyboard.numpadPlusKey)) Allocate(_selected);
             if (WasPressed(keyboard.enterKey) || WasPressed(keyboard.numpadEnterKey)) Confirm();
             if (WasPressed(keyboard.rKey)) ResetBuild();
+            if (WasPressed(keyboard.escapeKey)) Close();
         }
 
         private static bool WasPressed(UnityEngine.InputSystem.Controls.KeyControl key)
