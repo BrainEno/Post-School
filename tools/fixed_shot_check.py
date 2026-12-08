@@ -17,9 +17,10 @@ data this repo already holds:
   * **the trigger floor** -- a rect the player can actually reach: inside the room, non-overlapping with
     furniture and with every other shot's floor, big enough to hit while walking and small enough to mean
     something;
-  * **earning its keep** -- the mark budget at the plane the shot frames. A 10 mm authored mark must
-    reach at least 3 px there, and the shot must show that mark with *more* pixels than the follow camera
-    would from where the player starts. A shot that only re-composes without gaining pixels is a
+  * **earning its keep** -- the mark budget at the plane the shot frames. Each shot declares the
+    smallest meaningful authored feature for its subject in markMillimetres; that feature must reach
+    at least 3 px there, and the shot must show it with *more* pixels than the follow camera would from
+    where the player starts. A shot that only re-composes without gaining pixels is a
     cinematography claim, not a fidelity one, and this project cannot verify cinematography offline -- so
     it is asked to show pixels instead.
 
@@ -55,8 +56,10 @@ RAISED_Y = 1.90             # above this, a camera may stand over its own volume
 CAMERA_SEPARATION = 0.30    # two cameras closer than this flip-flop on the same floor point
 MIN_SUBJECT_DISTANCE = 0.60
 MAX_SUBJECT_DISTANCE = 12.0
-MARK_METRES = 0.010         # the authored mark size the budget is quoted at
-MIN_MARK_PIXELS = 3.0       # ...and what it must reach at the framed plane
+MARK_METRES = 0.010         # default mark size for the projection arithmetic unit test
+MIN_MARK_PIXELS = 3.0       # each shot's declared detail must reach this at the framed plane
+MIN_MARK_MILLIMETRES = 1.0
+MAX_MARK_MILLIMETRES = 100.0
 MIN_VOLUME_AREA = 1.0
 MAX_VOLUME_AREA = 14.0
 VOLUME_FURNITURE_CLEARANCE = 0.15
@@ -199,9 +202,12 @@ def incomplete(shot: dict) -> bool:
     that is not the actual one.
     """
     camera, volume = shot.get("camera"), shot.get("volume")  # noqa: F841 (shape is what matters here)
+    mark_mm = shot.get("markMillimetres")
     return (not isinstance(camera, dict) or set(camera) != {"x", "y", "z"}
             or not isinstance(volume, dict) or set(volume) != {"minX", "maxX", "minZ", "maxZ"}
-            or not isinstance(shot.get("fov"), (int, float)))
+            or not isinstance(shot.get("fov"), (int, float))
+            or not isinstance(mark_mm, (int, float))
+            or not MIN_MARK_MILLIMETRES <= mark_mm <= MAX_MARK_MILLIMETRES)
 
 
 def check_shot(layout: dict, shot: dict, follow_eye, follow_fov: float, height_px: float,
@@ -219,8 +225,10 @@ def check_shot(layout: dict, shot: dict, follow_eye, follow_fov: float, height_p
 
     distance = math.dist(eye, anchor)
     fov = float(shot["fov"])
-    mark_px = legibility.projected_pixels(MARK_METRES, distance, fov, height_px)
-    follow_px = legibility.projected_pixels(MARK_METRES, math.dist(follow_eye, anchor), follow_fov, height_px)
+    mark_mm = float(shot["markMillimetres"])
+    mark_metres = mark_mm / 1000.0
+    mark_px = legibility.projected_pixels(mark_metres, distance, fov, height_px)
+    follow_px = legibility.projected_pixels(mark_metres, math.dist(follow_eye, anchor), follow_fov, height_px)
 
     # ---- placement
     if not (-half_w + WALL_MARGIN <= eye[0] <= half_w - WALL_MARGIN
@@ -281,12 +289,12 @@ def check_shot(layout: dict, shot: dict, follow_eye, follow_fov: float, height_p
     # ---- earning its keep
     if mark_px < MIN_MARK_PIXELS:
         issues.append(
-            f"a {MARK_METRES * 1000:.0f} mm mark reaches {mark_px:.1f} px at {distance:.2f} m with a "
+            f"a {mark_mm:.0f} mm mark reaches {mark_px:.1f} px at {distance:.2f} m with a "
             f"{fov:g} deg lens; the floor is {MIN_MARK_PIXELS:g} px, and this shot is why the detail exists"
         )
     if mark_px <= follow_px:
         issues.append(
-            f"a {MARK_METRES * 1000:.0f} mm mark gets {mark_px:.1f} px here against {follow_px:.1f} px from "
+            f"a {mark_mm:.0f} mm mark gets {mark_px:.1f} px here against {follow_px:.1f} px from "
             "the follow camera -- a shot that shows fewer pixels than the free camera is a re-composition, "
             "and the fidelity claim has to be paid for in pixels"
         )
@@ -298,7 +306,7 @@ def check_shot(layout: dict, shot: dict, follow_eye, follow_fov: float, height_p
     return {"id": shot["id"], "subject": shot["subject"], "distance": round(distance, 3),
             "fov": fov, "camera": [round(v, 3) for v in eye],
             "volume": [round(v, 3) for v in volume], "volume_area": round(area, 2),
-            "mark_px": round(mark_px, 2), "follow_mark_px": round(follow_px, 2),
+            "mark_mm": mark_mm, "mark_px": round(mark_px, 2), "follow_mark_px": round(follow_px, 2),
             "gain": round(mark_px / follow_px, 2) if follow_px else None,
             "pixel_mm": round(1000.0 * (2.0 * distance * math.tan(math.radians(fov) * 0.5) / height_px), 2)}, issues
 
@@ -386,8 +394,8 @@ def main(argv: list[str] | None = None) -> int:
     for shot in shots:
         label = shot.get("id", "?")
         if incomplete(shot):
-            issues.append(f"{label}: the camera/volume/fov blocks are not complete, so this shot's "
-                          "placement, floor and framing could not be measured at all")
+            issues.append(f"{label}: the camera/volume/fov/detail-mark fields are not complete or valid, "
+                          "so this shot's placement, floor and framing could not be measured at all")
             rows.append({"id": label})
             continue
         # Only shots that can be measured are compared against each other, and only shots already accepted
@@ -409,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
         if "distance" not in row:  # an unmeasurable shot, already named in the failures below
             continue
         print(f"  {row['id']:<16} {row['subject']:<18} {row['distance']:>5.2f} m  fov {row['fov']:>4.1f}  "
-              f"1 px = {row['pixel_mm']:>5.2f} mm  {MARK_METRES * 1000:.0f} mm -> {row['mark_px']:>5.1f} px "
+              f"1 px = {row['pixel_mm']:>5.2f} mm  {row['mark_mm']:.0f} mm -> {row['mark_px']:>5.1f} px "
               f"(follow {row['follow_mark_px']:>4.1f} px, x{row['gain']})")
     if args.map:
         print(ascii_map(layout, measurable, furniture))
@@ -418,8 +426,8 @@ def main(argv: list[str] | None = None) -> int:
     if issues:
         print(f"\n{len(issues)} problem(s) with the authored shots.")
         return 1
-    print("\nPASS: every shot is placed in the room, triggers on floor the player can reach, and reads a "
-          f"{MARK_METRES * 1000:.0f} mm mark at >= {MIN_MARK_PIXELS:g} px on its subject.")
+    print("\nPASS: every shot is placed in the room, triggers on floor the player can reach, and resolves "
+          f"its declared subject detail at >= {MIN_MARK_PIXELS:g} px.")
     return 0
 
 

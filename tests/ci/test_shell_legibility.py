@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import unittest
 from pathlib import Path
@@ -553,7 +555,7 @@ class TheGateRunsAsCIRunsIt(unittest.TestCase):
     def test_the_tool_exits_zero_on_the_committed_data(self):
         import subprocess
         done = subprocess.run([sys.executable, str(ROOT / "tools/shell_legibility_check.py"),
-                               "--height", "1080"], capture_output=True, text=True, cwd=ROOT)
+                               "--height", "1080"], capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("PASS", done.stdout)
 

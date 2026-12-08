@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import re
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import tempfile
 import unittest
@@ -45,7 +47,7 @@ else:
 def audit(out: Path, size: int = 512) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--audit", "--out", str(out), "--size", str(size)],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8",
     )
 
 

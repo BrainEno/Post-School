@@ -468,14 +468,15 @@ python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png
 
 Stage 1 的前一半把相机推到人脸前 1.30 m；这一半把它推到**房间**前。跟随机位在黑板墙那条视线上是 **19.48 m**，18 mm 的粉笔线在那儿是 1 px——贴图与标记上一轮已经画了，缺的从来是能把它们看清的距离。所以 `classroom_layout.json` 末尾多了一个 `shots` 数组：每支镜头写 `id / subject / fov / camera{x,y,z} / volume{minX,maxX,minZ,maxZ} / note`，`volume` 是"玩家踩到这块地板上，房间就归这个机位看"的地面矩形。
 
-| 镜头 | 机位 (x, y, z) | 到被拍面 | `fov` | 1 px | 10 mm 标记 | 跟随机位下同一处 |
-|---|---|---|---|---|---|---|
-| `board_and_podium` | (0.00, 1.62, 8.20) | 3.30 m | 54°<sup>※</sup> | 3.12 mm | **3.2 px** | 0.5 px（×6.7） |
-| `podium_register` | (1.45, 1.42, 10.35) | 1.57 m | 40° | 1.06 mm | **9.4 px** | 0.5 px（×18.3） |
-| `window_bay` | (−2.60, 1.50, 1.20) | 3.97 m | 45° | 3.05 mm | **3.3 px** | 0.8 px（×4.4） |
-| `curtain_drop` | (0.00, 2.35, −1.90) | 2.68 m | 46° | 2.10 mm | **4.8 px** | 1.8 px（×2.7） |
+| Shot | Camera (x, y, z) | Subject distance | FOV | mm per px | Minimum subject detail | Same detail on follow camera |
+|---|---:|---:|---:|---:|---:|---:|
+| board_and_podium | (0.00, 1.62, 8.20) | 3.30 m | 54 deg | 3.12 mm | 18 mm chalk frame: **5.8 px** | 1.1 px (x5.22) |
+| podium_register | (1.45, 1.42, 10.35) | 1.57 m | 40 deg | 1.06 mm | 26 mm registration marks: **24.6 px** | 1.8 px (x13.76) |
+| window_bay | (-2.60, 1.50, 1.20) | 3.97 m | 45 deg | 3.05 mm | 50 mm dado rail: **16.4 px** | 5.3 px (x3.11) |
+| curtain_drop | (0.00, 2.35, -1.90) | 2.68 m | 46 deg | 0.64 mm | 10 mm fold cord: **15.7 px** | 11.7 px (x1.34) |
 
 <sup>※</sup> 这一行后来被改过：`fov` 从 45° 提到 54°，因为 45° 时那圈 18 mm 粉笔框的左右两条**落在画面外**，而 `legibility` 台账豁免它们的理由正是"这支镜头框住了它们"。见第十一节。
+The multi-resolution CI gate uses each shot's actual minimum visible feature, stored in CameraShot.markMillimetres, rather than pretending all four subjects contain the same 10 mm mark. It checks 1920x1080, 1600x900 and 1280x720, and requires at least 3 px at every target height. The blackboard budget is grounded in its 18 mm chalk frame; the podium in its 26 mm registration marks; the west window in the 50 mm dado rail; and the curtain in its 50 mm alternating folds.
 
 四支镜头各自拍的东西：黑板墙（含擦痕与粉笔槽）、讲台桌面（点名册是这支存在的理由）、西面那扇挂帘的窗与墙裙的斜线带、以及那面没有墙的前墙（幕布绳结）。四块触发地面分别是 6.0 / 3.0 / 2.88 / 3.6 m²，都落在课桌列之间的过道上（最紧的一块离椅子后沿 5 cm），一块都不与另一块重叠。
 

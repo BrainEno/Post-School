@@ -24,6 +24,8 @@ import json
 import math
 import re
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import unittest
 from pathlib import Path
@@ -46,7 +48,7 @@ else:
 
 def run_tool(*extra: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *extra], capture_output=True, text=True, check=False
+        [sys.executable, str(SCRIPT), *extra], capture_output=True, text=True, encoding="utf-8", check=False
     )
 
 

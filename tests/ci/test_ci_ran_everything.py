@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import ast
 import subprocess
+import os
+os.environ["PYTHONIOENCODING"] = "utf-8"
 import sys
 import unittest
 from pathlib import Path
@@ -104,7 +106,7 @@ class EveryTestFileIsActuallyRun(unittest.TestCase):
         for path in others:
             result = subprocess.run(
                 [sys.executable, "-m", "unittest", "discover", "-s", str(CI_DIR), "-p", path.name, "-v"],
-                capture_output=True, text=True, check=False, cwd=str(ROOT),
+                capture_output=True, text=True, encoding="utf-8", check=False, cwd=str(ROOT),
             )
             self.assertEqual(result.returncode, 0, f"{path.name}:\n{result.stdout}{result.stderr}")
             ran += int(result.stderr.rsplit("Ran ", 1)[1].split(" ")[0])

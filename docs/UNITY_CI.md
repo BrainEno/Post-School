@@ -106,3 +106,8 @@ py -3 tools/font_provenance_check.py
 - 目前覆盖静态项目检查和 EditMode；PlayMode、Windows Build、实际画面捕获尚未加入这个工作流。
 - 静态检查不能证明 C# 可以编译；Unity EditMode 作业负责真实的脚本编译门槛。
 - PR 上 EditMode 为 skipped 时，先检查 PR 来源是否为外部 fork；外部 fork 的跳过是安全策略，不是测试通过。
+
+
+### Fixed-shot multi-resolution verification
+
+The fixed-shot job is a geometry/readability check, not a screenshot generator. It reads each CameraShot.markMillimetres value and verifies that the smallest meaningful feature for that subject remains at least 3 px at 1920x1080, 1600x900 and 1280x720, while still outperforming the follow camera. The values are tied to authored geometry: 18 mm chalk frame, 26 mm podium registration marks, 50 mm west-wall dado rail and 10 mm curtain fold cord. A 10 mm mark substituted for the blackboard's actual feature must fail at 720p.
