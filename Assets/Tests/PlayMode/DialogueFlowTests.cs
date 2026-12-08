@@ -156,8 +156,8 @@ namespace PostSchool.Tests.PlayMode
                             }
                         }
                     },
-                    new DialogueNode { id = "n_pass", kind = DialogueKinds.Line, text = "Passed.", effects = System.Array.Empty<string>() },
-                    new DialogueNode { id = "n_fail", kind = DialogueKinds.Line, text = "Failed.", effects = System.Array.Empty<string>() }
+                    new DialogueNode { id = "n_pass", kind = DialogueKinds.Line, presentation = DialoguePresentations.Speech, text = "Passed.", effects = System.Array.Empty<string>() },
+                    new DialogueNode { id = "n_fail", kind = DialogueKinds.Line, presentation = DialoguePresentations.Speech, text = "Failed.", effects = System.Array.Empty<string>() }
                 }
             };
 

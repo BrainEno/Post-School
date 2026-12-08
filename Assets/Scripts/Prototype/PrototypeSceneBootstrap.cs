@@ -167,6 +167,12 @@ namespace PostSchool.Prototype
         /// <summary>Whether attribute allocation is complete, exposed for PlayMode tests.</summary>
         public bool BuildComplete => _buildComplete;
 
+        /// <summary>Whether the scripted wake-up and teacher entrance are still running.</summary>
+        public bool OpeningSequenceActive => _openingSequenceActive;
+
+        /// <summary>Whether Q's authored prologue has finished.</summary>
+        public bool OpeningFinished => _openingFinished;
+
         /// <summary>The classroom layout, exposed for PlayMode tests.</summary>
         public ClassroomLayout Layout => _layout;
 

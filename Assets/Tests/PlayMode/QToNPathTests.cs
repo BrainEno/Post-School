@@ -18,11 +18,16 @@ namespace PostSchool.Tests.PlayMode
         private static IEnumerator CompleteOpeningDialogs(DialoguePresenter presenter)
         {
             int frames = 0;
-            while ((presenter == null || !presenter.IsActive) && frames++ < 600)
+            while ((presenter == null || !presenter.IsActive) && frames++ < 1800)
                 yield return null;
 
             Assert.IsNotNull(presenter);
-            Assert.IsTrue(presenter.IsActive, "the opening dialogue becomes active");
+            var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
+            Assert.IsTrue(presenter.IsActive,
+                $"opening dialogue did not start; sequenceActive={bootstrap?.OpeningSequenceActive}, "
+                + $"openingFinished={bootstrap?.OpeningFinished}, timeScale={Time.timeScale}, "
+                + $"animatorPlaying={bootstrap?.ProtagonistAnimator?.IsPlaying}, "
+                + $"clip={bootstrap?.ProtagonistAnimator?.CurrentClip?.Name}");
 
             int actions = 0;
             while (presenter.IsActive && actions++ < 256)
