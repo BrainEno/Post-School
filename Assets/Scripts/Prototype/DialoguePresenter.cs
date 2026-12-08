@@ -247,14 +247,7 @@ namespace PostSchool.Prototype
             }
 
             _stream.text = StreamHead + text + StreamTail;
-            _status.text = _runner.HasLastAttributeCheck
-                ? string.Format(
-                    "最近检定：{0} {1} / {2} · {3}",
-                    PostSchool.Character.CoreAttributeNames.DisplayName(_runner.LastAttributeCheck.Attribute),
-                    _runner.LastAttributeCheck.Value,
-                    _runner.LastAttributeCheck.MinimumValue,
-                    _runner.LastAttributeCheck.Passed ? "达到阈值" : "未达到阈值，仍可继续")
-                : string.Empty;
+            _status.text = StatusLineFor();
 
             bool isChoice = _runner.Current.kind == DialogueKinds.Choice;
             DialogueChoice[] choices = isChoice ? _runner.Current.choices : Array.Empty<DialogueChoice>();
@@ -264,7 +257,7 @@ namespace PostSchool.Prototype
                 _choiceButtons[i].gameObject.SetActive(visible);
                 if (visible)
                 {
-                    _choiceButtons[i].GetComponentInChildren<Text>().text = choices[i].text;
+                    _choiceButtons[i].GetComponentInChildren<Text>().text = LabelForChoice(i, choices[i].text, isChoice);
                 }
             }
 
@@ -376,10 +369,54 @@ namespace PostSchool.Prototype
             {
                 output.Append("<color=#E7C976>【属性检定】").Append(safeText).Append("</color>\n\n");
             }
+            else if (entry.Presentation == DialoguePresentations.SkillCheck)
+            {
+                output.Append("<color=#9FC7C2>【技能检定】").Append(safeText).Append("</color>\n\n");
+            }
             else
             {
                 output.Append(safeText).Append("\n\n");
             }
+        }
+
+        /// <summary>
+        /// The most recent check, in one line. A skill check takes precedence because only one kind can be
+        /// the latest resolution; an attribute check result is still shown when no skill check has happened.
+        /// </summary>
+        private string StatusLineFor()
+        {
+            if (_runner.HasLastSkillCheck)
+            {
+                return "最近检定：" + PostSchool.Character.SkillCheckResolver.Describe(_runner.LastSkillCheck)
+                    + (_runner.LastSkillCheck.Passed ? string.Empty : "（仍可继续）");
+            }
+
+            if (_runner.HasLastAttributeCheck)
+            {
+                return string.Format(
+                    "最近检定：{0} {1} / {2} · {3}",
+                    PostSchool.Character.CoreAttributeNames.DisplayName(_runner.LastAttributeCheck.Attribute),
+                    _runner.LastAttributeCheck.Value,
+                    _runner.LastAttributeCheck.MinimumValue,
+                    _runner.LastAttributeCheck.Passed ? "达到阈值" : "未达到阈值，仍可继续");
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// A choice's text, with its check appended as "〔观察 4〕" when it has one. The player sees what
+        /// they are about to test before they pick it.
+        /// </summary>
+        private string LabelForChoice(int index, string text, bool isChoice)
+        {
+            if (!isChoice) return text;
+
+            PostSchool.Character.SkillCheckDefinition check = _runner.CheckFor(index);
+            if (check == null) return text;
+
+            string skillName = _runner.Rules.Skill(check.SkillId).Name;
+            return text + "〔" + skillName + " " + check.Difficulty + "〕";
         }
 
         private static string DisplaySpeaker(string speaker)
