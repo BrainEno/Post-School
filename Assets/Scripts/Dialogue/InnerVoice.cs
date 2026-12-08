@@ -1,50 +1,41 @@
 using System;
 using System.Collections.Generic;
 using PostSchool.Character;
-using UnityEngine;
 
 namespace PostSchool.Dialogue
 {
     /// <summary>
     /// The cast inside the protagonist's head: five attributes, five voices.
-    ///
-    /// When a dialogue node is shown, each attribute whose value meets a line's
-    /// <see cref="InnerVoiceLine.minimumValue"/> gets to say one thing from its own
-    /// point of view. The body speaks of pain and fatigue; the mind speaks of doubt
-    /// and feeling; the intellect speaks of logic and order; perception speaks of
-    /// detail and risk; imagination speaks of what might be true. None of them is
-    /// reliable, and none of them is the protagonist.
+    /// Each voice speaks only on its authored dialogue node and when its attribute meets the threshold.
     /// </summary>
     public sealed class InnerVoice
     {
         private readonly InnerVoiceLine[] _lines;
         private readonly CharacterBuild _build;
 
-        /// <summary>Raised whenever a voice speaks, with the attribute and what it said.</summary>
         public event Action<CoreAttribute, string> VoiceSpoke;
 
-        public InnerVoice(CharacterBuild build, InnerVoiceLine[] lines)
+        public string Status { get; }
+        public string DraftNotice { get; }
+        public bool IsPlaceholder => !string.Equals(Status, "approved", StringComparison.OrdinalIgnoreCase);
+
+        public InnerVoice(CharacterBuild build, InnerVoiceLine[] lines, string status = null, string draftNotice = null)
         {
             _build = build ?? throw new ArgumentNullException(nameof(build));
             _lines = lines ?? Array.Empty<InnerVoiceLine>();
+            Status = status ?? string.Empty;
+            DraftNotice = draftNotice ?? string.Empty;
         }
 
-        /// <summary>All voices that should speak at the current node, in attribute order.</summary>
+        /// <summary>All lines that should speak at the current node, in attribute order.</summary>
         public IReadOnlyList<InnerVoiceLine> VoicesFor(string currentNodeId)
         {
             var speaking = new List<InnerVoiceLine>(_lines.Length);
             foreach (InnerVoiceLine line in _lines)
             {
-                try
+                if (line != null && line.ShouldSpeak(_build, currentNodeId))
                 {
-                    if (line.ShouldSpeak(_build, currentNodeId))
-                    {
-                        speaking.Add(line);
-                    }
-                }
-                catch
-                {
-                    // Skip malformed lines instead of silencing a whole node.
+                    speaking.Add(line);
                 }
             }
 
@@ -55,6 +46,7 @@ namespace PostSchool.Dialogue
         /// <summary>Announce that a voice has spoken; subscribers render it in the UI.</summary>
         public void Speak(InnerVoiceLine line)
         {
+            if (line == null) throw new ArgumentNullException(nameof(line));
             VoiceSpoke?.Invoke(line.ParsedAttribute, line.text);
         }
     }

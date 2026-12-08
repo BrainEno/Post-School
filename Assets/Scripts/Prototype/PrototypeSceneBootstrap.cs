@@ -123,6 +123,8 @@ namespace PostSchool.Prototype
         /// its own limb lengths (docs/VISUAL_FIDELITY_PLAN.md stage 3). Built once, at scene build, so a
         /// profile that does not fit a skeleton fails at load rather than on the first step.</summary>
         private HumanoidClip _protagonistWalkClip;
+        private HumanoidClip _protagonistWalkLeftClip;
+        private HumanoidClip _protagonistWalkRightClip;
         private HumanoidClip _qWalkClip;
         private HumanoidClip _teacherWalkClip;
         private GaitPlayer _playerGait;
@@ -251,7 +253,7 @@ namespace PostSchool.Prototype
             _characterSheet = canvas.gameObject.AddComponent<CharacterSheetView>();
             _characterSheet.Initialize(canvas.transform, _characterBuild, sheetText, CompleteCharacterBuild);
             InnerVoiceText innerVoiceText = LoadInnerVoiceText();
-            _innerVoice = new InnerVoice(_characterBuild, innerVoiceText.voices);
+            _innerVoice = new InnerVoice(_characterBuild, innerVoiceText.AllLines(), innerVoiceText.status, innerVoiceText.draftNotice);
 
             _dossier = canvas.gameObject.AddComponent<CharacterDossierView>();
             _dossier.Initialize(canvas.transform, _characterBuild, _progression, sheetText, CanOpenDossier, OnDossierVisibilityChanged);
@@ -931,12 +933,14 @@ namespace PostSchool.Prototype
             // figure stayed on StandingIdle, which is the single reason the room felt like a prop being
             // dragged rather than a person crossing it.
             _protagonistWalkClip = HumanoidClips.Walk(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
+            _protagonistWalkLeftClip = HumanoidClips.WalkLeft(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
+            _protagonistWalkRightClip = HumanoidClips.WalkRight(HumanoidGaits.Protagonist(), HumanoidProportions.Protagonist());
 
             // Every clip is checked, not the first one that fails: the `||` chain this replaced left
             // the later out-parameters unassigned, and C# refuses to read an out variable a short
             // circuit skipped (CS0165). One loop over the clips, and the error names the clip that
             // broke, which is what you want when a bone name is wrong.
-            HumanoidClip[] clips = { _wakeClip, _idleClip, _idleLeftClip, _idleRightClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip, _qWalkClip, _protagonistWalkClip };
+            HumanoidClip[] clips = { _wakeClip, _idleClip, _idleLeftClip, _idleRightClip, _qIdleClip, _qTurnClip, _qAwayClip, _qGlanceClip, _qWalkClip, _protagonistWalkClip, _protagonistWalkLeftClip, _protagonistWalkRightClip };
             foreach (HumanoidClip clip in clips)
             {
                 if (clip == null)
@@ -982,8 +986,16 @@ namespace PostSchool.Prototype
             // The walk rides on the measured ground speed, so a slower walk up to the podium and a quicker
             // one across the room both plant their feet. Idle is the fallback clip when the body stops.
             _playerGait = player.AddComponent<GaitPlayer>();
-            _playerGait.Configure(_protagonistAnimator, _playerMovement, _protagonistWalkClip, _idleClip,
-                protagonistGait.GroundSpeed(HumanoidProportions.Protagonist().LegLength));
+            _playerGait.Configure(
+                _protagonistAnimator,
+                _playerMovement,
+                _protagonistWalkClip,
+                _idleClip,
+                protagonistGait.GroundSpeed(HumanoidProportions.Protagonist().LegLength),
+                _protagonistWalkLeftClip,
+                _protagonistWalkRightClip,
+                _idleLeftClip,
+                _idleRightClip);
             _playerInteractor = player.AddComponent<PlayerInteractor>();
             _playerInteractor.enabled = false;
 

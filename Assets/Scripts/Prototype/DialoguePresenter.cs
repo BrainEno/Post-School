@@ -266,12 +266,23 @@ namespace PostSchool.Prototype
                 string currentId = _runner.Current.id;
                 if (!_spokenInnerVoiceNodes.Contains(currentId))
                 {
-                    foreach (InnerVoiceLine line in _innerVoice.VoicesFor(currentId))
+                    IReadOnlyList<InnerVoiceLine> speaking = _innerVoice.VoicesFor(currentId);
+                    if (speaking.Count > 0)
                     {
-                        AppendInnerVoice(text, line);
-                        _innerVoice.Speak(line);
+                        if (!_innerVoiceNoticeShown && _innerVoice.IsPlaceholder
+                            && !string.IsNullOrWhiteSpace(_innerVoice.DraftNotice))
+                        {
+                            text.Append("<color=#A8A093>").Append(Escape(_innerVoice.DraftNotice)).Append("</color>").Append((char)10).Append((char)10);
+                            _innerVoiceNoticeShown = true;
+                        }
+
+                        foreach (InnerVoiceLine line in speaking)
+                        {
+                            AppendInnerVoice(text, line);
+                            _innerVoice.Speak(line);
+                        }
+                        _spokenInnerVoiceNodes.Add(currentId);
                     }
-                    _spokenInnerVoiceNodes.Add(currentId);
                 }
             }
 

@@ -232,10 +232,10 @@ namespace PostSchool.Tests.EditMode
             Assert.IsTrue(pose.Validate(_skeleton, out string error), error);
 
             // Hips shift left (negative x) and roll toward the weighted side (negative z).
-            Assert.Less(pose.RotationOf(HumanoidBones.Hips).eulerAngles.x, 180f - 0.5f,
+            Assert.Less(Normalise(pose.RotationOf(HumanoidBones.Hips).eulerAngles.x), -0.5f,
                 "hips roll toward the weighted left leg");
-            Assert.Less(pose.RotationOf(HumanoidBones.ThighLeft).eulerAngles.x,
-                pose.RotationOf(HumanoidBones.ThighRight).eulerAngles.x,
+            Assert.Less(Normalise(pose.RotationOf(HumanoidBones.ThighLeft).eulerAngles.x),
+                Normalise(pose.RotationOf(HumanoidBones.ThighRight).eulerAngles.x),
                 "left thigh carries more of the weight than the right");
         }
 
@@ -246,8 +246,8 @@ namespace PostSchool.Tests.EditMode
             Assert.IsTrue(pose.Validate(_skeleton, out string error), error);
 
             // Hips shift right (positive x) and roll toward the weighted side (positive z).
-            Assert.Less(pose.RotationOf(HumanoidBones.ThighRight).eulerAngles.x,
-                pose.RotationOf(HumanoidBones.ThighLeft).eulerAngles.x,
+            Assert.Less(Normalise(pose.RotationOf(HumanoidBones.ThighRight).eulerAngles.x),
+                Normalise(pose.RotationOf(HumanoidBones.ThighLeft).eulerAngles.x),
                 "right thigh carries more of the weight than the left");
         }
 
@@ -299,16 +299,16 @@ namespace PostSchool.Tests.EditMode
                 "left- and right-lead cycles have the same length");
 
             // At time zero, left has the left leg forward; right has the right leg forward.
-            float leftThighStart = left.Sample(0f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x;
-            float rightThighStart = right.Sample(0f).RotationOf(HumanoidBones.ThighRight).eulerAngles.x;
-            Assert.Less(Normalise(leftThighStart), Normalise(rightThighStart),
-                "left leads at time zero in WalkLeft");
+            float leftThighStart = Normalise(left.Sample(0f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x);
+            float leftThighInRightClipStart = Normalise(right.Sample(0f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x);
+            Assert.Less(leftThighStart, leftThighInRightClipStart,
+                "the left leg leads in WalkLeft and trails in WalkRight");
 
-            // Half a cycle later, the lead leg is the same one that was trailing at the start.
-            float leftThighHalf = left.Sample(left.Duration * 0.5f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x;
-            float rightThighHalf = right.Sample(right.Duration * 0.5f).RotationOf(HumanoidBones.ThighRight).eulerAngles.x;
-            Assert.Greater(Normalise(leftThighHalf), Normalise(rightThighHalf),
-                "and trails half a cycle later");
+            // Half a cycle later, the left leg has traded places with the right clip's left leg.
+            float leftThighHalf = Normalise(left.Sample(left.Duration * 0.5f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x);
+            float leftThighInRightClipHalf = Normalise(right.Sample(right.Duration * 0.5f).RotationOf(HumanoidBones.ThighLeft).eulerAngles.x);
+            Assert.Greater(leftThighHalf, leftThighInRightClipHalf,
+                "the two walk clips remain opposite phases half a cycle later");
         }
 
         [Test]
