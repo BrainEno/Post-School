@@ -17,7 +17,9 @@ public class QPlayTestRunner : MonoBehaviour
     // Portable: <project>/QTestOutput, same location as the editor test.
     private static readonly string OutDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "QTestOutput"));
     private readonly List<string> _log = new List<string>();
+    private readonly List<string> _failures = new List<string>();
     private int _frame;
+    private bool _finished;
 
     public GameObject Prefab;
 
@@ -35,7 +37,13 @@ public class QPlayTestRunner : MonoBehaviour
         }
         else
         {
+            _failures.Add("play-mode start missing prefab/animator");
             Say("START FAILED prefab=" + (Prefab != null) + " animator=" + (Animator != null));
+        }
+        if (Figure != null)
+        {
+            Check(Figure.Skeleton.BoneCount == 26, "playmode skeleton bone count == 26 (got " + Figure.Skeleton.BoneCount + ")");
+            Check(Figure.Skeleton.IndexOf(HumanoidBones.ShinLeft) >= 0, "playmode Shin_L present");
         }
     }
 
@@ -43,6 +51,20 @@ public class QPlayTestRunner : MonoBehaviour
     {
         _log.Add(msg);
         Debug.Log("[QPLAY] " + msg);
+    }
+
+    private bool Check(bool cond, string label)
+    {
+        if (cond)
+        {
+            Say("PASS " + label);
+        }
+        else
+        {
+            _failures.Add(label);
+            Say("FAIL " + label);
+        }
+        return cond;
     }
 
     private void Shot(string file, Vector3 pos, Vector3 target, float fov = 40f)
@@ -61,7 +83,9 @@ public class QPlayTestRunner : MonoBehaviour
         RenderTexture.active = prev;
         Cam.targetTexture = null;
         Directory.CreateDirectory(OutDir);
-        File.WriteAllBytes(Path.Combine(OutDir, file), tex.EncodeToPNG());
+        string outPath = Path.Combine(OutDir, file);
+        File.WriteAllBytes(outPath, tex.EncodeToPNG());
+        Check(File.Exists(outPath) && new FileInfo(outPath).Length > 0, "playmode screenshot written: " + file);
         Destroy(rt);
         Destroy(tex);
         Say("shot " + file);
@@ -69,7 +93,21 @@ public class QPlayTestRunner : MonoBehaviour
 
     private void Update()
     {
+        if (_finished) return;
         _frame++;
+        try
+        {
+            Step();
+        }
+        catch (System.Exception e)
+        {
+            _failures.Add("frame " + _frame + " exception: " + e.Message);
+            Say("FAIL frame " + _frame + " exception: " + e.Message);
+        }
+    }
+
+    private void Step()
+    {
         if (_frame == 5)
         {
             Shot("p01_rest_front.png", new Vector3(0f, 1.0f, 3.4f), new Vector3(0f, 0.9f, 0f));
@@ -100,6 +138,7 @@ public class QPlayTestRunner : MonoBehaviour
             int iBlinkL = Figure.Mesh.GetBlendShapeIndex("Blink_L");
             int iBlinkR = Figure.Mesh.GetBlendShapeIndex("Blink_R");
             int iMouth = Figure.Mesh.GetBlendShapeIndex("Mouth_Open");
+            Check(iBlinkL >= 0 && iBlinkR >= 0 && iMouth >= 0, "playmode blend shape indices resolve L=" + iBlinkL + " R=" + iBlinkR + " Mouth=" + iMouth);
             if (iBlinkL >= 0) Figure.Renderer.SetBlendShapeWeight(iBlinkL, 100f);
             if (iBlinkR >= 0) Figure.Renderer.SetBlendShapeWeight(iBlinkR, 100f);
             Say("blink weights set L=" + iBlinkL + " R=" + iBlinkR);
@@ -117,7 +156,22 @@ public class QPlayTestRunner : MonoBehaviour
         else if (_frame == 95)
         {
             Shot("p06_face_mouth.png", new Vector3(0f, 1.62f, 0.9f), new Vector3(0f, 1.58f, 0f), 38f);
-            Say("QPLAY_DONE frames=" + _frame);
+            _finished = true;
+            if (_failures.Count == 0)
+            {
+                Say("PASS: q_imported (playmode)");
+                Say("QPLAY_DONE frames=" + _frame);
+            }
+            else
+            {
+                foreach (string failure in _failures)
+                {
+                    Say("TEST FAILURE: " + failure);
+                    Debug.LogError("[QPLAY] TEST FAILURE: " + failure);
+                }
+                Say("QPLAY_FAILED count=" + _failures.Count);
+            }
+            Directory.CreateDirectory(OutDir);
             File.WriteAllLines(Path.Combine(OutDir, "unity_playmode_log.txt"), _log.ToArray());
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;

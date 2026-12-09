@@ -19,6 +19,7 @@ public static class QImportTest
     // Portable: <project>/QTestOutput (no machine-specific absolute paths).
     private static readonly string OutDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "QTestOutput"));
     private static readonly List<string> Log = new List<string>();
+    private static readonly List<string> Failures = new List<string>();
 
     private static void Say(string msg)
     {
@@ -26,12 +27,28 @@ public static class QImportTest
         Debug.Log("[QTEST] " + msg);
     }
 
+    /// <summary>Records a named assertion. Any failure makes Finish() report
+    /// QTEST_FAILED and exit non-zero in batchmode; success is never assumed.</summary>
+    private static bool Check(bool cond, string label)
+    {
+        if (cond)
+        {
+            Say("PASS " + label);
+        }
+        else
+        {
+            Failures.Add(label);
+            Say("FAIL " + label);
+        }
+        return cond;
+    }
+
     public static void Run()
     {
         Directory.CreateDirectory(OutDir);
         AssetDatabase.ImportAsset(FbxPath, ImportAssetOptions.ForceUpdate);
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(FbxPath);
-        if (prefab == null) { Say("FAIL prefab not found at " + FbxPath); Finish(1); return; }
+        if (prefab == null) { Failures.Add("prefab not found at " + FbxPath); Say("FAIL prefab not found at " + FbxPath); Finish(1); return; }
         Say("prefab loaded: " + prefab.name);
 
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -44,11 +61,19 @@ public static class QImportTest
         Say("renderer bones=" + (figure.Renderer.bones != null ? figure.Renderer.bones.Length.ToString() : "null") +
             " mesh verts=" + figure.Mesh.vertexCount + " materials=" + figure.Renderer.sharedMaterials.Length);
         Say("mesh bounds centre=" + figure.Mesh.bounds.center + " size=" + figure.Mesh.bounds.size);
+        Check(figure.Skeleton.BoneCount == 26, "skeleton bone count == 26 (got " + figure.Skeleton.BoneCount + ")");
+        Check(figure.Renderer.bones != null && figure.Renderer.bones.Length == 26, "renderer bones == 26");
+        Check(figure.Mesh.vertexCount > 0, "mesh has vertices");
+        foreach (string expected in new[] { "Hips", "Spine", "Chest", "Neck", "Head", "Jaw", "Thigh_L", "Shin_L", "Foot_L", "Thigh_R", "Shin_R", "Foot_R", "UpperArm_L", "Forearm_L", "Hand_L", "UpperArm_R", "Forearm_R", "Hand_R" })
+            Check(figure.Skeleton.IndexOf(expected) >= 0, "canonical bone present: " + expected);
 
         int bsCount = figure.Mesh.blendShapeCount;
         var bsNames = new List<string>();
         for (int i = 0; i < bsCount; i++) bsNames.Add(figure.Mesh.GetBlendShapeName(i));
         Say("blendshapes=" + bsCount + " [" + string.Join(",", bsNames) + "]");
+        Check(bsCount == 4, "blend shape count == 4 (got " + bsCount + ")");
+        foreach (string expected in new[] { "Blink_L", "Blink_R", "Brow_Raise", "Mouth_Open" })
+            Check(bsNames.Contains(expected), "blend shape present: " + expected);
 
         // Weight sanity over the remapped weights.
         float worst = 0f; int unweighted = 0;
@@ -59,6 +84,8 @@ public static class QImportTest
             worst = Mathf.Max(worst, Mathf.Abs(s - 1f));
         }
         Say("weights: unweighted=" + unweighted + " maxSumError=" + worst.ToString("0.000"));
+        Check(unweighted == 0, "no unweighted vertices (got " + unweighted + ")");
+        Check(worst < 0.01f, "weight sums normalized (max error " + worst.ToString("0.000") + ")");
 
         // Lighting + camera for the shots.
         var lightGo = new GameObject("Sun");
@@ -82,7 +109,9 @@ public static class QImportTest
         Vector3 shinBefore = figure.Bone(HumanoidBones.ShinLeft).position;
         animator.Play(HumanoidClips.ClassmateWalk());
         Vector3 shinAfterWalkPose = figure.Bone(HumanoidBones.ShinLeft).position;
-        Say("animator walk: shin moved (initial evaluate) dist=" + Vector3.Distance(shinBefore, shinAfterWalkPose).ToString("0.000"));
+        float walkDist = Vector3.Distance(shinBefore, shinAfterWalkPose);
+        Say("animator walk: shin moved (initial evaluate) dist=" + walkDist.ToString("0.000"));
+        Check(walkDist > 0.05f, "walk shin displacement > 0.05 m (got " + walkDist.ToString("0.000") + ")");
         Shot(camera: cam, file: "02_walkcanonical_front.png", pos: new Vector3(0f, 1.0f, 3.4f), target: new Vector3(0f, 0.9f, 0f));
         ShotBaked(figure, cam, "03_walkcanonical_side.png", new Vector3(3.4f, 1.0f, 0f), new Vector3(0f, 0.9f, 0f));
 
@@ -97,7 +126,9 @@ public static class QImportTest
         Vector3 shinRest = figure.Bone(HumanoidBones.ShinLeft).position;
         animator.ApplyPose(sitPose);
         Vector3 shinSit = figure.Bone(HumanoidBones.ShinLeft).position;
-        Say("sit pose: shin dist=" + Vector3.Distance(shinRest, shinSit).ToString("0.000") + " shinSit=" + shinSit);
+        float sitDist = Vector3.Distance(shinRest, shinSit);
+        Say("sit pose: shin dist=" + sitDist.ToString("0.000") + " shinSit=" + shinSit);
+        Check(sitDist > 0.20f, "sit shin displacement > 0.20 m (got " + sitDist.ToString("0.000") + ")");
         // Force GPU skinning evaluation in edit mode and measure a real shin vertex.
         {
             var baked = new Mesh();
@@ -113,6 +144,7 @@ public static class QImportTest
             Vector3 bakedPos = baked.vertices[vi];
             Say("bake sit: shin vertex " + vi + " bind=" + bindVerts[vi] + " baked(local)=" + bakedPos +
                 " bakedBoundsSize=" + baked.bounds.size);
+            Check(baked.bounds.size.z > 1.0f, "baked sit mesh extends forward (bounds z=" + baked.bounds.size.z.ToString("0.000") + ")");
             UnityEngine.Object.DestroyImmediate(baked);
         }
         ShotBaked(figure, cam, "05_sit_side.png", new Vector3(3.4f, 1.0f, 0f), new Vector3(0f, 0.9f, 0f));
@@ -129,8 +161,10 @@ public static class QImportTest
         }
         catch (Exception e)
         {
+            Failures.Add("HumanoidFaceDriver.Configure failed: " + e.Message);
             Say("HumanoidFaceDriver.Configure FAILED: " + e.Message);
         }
+        Check(faceDriver.IsBound, "HumanoidFaceDriver bound after Configure");
         var importedFaceGo = new GameObject("ImportedFaceHost");
         importedFaceGo.transform.SetParent(testRoot.transform, false);
         var importedFace = importedFaceGo.AddComponent<ImportedFaceDriver>();
@@ -138,6 +172,7 @@ public static class QImportTest
         int iBlinkL = figure.Mesh.GetBlendShapeIndex("Blink_L");
         int iMouth = figure.Mesh.GetBlendShapeIndex("Mouth_Open");
         Say("blendshape indices Blink_L=" + iBlinkL + " Mouth_Open=" + iMouth);
+        Check(iBlinkL >= 0 && iMouth >= 0, "Blink_L/Mouth_Open blend shape indices resolve");
         figure.Renderer.SetBlendShapeWeight(iMouth, 85f);
         Shot(camera: cam, file: "06_face_mouth.png", pos: new Vector3(0f, 1.62f, 0.9f), target: new Vector3(0f, 1.58f, 0f), fov: 38f);
         figure.Renderer.SetBlendShapeWeight(iMouth, 0f);
@@ -176,6 +211,7 @@ public static class QImportTest
         }
         catch (Exception e)
         {
+            Failures.Add("second create/destroy lifecycle failed: " + e.Message);
             Say("lifecycle FAILED: " + e);
         }
 
@@ -224,7 +260,17 @@ public static class QImportTest
         tex.Apply();
         RenderTexture.active = prev;
         camera.targetTexture = null;
-        File.WriteAllBytes(Path.Combine(OutDir, file), tex.EncodeToPNG());
+        try
+        {
+            string outPath = Path.Combine(OutDir, file);
+            File.WriteAllBytes(outPath, tex.EncodeToPNG());
+            Check(File.Exists(outPath) && new FileInfo(outPath).Length > 0, "screenshot written: " + file);
+        }
+        catch (Exception e)
+        {
+            Failures.Add("screenshot write failed: " + file + ": " + e.Message);
+            Say("shot FAILED " + file + ": " + e.Message);
+        }
         UnityEngine.Object.DestroyImmediate(rt);
         UnityEngine.Object.DestroyImmediate(tex);
         Say("shot " + file);
@@ -237,7 +283,7 @@ public static class QImportTest
         Directory.CreateDirectory(OutDir);
         AssetDatabase.ImportAsset(FbxPath, ImportAssetOptions.ForceUpdate);
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(FbxPath);
-        if (prefab == null) { Say("FAIL prefab not found at " + FbxPath); Finish(1); return; }
+        if (prefab == null) { Failures.Add("prefab not found at " + FbxPath); Say("FAIL prefab not found at " + FbxPath); Finish(1); return; }
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var testRoot = new GameObject("QTestRoot");
         // Figure is created inside play mode by QPlayTestRunner.Start (see there).
@@ -263,8 +309,26 @@ public static class QImportTest
 
     private static void Finish(int code)
     {
+        bool failed = code != 0 || Failures.Count > 0;
+        if (failed)
+        {
+            foreach (string failure in Failures)
+            {
+                Log.Add("TEST FAILURE: " + failure);
+                Debug.LogError("[QTEST] TEST FAILURE: " + failure);
+            }
+            Log.Add("QTEST_FAILED count=" + Failures.Count);
+            File.WriteAllLines(Path.Combine(OutDir, "unity_test_log.txt"), Log.ToArray());
+            Debug.LogError("[QTEST] QTEST_FAILED count=" + Failures.Count);
+            if (Application.isBatchMode)
+            {
+                EditorApplication.Exit(1);
+            }
+            throw new Exception("QImportTest failed: " + string.Join("; ", Failures.ToArray()));
+        }
+        Log.Add("PASS: q_imported (edit-mode)");
+        Log.Add("QTEST_DONE");
         File.WriteAllLines(Path.Combine(OutDir, "unity_test_log.txt"), Log.ToArray());
-        Debug.Log("[QTEST] DONE code=" + code);
-        if (code != 0) throw new Exception("QImportTest failed, see log");
+        Debug.Log("[QTEST] DONE code=0");
     }
 }
