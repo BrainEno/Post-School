@@ -160,6 +160,7 @@ namespace PostSchool.Character
         public static int LastWristSlot = -1;
         public static string LastWristSlotOwner;
         public static string LastWristSlotPositionName;
+        public static string LastProbeSummary = "";
 
         private static void CaptureImportDiagnostics(Mesh mesh, Transform[] importedBones, int[] owner)
         {
@@ -196,6 +197,48 @@ namespace PostSchool.Character
             LastWristSlotOwner = LastWristSlot >= 0 && LastWristSlot < owner.Length && owner[LastWristSlot] >= 0
                 ? LastImportedBones[owner[LastWristSlot]]
                 : "<unpaired>";
+
+            // Several landmarks, in FBX space (unity (x,y,z) -> fbx (x, -z, y)): the dominant
+            // slot Unity gave each one exposes the whole cluster->slot permutation at once.
+            (string, Vector3)[] probes =
+            {
+                ("RW", new Vector3(0.203f, 0f, 0.840f)),
+                ("LW", new Vector3(-0.203f, 0f, 0.840f)),
+                ("RF", new Vector3(0.086f, 0f, 0.070f)),
+                ("LF", new Vector3(-0.086f, 0f, 0.070f)),
+                ("RT", new Vector3(0.09f, 0f, 0.70f)),
+                ("LT", new Vector3(-0.09f, 0f, 0.70f)),
+                ("HD", new Vector3(0f, 0f, 1.67f)),
+            };
+            var parts = new List<string>();
+            foreach ((string tag, Vector3 point) in probes)
+            {
+                int idx = -1;
+                float bestSqr = float.MaxValue;
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    float d = (vertices[i] - point).sqrMagnitude;
+                    if (d < bestSqr)
+                    {
+                        bestSqr = d;
+                        idx = i;
+                    }
+                }
+
+                if (idx < 0) continue;
+                BoneWeight bw = mesh.boneWeights[idx];
+                int slot = bw.boneIndex0;
+                float top = bw.weight0;
+                if (bw.weight1 > top) { slot = bw.boneIndex1; top = bw.weight1; }
+                if (bw.weight2 > top) { slot = bw.boneIndex2; top = bw.weight2; }
+                if (bw.weight3 > top) { slot = bw.boneIndex3; top = bw.weight3; }
+                string pos = slot >= 0 && slot < LastImportedBones.Length
+                    ? LastImportedBones[slot]
+                    : "?";
+                parts.Add($"{tag}:{slot}={pos}");
+            }
+
+            LastProbeSummary = string.Join(" ", parts);
         }
 
         private static float MaxAbsDelta(Matrix4x4 a, Matrix4x4 b)
