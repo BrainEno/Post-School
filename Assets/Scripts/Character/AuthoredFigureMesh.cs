@@ -91,7 +91,7 @@ namespace PostSchool.Character
                 Mesh mesh = UnityEngine.Object.Instantiate(source.sharedMesh);
                 mesh.name = source.sharedMesh.name;
 
-                RemapWeights(mesh, source.bones, skeleton);
+                RemapWeights(mesh, source, skeleton);
                 CanonicaliseSubmeshes(mesh, source);
                 ConvertToUnitySpace(mesh);
                 AppendFaceInk(mesh, role, proportions, skeleton);
@@ -102,6 +102,63 @@ namespace PostSchool.Character
             {
                 UnityEngine.Object.DestroyImmediate(temp);
         }
+        }
+
+        /// <summary>
+        /// For every bindpose slot, the imported bone whose bind matrix it equals — i.e. the bone
+        /// that slot's weights really address. Returns one entry per bindpose; -1 means no bone
+        /// matched (only fatal when a non-zero weight actually uses that slot).
+        /// </summary>
+        private static int[] PairBindposesToBones(Mesh mesh, Transform[] importedBones,
+            SkinnedMeshRenderer source)
+        {
+            Matrix4x4[] bindposes = mesh.bindposes;
+            if (bindposes == null || bindposes.Length == 0)
+            {
+                throw new InvalidOperationException($"{mesh.name}: the imported mesh has no bindposes.");
+            }
+
+            // The convention both sides live in: bindpose = bone.worldToLocal * renderer.localToWorld
+            // (at rest, bone.localToWorld * bindpose maps a mesh-local vertex back onto itself).
+            Matrix4x4 rendererWorld = source.transform.localToWorldMatrix;
+            var candidates = new Matrix4x4[importedBones.Length];
+            for (int k = 0; k < importedBones.Length; k++)
+            {
+                candidates[k] = importedBones[k].worldToLocalMatrix * rendererWorld;
+            }
+
+            var owner = new int[bindposes.Length];
+            var taken = new bool[importedBones.Length];
+            for (int j = 0; j < bindposes.Length; j++)
+            {
+                owner[j] = -1;
+                float best = 1e-3f; // max abs element delta; a wrong pair differs by whole limbs
+                for (int k = 0; k < importedBones.Length; k++)
+                {
+                    if (taken[k]) continue;
+                    float delta = MaxAbsDelta(bindposes[j], candidates[k]);
+                    if (delta < best)
+                    {
+                        best = delta;
+                        owner[j] = k;
+                    }
+                }
+
+                if (owner[j] >= 0) taken[owner[j]] = true;
+            }
+
+            return owner;
+        }
+
+        private static float MaxAbsDelta(Matrix4x4 a, Matrix4x4 b)
+        {
+            float worst = 0f;
+            for (int i = 0; i < 16; i++)
+            {
+                worst = Mathf.Max(worst, Mathf.Abs(a[i] - b[i]));
+            }
+
+            return worst;
         }
 
         private static string RoleSlug(FigureRole role)
@@ -225,9 +282,29 @@ namespace PostSchool.Character
             }
         }
 
-        /// <summary>Re-index bone weights from the importer's bones onto the runtime skeleton.</summary>
-        private static void RemapWeights(Mesh mesh, Transform[] importedBones, ProceduralSkeleton skeleton)
+        /// <summary>
+        /// Re-index bone weights from the importer's bones onto the runtime skeleton.
+        ///
+        /// The mesh's <c>boneWeight</c> indices address <c>mesh.bindposes</c>; pairing those with
+        /// <c>renderer.bones</c> by array position is the documented contract, but an FBX import
+        /// does not always honour it — the observed failure bound the right wrist to Hand_L while
+        /// every name looked valid. So each bindpose slot is paired with the imported bone whose
+        /// bind matrix equals it, and only that bone's name is trusted: matrices cannot lie about
+        /// which bone they came from. Must run before Create replaces the bindposes with the
+        /// skeleton's own (that overwrite is what makes the pairing meaningless afterwards).
+        /// </summary>
+        private static void RemapWeights(Mesh mesh, SkinnedMeshRenderer source, ProceduralSkeleton skeleton)
         {
+            Transform[] importedBones = source.bones;
+            if (importedBones == null || importedBones.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    $"{mesh.name}: the imported renderer has no bones array — the FBX must be an " +
+                    "armature plus one skinned mesh, as build_*.py exports it.");
+            }
+
+            int[] owner = PairBindposesToBones(mesh, importedBones, source);
+
             var runtimeIndex = new Dictionary<string, int>(skeleton.BoneCount);
             for (int i = 0; i < skeleton.BoneCount; i++)
             {
@@ -254,13 +331,13 @@ namespace PostSchool.Character
                 int Map(int index, float weight)
                 {
                     if (weight <= 0f) return 0;
-                    if (index < 0 || index >= importedBones.Length || importedBones[index] == null)
+                    if (index < 0 || index >= owner.Length || owner[index] < 0)
                     {
                         throw new InvalidOperationException(
-                            $"weight references bone index {index} the importer did not create");
+                            $"weight references bindpose slot {index}, which pairs with no imported bone");
                     }
 
-                    string name = importedBones[index].name;
+                    string name = importedBones[owner[index]].name;
                     if (!runtimeIndex.TryGetValue(name, out int runtime))
                     {
                         throw new InvalidOperationException(
