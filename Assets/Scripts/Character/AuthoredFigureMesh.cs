@@ -238,6 +238,38 @@ namespace PostSchool.Character
                 parts.Add($"{tag}:{slot}={pos}");
             }
 
+            // The bag strap crosses one shoulder with a unique {Chest~0.6, Shoulder_R~0.4}
+            // blend at fbx (0.042, -0.014, 1.456). Whether that blend is found on this side
+            // (weights swapped, geometry in place) or only mirrored (geometry flipped,
+            // weights right) separates the two failure theories in one shot.
+            (string, Vector3)[] strap =
+            {
+                ("SP+", new Vector3(0.042f, -0.014f, 1.456f)),
+                ("SP-", new Vector3(-0.042f, -0.014f, 1.456f)),
+            };
+            foreach ((string tag, Vector3 point) in strap)
+            {
+                int idx = -1;
+                float bestSqr = float.MaxValue;
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    float d = (vertices[i] - point).sqrMagnitude;
+                    if (d < bestSqr)
+                    {
+                        bestSqr = d;
+                        idx = i;
+                    }
+                }
+
+                if (idx < 0) continue;
+                BoneWeight bw = mesh.boneWeights[idx];
+                (float, int)[] top = { (bw.weight0, bw.boneIndex0), (bw.weight1, bw.boneIndex1),
+                                       (bw.weight2, bw.boneIndex2), (bw.weight3, bw.boneIndex3) };
+                Array.Sort(top, (a, b) => b.Item1.CompareTo(a.Item1));
+                string Name(int s) => s >= 0 && s < LastImportedBones.Length ? LastImportedBones[s] : "?";
+                parts.Add($"{tag}:{Name(top[0].Item2)}/{Name(top[1].Item2)}");
+            }
+
             LastProbeSummary = string.Join(" ", parts);
         }
 
