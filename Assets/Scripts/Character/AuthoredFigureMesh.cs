@@ -159,6 +159,7 @@ namespace PostSchool.Character
         public static int LastBindposeCount;
         public static int LastWristSlot = -1;
         public static string LastWristSlotOwner;
+        public static string LastWristSlotPositionName;
 
         private static void CaptureImportDiagnostics(Mesh mesh, Transform[] importedBones, int[] owner)
         {
@@ -188,6 +189,10 @@ namespace PostSchool.Character
             if (nearest < 0) return;
             BoneWeight w = mesh.boneWeights[nearest];
             LastWristSlot = w.boneIndex0;
+            LastWristSlotPositionName =
+                LastWristSlot >= 0 && LastWristSlot < LastImportedBones.Length
+                    ? LastImportedBones[LastWristSlot]
+                    : "<out of range>";
             LastWristSlotOwner = LastWristSlot >= 0 && LastWristSlot < owner.Length && owner[LastWristSlot] >= 0
                 ? LastImportedBones[owner[LastWristSlot]]
                 : "<unpaired>";
