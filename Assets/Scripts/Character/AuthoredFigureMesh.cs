@@ -150,6 +150,49 @@ namespace PostSchool.Character
             return owner;
         }
 
+        /// <summary>
+        /// Editor-only snapshot of the pre-remap import state, read by the EditMode contract tests
+        /// when a weight mapping fails: the bones array as Unity ordered it, and where the vertex
+        /// nearest the right wrist (in FBX space) pointed before any of our remapping ran.
+        /// </summary>
+        public static string[] LastImportedBones;
+        public static int LastBindposeCount;
+        public static int LastWristSlot = -1;
+        public static string LastWristSlotOwner;
+
+        private static void CaptureImportDiagnostics(Mesh mesh, Transform[] importedBones, int[] owner)
+        {
+            LastImportedBones = new string[importedBones.Length];
+            for (int i = 0; i < importedBones.Length; i++)
+            {
+                LastImportedBones[i] = importedBones[i] != null ? importedBones[i].name : "<null>";
+            }
+
+            LastBindposeCount = mesh.bindposes.Length;
+
+            // The right wrist in FBX coordinates: unity (0.19, 0.85, -0.01) -> fbx (x, -z, y).
+            Vector3 probe = new Vector3(0.19f, 0.01f, 0.85f);
+            Vector3[] vertices = mesh.vertices;
+            int nearest = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                float d = (vertices[i] - probe).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    nearest = i;
+                }
+            }
+
+            if (nearest < 0) return;
+            BoneWeight w = mesh.boneWeights[nearest];
+            LastWristSlot = w.boneIndex0;
+            LastWristSlotOwner = LastWristSlot >= 0 && LastWristSlot < owner.Length && owner[LastWristSlot] >= 0
+                ? LastImportedBones[owner[LastWristSlot]]
+                : "<unpaired>";
+        }
+
         private static float MaxAbsDelta(Matrix4x4 a, Matrix4x4 b)
         {
             float worst = 0f;
@@ -304,6 +347,7 @@ namespace PostSchool.Character
             }
 
             int[] owner = PairBindposesToBones(mesh, importedBones, source);
+            CaptureImportDiagnostics(mesh, importedBones, owner);
 
             var runtimeIndex = new Dictionary<string, int>(skeleton.BoneCount);
             for (int i = 0; i < skeleton.BoneCount; i++)

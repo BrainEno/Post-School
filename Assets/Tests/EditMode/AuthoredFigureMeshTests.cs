@@ -124,7 +124,11 @@ namespace PostSchool.Tests.EditMode
             string dominantName = figure.Skeleton.Bones[dominant].name;
             Assert.AreEqual(HumanoidBones.HandRight, dominantName,
                 $"the vertex at {bind[nearest]} nearest the wrist {wrist} is skinned to " +
-                $"{dominantName} (influences: {string.Join(", ", influences)})");
+                $"{dominantName} (influences: {string.Join(", ", influences)}). " +
+                $"import diagnostics: bones[{AuthoredFigureMesh.LastImportedBones?.Length}] = " +
+                $"[{string.Join(", ", AuthoredFigureMesh.LastImportedBones ?? new string[0])}]; " +
+                $"bindposes={AuthoredFigureMesh.LastBindposeCount}; wrist vertex original slot " +
+                $"{AuthoredFigureMesh.LastWristSlot} -> owner {AuthoredFigureMesh.LastWristSlotOwner}");
         }
 
         [Test]
