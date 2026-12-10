@@ -29,6 +29,8 @@ from dataclasses import dataclass
 import bpy
 from mathutils import Euler, Vector
 
+import rig_source
+
 # --------------------------------------------------------------------------- surfaces & regions
 
 # CharacterSurface enum order (CharacterSkin.cs).
@@ -361,12 +363,15 @@ class PartBuilder:
         mod = obj.modifiers.new(name="Armature", type="ARMATURE")
         mod.object = armature
 
+        # Weight keys are HumanoidBones identifiers; Unity builds bones under
+        # the const values (UpperArmLeft -> UpperArm_L), so the groups that the
+        # FBX ships — and that the loader maps by name — must be the values.
         groups: dict[str, bpy.types.VertexGroup] = {}
         for i, weights in enumerate(self.weights):
             for bone, amount in weights.items():
                 vg = groups.get(bone)
                 if vg is None:
-                    vg = obj.vertex_groups.new(name=bone)
+                    vg = obj.vertex_groups.new(name=rig_source.runtime_name(bone))
                     groups[bone] = vg
                 vg.add([i], amount, "REPLACE")
         return obj
@@ -388,7 +393,9 @@ def build_armature(name: str, rig, preset) -> bpy.types.Object:
             rest = rig.rest(bone_name, preset)  # Unity space
             head = Vector((rest[0], -rest[2], rest[1]))  # Unity -> Blender
             parent = rig.parents[bone_name]
-            eb = arm_data.edit_bones.new(bone_name)
+            # Ship the runtime value (UpperArm_L), not the identifier: this is
+            # the name Unity's skeleton and the loader's weight remap look up.
+            eb = arm_data.edit_bones.new(rig.runtime_name(bone_name))
             eb.head = head
             # Tail: toward the first child, else a short drop. Never zero length.
             children = [b for b, p in rig.parents.items() if p == bone_name]

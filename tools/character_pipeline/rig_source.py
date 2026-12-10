@@ -97,6 +97,21 @@ def parse_bone_names(source: str) -> list[str]:
     return names
 
 
+def parse_runtime_names(source: str) -> dict[str, str]:
+    """const identifier -> the string the C# skeleton is actually built under.
+
+    ``HumanoidBones.All`` lists identifiers (``UpperArmLeft``) but each bone is
+    instantiated from its const VALUE (``"UpperArm_L"``). Anything that crosses
+    into the FBX — armature bones, vertex groups — must use the values, or
+    Unity's loader cannot map a single side-suffixed weight onto the skeleton.
+    """
+    text = _strip_comments(source)
+    pairs = dict(re.findall(r'public const string (\w+)\s*=\s*"([^"]+)";', text))
+    if not pairs:
+        raise ValueError("HumanoidBones const strings not found")
+    return pairs
+
+
 def parse_parents(source: str) -> dict[str, str | None]:
     """ParentOf's switch: case groups map to a return, including the one ternary."""
     text = _strip_comments(source)
@@ -207,18 +222,48 @@ class Rig:
         self.presets = parse_presets(text)
         self.bones = parse_bone_names(text)
         self.parents = parse_parents(text)
+        self.runtime_names = parse_runtime_names(text)
         missing = [b for b in self.bones if b not in self.parents]
         if missing:
             raise ValueError(f"ParentOf has no entry for {missing}")
         unknown = [b for b in self.parents if b not in self.bones]
         if unknown:
             raise ValueError(f"ParentOf names bones outside All: {unknown}")
+        no_value = [b for b in self.bones if b not in self.runtime_names]
+        if no_value:
+            raise ValueError(f"HumanoidBones const without a string value: {no_value}")
+        for bone in self.bones:
+            value = self.runtime_names[bone]
+            sided = value != bone
+            if sided and not value.endswith(("_L", "_R")):
+                raise ValueError(f"renamed bone {bone} -> {value} is not side-suffixed")
+            if not sided and bone.endswith(("Left", "Right")):
+                raise ValueError(f"sided bone {bone} kept its identifier as its value")
+
+    def runtime_name(self, bone: str) -> str:
+        """The name Unity's skeleton builds this bone under (value, not identifier)."""
+        return self.runtime_names.get(bone, bone)
 
     def preset_for_role(self, role: str) -> Preset:
         return self.presets[ROLE_PRESETS[role]]
 
     def rest(self, bone: str, preset: Preset) -> tuple[float, float, float]:
         return rest_position(bone, self.parents, preset)
+
+
+_DEFAULT_RIG: Rig | None = None
+
+
+def runtime_name(bone: str) -> str:
+    """Module-level identifier -> runtime value, parsed from HumanoidRig.cs once.
+
+    For call sites that hold weights but not the parsed rig (the mesh writer's
+    vertex groups, which are created from weight keys).
+    """
+    global _DEFAULT_RIG
+    if _DEFAULT_RIG is None:
+        _DEFAULT_RIG = Rig()
+    return _DEFAULT_RIG.runtime_names.get(bone, bone)
 
 
 def _sanity() -> None:

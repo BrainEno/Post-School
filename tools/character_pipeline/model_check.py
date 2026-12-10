@@ -68,9 +68,14 @@ def check(role: str) -> None:
           f"{len(mesh.materials)} materials, {len(arm.data.bones)} bones")
 
     # --- skeleton: names and rest positions survive the round trip.
+    # The FBX ships HumanoidBones VALUES (UpperArm_L), not the identifiers
+    # rig.bones lists — an identifier-named export binds nothing at runtime.
     bones = {b.name: b for b in arm.data.bones}
-    missing = [b for b in rig.bones if b not in bones]
+    missing = [b for b in rig.bones if rig.runtime_name(b) not in bones]
     assert not missing, f"bones lost in export: {missing}"
+    identifier_names = [b for b in bones if b in rig.runtime_names and b != rig.runtime_names[b]]
+    assert not identifier_names, \
+        f"export uses identifier bone names instead of runtime values: {identifier_names}"
     import mathutils
     assert (arm.matrix_world - mathutils.Matrix.Identity(4)).to_scale().length < 1e-4 \
         or max(abs(arm.matrix_world[i][j] - (1.0 if i == j else 0.0))
@@ -78,7 +83,7 @@ def check(role: str) -> None:
         f"imported armature carries a transform: {arm.matrix_world}"
     for name in rig.bones:
         expected = rig.rest(name, preset)
-        head = bones[name].head_local
+        head = bones[rig.runtime_name(name)].head_local
         # Unity (x, y, z) -> Blender (x, -z, y)
         want = (expected[0], -expected[2], expected[1])
         delta = ((head[0] - want[0]) ** 2 + (head[1] - want[1]) ** 2
@@ -122,7 +127,7 @@ def check(role: str) -> None:
             sums[v.index] += g.weight
             named.add(groups[g.group])
         assert abs(sums[v.index] - 1.0) < 1e-3, f"vertex {v.index} weights sum {sums[v.index]}"
-    unknown = named - set(rig.bones)
+    unknown = named - {rig.runtime_name(b) for b in rig.bones}
     assert not unknown, f"weights reference bones the skeleton does not have: {unknown}"
     print(f"  weights: all {len(mesh.vertices)} vertices sum to 1; bones used: {len(named)}")
 
@@ -190,13 +195,14 @@ def check(role: str) -> None:
 
     # Right-arm weights separate from left (a mirrored export would fail here).
     for side, sign in (("Left", -1), ("Right", 1)):
-        group = mesh_obj.vertex_groups.get(f"Hand{side}")
-        assert group is not None, f"missing Hand{side} vertex group"
+        hand = rig.runtime_name(f"Hand{side}")
+        group = mesh_obj.vertex_groups.get(hand)
+        assert group is not None, f"missing {hand} vertex group"
         members = [v for v in mesh.vertices
                    if any(g.group == group.index and g.weight > 0.5 for g in v.groups)]
-        assert members, f"no verts dominated by Hand{side}"
+        assert members, f"no verts dominated by {hand}"
         centre_x = sum((mesh_world @ v.co)[0] for v in members) / len(members)
-        assert centre_x * sign > 0.05, f"Hand{side} verts at x={centre_x:.3f} (sign {sign})"
+        assert centre_x * sign > 0.05, f"{hand} verts at x={centre_x:.3f} (sign {sign})"
     print("  hand weight sides: left/right separated ✓")
 
     print(f"model_check {role}: PASS")

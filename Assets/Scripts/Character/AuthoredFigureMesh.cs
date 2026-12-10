@@ -389,17 +389,20 @@ namespace PostSchool.Character
             float headLength = p.headLength;
             float headRadius = p.headRadius;
 
+            // Bone names are HumanoidBones constants, whose values for the sided
+            // features are the frozen _L/_R strings the skeleton builds under —
+            // a literal "EyeLeft" would never resolve against "Eye_L".
             if (role == FigureRole.Protagonist)
             {
                 float eyeY = headLength * 0.06f;
                 return new[]
                 {
-                    new FigureMarks(0.004f, -headLength * 0.02f, 0.0035f, headLength * 0.33f, "Head"),
-                    new FigureMarks(0.021f, -headLength * 0.17f, 0.0028f, headLength * 0.13f, "Head"),
-                    new FigureMarks(0.002f, -headLength * 0.24f, 0.019f, 0.003f, "Jaw"),
-                    new FigureMarks(-0.032f, eyeY, 0.022f, 0.004f, "EyeLeft"),
-                    new FigureMarks(-0.032f, eyeY + headLength * 0.031f, 0.025f, 0.0022f, "LidLeft"),
-                    new FigureMarks(0.034f, eyeY + headLength * 0.031f, 0.025f, 0.0022f, "LidRight"),
+                    new FigureMarks(0.004f, -headLength * 0.02f, 0.0035f, headLength * 0.33f, HumanoidBones.Head),
+                    new FigureMarks(0.021f, -headLength * 0.17f, 0.0028f, headLength * 0.13f, HumanoidBones.Head),
+                    new FigureMarks(0.002f, -headLength * 0.24f, 0.019f, 0.003f, HumanoidBones.Jaw),
+                    new FigureMarks(-0.032f, eyeY, 0.022f, 0.004f, HumanoidBones.EyeLeft),
+                    new FigureMarks(-0.032f, eyeY + headLength * 0.031f, 0.025f, 0.0022f, HumanoidBones.LidLeft),
+                    new FigureMarks(0.034f, eyeY + headLength * 0.031f, 0.025f, 0.0022f, HumanoidBones.LidRight),
                 };
             }
 
@@ -408,11 +411,11 @@ namespace PostSchool.Character
                 float eyeY = headLength * 0.06f;
                 return new[]
                 {
-                    new FigureMarks(-0.03f, eyeY, 0.018f, 0.003f, "EyeLeft"),
-                    new FigureMarks(0.03f, eyeY, 0.018f, 0.003f, "EyeRight"),
-                    new FigureMarks(0f, -headLength * 0.2f, 0.017f, 0.0025f, "Jaw"),
-                    new FigureMarks(-0.03f, eyeY + headLength * 0.030f, 0.022f, 0.0022f, "LidLeft"),
-                    new FigureMarks(0.03f, eyeY + headLength * 0.030f, 0.022f, 0.0022f, "LidRight"),
+                    new FigureMarks(-0.03f, eyeY, 0.018f, 0.003f, HumanoidBones.EyeLeft),
+                    new FigureMarks(0.03f, eyeY, 0.018f, 0.003f, HumanoidBones.EyeRight),
+                    new FigureMarks(0f, -headLength * 0.2f, 0.017f, 0.0025f, HumanoidBones.Jaw),
+                    new FigureMarks(-0.03f, eyeY + headLength * 0.030f, 0.022f, 0.0022f, HumanoidBones.LidLeft),
+                    new FigureMarks(0.03f, eyeY + headLength * 0.030f, 0.022f, 0.0022f, HumanoidBones.LidRight),
                 };
             }
 
@@ -423,17 +426,17 @@ namespace PostSchool.Character
             float nEyeY = headLength * 0.02f;
             return new[]
             {
-                new FigureMarks(-eyeX, browY, eyeHalfWidth * 0.95f, 0.0026f, "Head"),
-                new FigureMarks(eyeX - 0.0015f, browY + 0.001f, eyeHalfWidth * 0.9f, 0.0026f, "Head"),
-                new FigureMarks(-eyeX, nEyeY - headLength * 0.031f, eyeHalfWidth * 0.92f, 0.0014f, "Head"),
-                new FigureMarks(eyeX, nEyeY - headLength * 0.031f, eyeHalfWidth * 0.92f, 0.0014f, "Head"),
-                new FigureMarks(0.002f, -headLength * 0.185f, headRadius * 0.115f, 0.0022f, "Head"),
-                new FigureMarks(0f, -headLength * 0.26f, headRadius * 0.20f, 0.0028f, "Head"),
-                new FigureMarks(headRadius * 0.20f, -headLength * 0.268f, 0.0022f, 0.0045f, "Head"),
+                new FigureMarks(-eyeX, browY, eyeHalfWidth * 0.95f, 0.0026f, HumanoidBones.Head),
+                new FigureMarks(eyeX - 0.0015f, browY + 0.001f, eyeHalfWidth * 0.9f, 0.0026f, HumanoidBones.Head),
+                new FigureMarks(-eyeX, nEyeY - headLength * 0.031f, eyeHalfWidth * 0.92f, 0.0014f, HumanoidBones.Head),
+                new FigureMarks(eyeX, nEyeY - headLength * 0.031f, eyeHalfWidth * 0.92f, 0.0014f, HumanoidBones.Head),
+                new FigureMarks(0.002f, -headLength * 0.185f, headRadius * 0.115f, 0.0022f, HumanoidBones.Head),
+                new FigureMarks(0f, -headLength * 0.26f, headRadius * 0.20f, 0.0028f, HumanoidBones.Head),
+                new FigureMarks(headRadius * 0.20f, -headLength * 0.268f, 0.0022f, 0.0045f, HumanoidBones.Head),
                 new FigureMarks(-headRadius * 0.22f, -headLength * 0.225f, 0.0012f,
-                    headLength * 0.055f, "Head"),
+                    headLength * 0.055f, HumanoidBones.Head),
                 new FigureMarks(headRadius * 0.22f, -headLength * 0.225f, 0.0012f,
-                    headLength * 0.055f, "Head"),
+                    headLength * 0.055f, HumanoidBones.Head),
             };
         }
 
