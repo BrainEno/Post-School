@@ -68,6 +68,11 @@ opened the project. `*.blend1` (Blender's backup) is git-ignored.
   positions come from `HumanoidProportions.<Preset>()` — Protagonist 1.72 m, Classmate 1.615 m,
   TeacherN 1.65 m, TeacherB 1.64 m. `rig_source.py` parses all of it; the build places bones at
   those exact rest positions (Blender space: `unity (x, y, z) → (x, -z, y)`).
+  **Bone names cross into the FBX as the const values, not the identifiers**: `HumanoidBones.All`
+  lists `UpperArmLeft` but the skeleton builds `UpperArm_L`, so `rig_source.runtime_name` renames
+  every armature bone and vertex group at emission, and `model_check.py` fails any export that
+  still carries an identifier name — an identifier-named FBX binds no side-suffixed weight at
+  runtime (the loader's remap throws instead of deforming wrong).
 - **Meshes are authored in Unity figure space** (+Y up, +Z forward, feet at y = 0, character's
   right at +X) and converted once at emission. `model_check.py` re-imports the FBX and asserts
   every bone head within 5 mm of the parsed rest, feet on the ground, and height inside
