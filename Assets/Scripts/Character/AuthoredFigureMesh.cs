@@ -172,8 +172,9 @@ namespace PostSchool.Character
 
             LastBindposeCount = mesh.bindposes.Length;
 
-            // The right wrist in FBX coordinates: unity (0.19, 0.85, -0.01) -> fbx (x, -z, y).
-            Vector3 probe = new Vector3(0.19f, 0.01f, 0.85f);
+            // The right wrist in the imported mesh's space (file (0.203, 0, 0.840) with the
+            // importer's x reflection).
+            Vector3 probe = new Vector3(-0.19f, 0.01f, 0.85f);
             Vector3[] vertices = mesh.vertices;
             int nearest = -1;
             float best = float.MaxValue;
@@ -198,16 +199,17 @@ namespace PostSchool.Character
                 ? LastImportedBones[owner[LastWristSlot]]
                 : "<unpaired>";
 
-            // Several landmarks, in FBX space (unity (x,y,z) -> fbx (x, -z, y)): the dominant
-            // slot Unity gave each one exposes the whole cluster->slot permutation at once.
+            // Several landmarks, in the imported mesh's own space (file fbx with x reflected:
+            // unity-imported = (-x_f, y_f, z_f)): the dominant slot Unity gave each one exposes
+            // the whole mapping at once.
             (string, Vector3)[] probes =
             {
-                ("RW", new Vector3(0.203f, 0f, 0.840f)),
-                ("LW", new Vector3(-0.203f, 0f, 0.840f)),
-                ("RF", new Vector3(0.086f, 0f, 0.070f)),
-                ("LF", new Vector3(-0.086f, 0f, 0.070f)),
-                ("RT", new Vector3(0.09f, 0f, 0.70f)),
-                ("LT", new Vector3(-0.09f, 0f, 0.70f)),
+                ("RW", new Vector3(-0.203f, 0f, 0.840f)),
+                ("LW", new Vector3(0.203f, 0f, 0.840f)),
+                ("RF", new Vector3(-0.086f, 0f, 0.070f)),
+                ("LF", new Vector3(0.086f, 0f, 0.070f)),
+                ("RT", new Vector3(-0.09f, 0f, 0.70f)),
+                ("LT", new Vector3(0.09f, 0f, 0.70f)),
                 ("HD", new Vector3(0f, 0f, 1.67f)),
             };
             var parts = new List<string>();
@@ -238,14 +240,12 @@ namespace PostSchool.Character
                 parts.Add($"{tag}:{slot}={pos}");
             }
 
-            // The bag strap crosses one shoulder with a unique {Chest~0.6, Shoulder_R~0.4}
-            // blend at fbx (0.042, -0.014, 1.456). Whether that blend is found on this side
-            // (weights swapped, geometry in place) or only mirrored (geometry flipped,
-            // weights right) separates the two failure theories in one shot.
+            // The bag strap's unique {Chest~0.6, Shoulder_R~0.4} blend lives at file
+            // (0.042, -0.014, 1.456), i.e. (-0.042, ...) in the imported mesh's reflected x.
             (string, Vector3)[] strap =
             {
-                ("SP+", new Vector3(0.042f, -0.014f, 1.456f)),
-                ("SP-", new Vector3(-0.042f, -0.014f, 1.456f)),
+                ("SP+", new Vector3(-0.042f, -0.014f, 1.456f)),
+                ("SP-", new Vector3(0.042f, -0.014f, 1.456f)),
             };
             foreach ((string tag, Vector3 point) in strap)
             {
@@ -369,13 +369,24 @@ namespace PostSchool.Character
         /// winding the importer set up stays valid. UVs are per-corner data, not positions: the
         /// emission never touched them, so neither does this.
         /// </summary>
+        /// <summary>
+        /// Map the imported mesh into the authored skeleton's space: (x, y, z) -> (-x, z, -y).
+        ///
+        /// The z-up -> y-up half (z, -y) is the usual axis conversion. The x negation undoes a
+        /// handedness reflection Unity's FBX import applies to vertex positions only — proven by
+        /// the bag strap: in the file it sits at x=+0.042 with a {Chest, Shoulder_R} blend, and
+        /// the imported mesh carries that exact blend at x=-0.042 while y/z stay untouched.
+        /// Bones and bindposes are not reflected, so without this flip the mirrored geometry is
+        /// skinned against unmirrored bind poses: the right wrist lands on Hand_L and animation
+        /// stretches limbs across the body. Weights themselves are correct and are not touched.
+        /// </summary>
         private static void ConvertToUnitySpace(Mesh mesh)
         {
             Vector3[] vertices = mesh.vertices;
             for (int i = 0; i < vertices.Length; i++)
             {
                 Vector3 p = vertices[i];
-                vertices[i] = new Vector3(p.x, p.z, -p.y);
+                vertices[i] = new Vector3(-p.x, p.z, -p.y);
             }
 
             mesh.vertices = vertices;
@@ -386,7 +397,7 @@ namespace PostSchool.Character
                 for (int i = 0; i < normals.Length; i++)
                 {
                     Vector3 n = normals[i];
-                    normals[i] = new Vector3(n.x, n.z, -n.y);
+                    normals[i] = new Vector3(-n.x, n.z, -n.y);
                 }
 
                 mesh.normals = normals;
@@ -398,7 +409,7 @@ namespace PostSchool.Character
                 for (int i = 0; i < tangents.Length; i++)
                 {
                     Vector4 t = tangents[i];
-                    tangents[i] = new Vector4(t.x, t.z, -t.y, t.w);
+                    tangents[i] = new Vector4(-t.x, t.z, -t.y, t.w);
                 }
 
                 mesh.tangents = tangents;
