@@ -92,6 +92,8 @@ namespace PostSchool.Character
                 mesh.name = source.sharedMesh.name;
 
                 RemapWeights(mesh, source.bones, skeleton);
+                CanonicaliseSubmeshes(mesh, source);
+                ConvertToUnitySpace(mesh);
                 AppendFaceInk(mesh, role, proportions, skeleton);
                 mesh.RecalculateBounds();
                 return mesh;
@@ -110,6 +112,116 @@ namespace PostSchool.Character
                 case FigureRole.ClassmateQ: return "q";
                 case FigureRole.TeacherN: return "n";
                 default: return role.ToString().ToLowerInvariant();
+            }
+        }
+
+        /// <summary>
+        /// Rewrite the submeshes into <c>CharacterSurface</c> order, keyed off the source
+        /// materials' names. The FBX importer builds submeshes in the file's own material order
+        /// (first-use in the polygon stream for these exports), which is not the runtime's
+        /// Skin/Hair/Coat/Shirt/Bag slot order that <c>CharacterSkin.ToMaterials</c> and every
+        /// surface-indexed test read by index — an unnormalised mesh renders the coat with the
+        /// shirt's dye and hands the Coat check the Shirt triangles.
+        /// </summary>
+        private static void CanonicaliseSubmeshes(Mesh mesh, SkinnedMeshRenderer source)
+        {
+            Material[] materials = source.sharedMaterials;
+            if (materials == null || materials.Length != mesh.subMeshCount)
+            {
+                throw new InvalidOperationException(
+                    $"{mesh.name}: {mesh.subMeshCount} submeshes but " +
+                    $"{(materials == null ? 0 : materials.Length)} materials — the authored FBX " +
+                    "must carry exactly one material per surface.");
+            }
+
+            // Capture every submesh first: the writes below land in canonical positions that
+            // other submeshes' captured arrays are still reading from.
+            var triangles = new int[mesh.subMeshCount][];
+            for (int i = 0; i < mesh.subMeshCount; i++)
+            {
+                triangles[i] = mesh.GetTriangles(i);
+            }
+
+            var claimed = new bool[mesh.subMeshCount];
+            int written = 0;
+            CharacterSurface[] order =
+            {
+                CharacterSurface.Skin, CharacterSurface.Hair, CharacterSurface.Coat,
+                CharacterSurface.Shirt, CharacterSurface.Bag,
+            };
+
+            foreach (CharacterSurface surface in order)
+            {
+                string token = surface.ToString();
+                int found = -1;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    if (claimed[i]) continue;
+                    string name = materials[i] != null ? materials[i].name : string.Empty;
+                    if (name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        found = i;
+                        break;
+                    }
+                }
+
+                if (found < 0) continue; // Q and N carry no Bag; that surface is simply absent.
+                claimed[found] = true;
+                mesh.SetTriangles(triangles[found], written, false);
+                written++;
+            }
+
+            if (written != mesh.subMeshCount)
+            {
+                throw new InvalidOperationException(
+                    $"{mesh.name}: material names mapped {written} of {mesh.subMeshCount} submeshes " +
+                    "onto CharacterSurface — every material must be named after its surface " +
+                    "(Skin, Hair, Coat, Shirt, Bag).");
+            }
+        }
+
+        /// <summary>
+        /// Rotate the imported vertices from the export's Blender space into Unity figure space.
+        /// The build authors in Unity space and emits <c>(x, y, z) → (x, -z, y)</c> (z up, y back);
+        /// Unity imports the file's vertex data verbatim, so the mesh arrives lying on its side —
+        /// bounds, the face-ink placement and the tests' bind-pose landmarks all assume +Y up.
+        /// This inverts the emission: <c>(x, y, z) → (x, z, -y)</c> — a proper rotation, so the
+        /// winding the importer set up stays valid. UVs are per-corner data, not positions: the
+        /// emission never touched them, so neither does this.
+        /// </summary>
+        private static void ConvertToUnitySpace(Mesh mesh)
+        {
+            Vector3[] vertices = mesh.vertices;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 p = vertices[i];
+                vertices[i] = new Vector3(p.x, p.z, -p.y);
+            }
+
+            mesh.vertices = vertices;
+
+            Vector3[] normals = mesh.normals;
+            if (normals != null && normals.Length == vertices.Length)
+            {
+                for (int i = 0; i < normals.Length; i++)
+                {
+                    Vector3 n = normals[i];
+                    normals[i] = new Vector3(n.x, n.z, -n.y);
+                }
+
+                mesh.normals = normals;
+            }
+
+            Vector4[] tangents = mesh.tangents;
+            if (tangents != null && tangents.Length == vertices.Length)
+            {
+                for (int i = 0; i < tangents.Length; i++)
+                {
+                    Vector4 t = tangents[i];
+                    tangents[i] = new Vector4(t.x, t.z, -t.y, t.w);
+                }
+
+                mesh.tangents = tangents;
             }
         }
 

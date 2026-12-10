@@ -163,11 +163,18 @@ def check(role: str) -> None:
         assert bag, "no bag submesh"
         # The strap crosses the chest (forward), so judge the bag BODY: the
         # submesh's rearmost edge must reach well behind the figure's centre.
-        zs_bag = [(mesh_world @ mesh.vertices[i].co)[1] for t in bag for i in t]  # blender y = -unity z
-        rearmost = -min(zs_bag)
+        # Blender y = -unity z, so behind is the POSITIVE y end — the body sits
+        # at y ≈ +0.11 while the strap's front loop reaches y ≈ -0.20. Taking
+        # -min(y) measured the strap's forward tip and passed for the wrong end.
+        ys_bag = [(mesh_world @ mesh.vertices[i].co)[1] for t in bag for i in t]  # blender y = -unity z
+        rearmost = max(ys_bag)
         assert rearmost > 0.05, \
-            f"bag's rearmost point sits at unity z {rearmost:.3f} — the body must hang on his back (-Z)"
-        print(f"  bag: {len(bag)} tris, rearmost unity z {rearmost:.3f} (behind the chest ✓)")
+            f"bag's rearmost point sits at unity z {-rearmost:.3f} — the body must hang on his back (-Z)"
+        strap_front = min(ys_bag)
+        assert strap_front < -0.05, \
+            f"the strap never reaches the chest (unity z {-strap_front:.3f} — it must cross the front)"
+        print(f"  bag: {len(bag)} tris, body rearmost unity z {-rearmost:.3f}, "
+              f"strap front unity z {-strap_front:.3f} ✓")
 
     if role == "N":
         # The cardigan hem test, offline: the lowest Coat vertex skinned to the
