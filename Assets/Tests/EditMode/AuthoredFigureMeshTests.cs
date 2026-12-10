@@ -78,6 +78,55 @@ namespace PostSchool.Tests.EditMode
                 "the bag's body must reach well behind the chest — a flipped import puts it in front");
         }
 
+        /// <summary>
+        /// The vertex nearest the right wrist must be skinned to the hand bone. The deformation
+        /// suites bend the elbow and expect the hand to follow; when that comes back ~0 the only
+        /// question that matters is which bone the FBX's weight index actually landed on, so the
+        /// failure message prints the vertex, the wrist and every influence on it — a mis-mapping
+        /// shows its pattern instead of a bare zero.
+        /// </summary>
+        [Test]
+        public void TheWristIsSkinnedToTheHandBone()
+        {
+            SkinnedFigure figure = Build(FigureRole.Protagonist, HumanoidProportions.Protagonist());
+            Vector3[] bind = figure.BindVertices;
+            Vector3 wrist = figure.Bone(HumanoidBones.HandRight).position;
+
+            int nearest = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < bind.Length; i++)
+            {
+                float d = (bind[i] - wrist).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    nearest = i;
+                }
+            }
+
+            Assert.Greater(nearest, 0, "the protagonist has no vertices near his own wrist");
+
+            BoneWeight4 weight = figure.Weights[nearest];
+            int dominant = weight.Bone(0);
+            float strongest = weight.Weight(0);
+            var influences = new System.Collections.Generic.List<string>();
+            for (int slot = 0; slot < 4; slot++)
+            {
+                string bone = figure.Skeleton.Bones[weight.Bone(slot)].name;
+                influences.Add($"{bone}={weight.Weight(slot):0.##}");
+                if (weight.Weight(slot) > strongest)
+                {
+                    strongest = weight.Weight(slot);
+                    dominant = weight.Bone(slot);
+                }
+            }
+
+            string dominantName = figure.Skeleton.Bones[dominant].name;
+            Assert.AreEqual(HumanoidBones.HandRight, dominantName,
+                $"the vertex at {bind[nearest]} nearest the wrist {wrist} is skinned to " +
+                $"{dominantName} (influences: {string.Join(", ", influences)})");
+        }
+
         [Test]
         public void EverySubmeshSamplesOnlyItsOwnSurfaceRegions()
         {
