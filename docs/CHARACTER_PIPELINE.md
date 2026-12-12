@@ -114,13 +114,28 @@ opened the project. `*.blend1` (Blender's backup) is git-ignored.
   1. loads `Assets/Art/Characters/<Role>/Models/<Role>.fbx` (throws with the build command if the
      file is missing — a broken export fails loudly, never silently falls back in the editor);
   2. clones the mesh (tests may `DestroyImmediate` without eating the asset);
-  3. re-indexes `boneWeights` **by bone name** onto the runtime skeleton — the importer's bind
-     poses are discarded, `skeleton.BindPoses()` is written instead;
-  4. appends the drawn face ink: per-role mark tables transcribed from `BuildHeadFace` /
+  3. re-indexes `boneWeights` onto the runtime skeleton. Each bindpose slot is paired with the
+     imported bone whose bind matrix equals it (`PairBindposesToBones`), and only that bone's
+     **name** is trusted — array position is not: an FBX import does not always honour the
+     documented `bones[i] <-> bindposes[i]` order, and the observed failure bound the right
+     wrist to `Hand_L` while every name looked valid. Unpaired slots that carry weight throw.
+     The importer's bind poses are then discarded, `skeleton.BindPoses()` is written instead;
+  4. canonicalises submesh order by the imported material's name onto `CharacterSurface`
+     (Skin, Hair, Coat, Shirt, Bag) — Unity may expose the FBX materials in any order, and a
+     scrambled order shows the shirt's UVs under the coat's region;
+  5. converts the mesh into the authored skeleton's space: `(x, y, z) -> (-x, z, -y)`.
+     The `(z, -y)` half is the z-up to y-up axis conversion. The `x` negation undoes a
+     handedness reflection Unity's FBX import applies to vertex positions only — proven by the
+     bag strap, which sits at file `x=+0.042` with a `{Chest, Shoulder_R}` blend and arrives in
+     the imported mesh at `x=-0.042` with y/z untouched. Bones and bindposes are not reflected,
+     so without the flip the mirrored geometry is skinned against unmirrored bind poses (right
+     wrist on `Hand_L`, elbow bend moving nothing, animation stretching limbs across the body).
+     The weights themselves are correct and are never rewritten here;
+  6. appends the drawn face ink: per-role mark tables transcribed from `BuildHeadFace` /
      `BuildTeacherFace`, each quad placed at `max(front z across the footprint) + 0.4 mm` on one
      shared plane, triangles `(n, n+2, n+1), (n, n+3, n+2)` — the exact pattern the EditMode
      discovery test looks for;
-  5. recalculates bounds and hands the mesh to the existing assembly path unchanged
+  7. recalculates bounds and hands the mesh to the existing assembly path unchanged
      (`renderer.sharedMaterials`, `bones`, `rootBone`, `CaptureBindPose` all as before).
 - **Player builds**: `#if UNITY_EDITOR` means a built game keeps the procedural body and logs
   one warning. Asset-database loading does not exist there; shipping authored meshes in builds is
