@@ -42,35 +42,6 @@ namespace PostSchool.Tests.PlayMode
     {
         private const string PrototypeScene = "PostSchool_Prototype";
 
-        private static IEnumerator CompleteOpeningDialogs(DialoguePresenter presenter)
-        {
-            int waits = 0;
-            // Batch-mode PlayMode tests can advance hundreds of frames faster than wall time. The
-            // opening animation is driven by unscaledDeltaTime, so wait in real-time slices rather
-            // than assuming a fixed number of yielded frames equals the authored 5-second sequence.
-            while ((presenter == null || !presenter.IsActive) && waits++ < 160)
-                yield return new WaitForSecondsRealtime(0.05f);
-
-            Assert.IsNotNull(presenter);
-            var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
-            Assert.IsTrue(presenter.IsActive,
-                $"opening dialogue did not start; sequenceActive={bootstrap?.OpeningSequenceActive}, "
-                + $"openingFinished={bootstrap?.OpeningFinished}, timeScale={Time.timeScale}, "
-                + $"animatorPlaying={bootstrap?.ProtagonistAnimator?.IsPlaying}, "
-                + $"clip={bootstrap?.ProtagonistAnimator?.CurrentClip?.Name}");
-
-            int actions = 0;
-            while (presenter.IsActive && actions++ < 256)
-            {
-                if (presenter.IsAwaitingChoice) presenter.Choose(0);
-                else presenter.AdvanceOrClose();
-                yield return null;
-            }
-
-            Assert.IsFalse(presenter.IsActive, "Q and the imagined lesson both reach their end");
-        }
-
-
         /// <summary>
         /// The bootstrap scene loads and creates all five runtime Inspectables with stable,
         /// unique propIds: schoolbag, set_square, classmate_q, teacher_n, front_curtain.
@@ -123,7 +94,6 @@ namespace PostSchool.Tests.PlayMode
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             Assert.IsNotNull(bootstrap);
             var dialogue = Object.FindObjectOfType<DialoguePresenter>();
-            yield return CompleteOpeningDialogs(dialogue);
 
             Assert.IsFalse(bootstrap.BuildComplete, "build starts incomplete");
 
@@ -136,7 +106,9 @@ namespace PostSchool.Tests.PlayMode
                 $"prompt should mention attribute allocation, got: {prompt}"
             );
 
-            Assert.IsFalse(dialogue.IsActive, "the opening dialogue has ended");
+            // The sheet is the first screen: no dialogue has started yet, and none may start
+            // before the five attributes are confirmed.
+            Assert.IsFalse(dialogue.IsActive, "no dialogue has started before confirmation");
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
             Assert.IsNotNull(sheet);
             Assert.IsTrue(sheet.IsVisible, "sheet is visible before attributes are complete");
