@@ -102,7 +102,11 @@ namespace PostSchool.Tests.EditMode
             AssertContrast("ink on shaded paper", CharacterSheetPalette.Ink, CharacterSheetPalette.PaperShade, MinimumTextContrast);
             AssertContrast("paper on ochre button", CharacterSheetPalette.Paper, CharacterSheetPalette.Ochre, MinimumLargeContrast);
             AssertContrast("ink on ochre button", CharacterSheetPalette.Ink, CharacterSheetPalette.Ochre, MinimumLargeContrast);
-            AssertContrast("paper on backdrop", CharacterSheetPalette.Paper, CharacterSheetPalette.Backdrop, MinimumTextContrast);
+
+            // The sheet's form sits close to the desk on purpose (both are near-black in the dark
+            // scheme); what separates the sheet from what is behind it is its printed edge, so the
+            // pair worth guarding is the ivory rule against the backdrop.
+            AssertContrast("ink rule on backdrop", CharacterSheetPalette.Ink, CharacterSheetPalette.Backdrop, MinimumTextContrast);
         }
 
         [Test]
@@ -125,7 +129,8 @@ namespace PostSchool.Tests.EditMode
                 Assert.GreaterOrEqual(onPaper, MinimumQuietContrast, $"{CharacterSheetPalette.Html(accent)} disappears on paper.");
             }
 
-            // Indigo is the quietest accent; keep it from dissolving into the paper.
+            // Indigo is the palest accent on the dark form; keep it from dissolving into the
+            // shaded row it is read against.
             Assert.GreaterOrEqual(
                 Contrast(CharacterSheetPalette.PencilIndigo, CharacterSheetPalette.PaperShade),
                 0.5f,

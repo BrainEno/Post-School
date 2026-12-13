@@ -223,7 +223,7 @@ namespace PostSchool.Ui
 
             SheetGraphic headerRule = SheetWidgets.CreateSheet(sheet, "Header Rule", SheetGraphic.Kind.Rule,
                 new Rect(0.048f, 0.843f, 0.952f, 0.847f));
-            headerRule.AccentColor = CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.5f);
+            headerRule.AccentColor = CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ochre, 0.75f);
             headerRule.StrokeWidth = 2.4f;
             headerRule.Seed = 11;
 
@@ -265,7 +265,7 @@ namespace PostSchool.Ui
 
             _remainingNumerals = SheetWidgets.CreateText(ticket.transform, "Quota Value",
                 new Rect(0.05f, 0.10f, 0.40f, 0.70f), CharacterBuild.FreePoints.ToString(), 40,
-                CharacterSheetPalette.Ink, TextAnchor.MiddleLeft, serif: true);
+                CharacterSheetPalette.Ochre, TextAnchor.MiddleLeft, serif: true);
             _remainingNumerals.fontStyle = FontStyle.Bold;
 
             SheetWidgets.CreateText(ticket.transform, "Quota Scale", new Rect(0.40f, 0.16f, 0.94f, 0.50f),
@@ -310,7 +310,7 @@ namespace PostSchool.Ui
 
             row.Value = SheetWidgets.CreateText(sheet, "Row Value " + attribute,
                 new Rect(rowRect.xMin + 0.152f, rowRect.yMin + 0.003f, rowRect.xMin + 0.196f, rowRect.yMax - 0.003f),
-                "1", 38, CharacterSheetPalette.Ink, TextAnchor.MiddleCenter, serif: true);
+                "1", 38, CharacterSheetPalette.Ochre, TextAnchor.MiddleCenter, serif: true);
             row.ValueRect = row.Value.rectTransform;
 
             row.Level = SheetWidgets.CreateLabel(sheet, "Row Level " + attribute,
