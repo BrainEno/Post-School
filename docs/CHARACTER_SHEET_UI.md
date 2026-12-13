@@ -8,6 +8,15 @@ Issue #10 要求「制作最小可用角色构建 UI」。上一轮的 `Characte
 
 借用的只是极乐迪斯科式的**构造语法**——属性行、右侧读数栏、被圈中的数值、档案口吻——不使用它的资源、字体、文案或具体界面。
 
+## 现行状态：首屏即加点页，暗色配色（2026-12 更新）
+
+两条此后落地的改动，覆盖上文的历史描述（上文保留原样作为当时的记录）：
+
+1. **首屏顺序**：新建存档进入原型场景，`PrototypeSceneBootstrap.Start` 直接显示创建页并停在它上面；教室开场（醒来动画、Q 走近、N 入场、开场对白）由 `CompleteCharacterBuild` 在玩家按下确认之后才启动，开场对白结束时 `ResumeWorldAfterDialogue` 交还控制权。读档且创建已完成的存档跳过创建页，走原开场流程。三个 PlayMode 测试文件（`CharacterSheetAllocationTests`、`QToNIntegrationTests`、`QToNPathTests`）按此顺序断言：场景一加载就断言 `sheet.IsVisible`，确认之后再排空开场对白链。
+2. **暗色配色**：`CharacterSheetPalette` 改为近黑墨面（`Paper #201E15`、`PaperShade #16150F`、`PaperLift #2E2B1E`）+ 象牙字（`Ink #EEE6D0`）+ 金线（`Ochre #D99A2B`，页眉规线与确认按钮）+ 琥珀数字（额度与五项属性读数），胶带保持浅色作为唯一的 pale 元素；五支铅笔色相应提亮以便在暗面上可读。这是极乐迪斯科的**风格原则**（近黑底、金线、琥珀数字、衬线大字），不取其任何素材、字体、文案或版式。`CharacterSheetContentTests.PrintedColourPairsStayReadable` 守住全部印刷色对（含「纸与桌底」改为「象牙规线与桌底」这一对，因为暗面上分隔纸与桌的是印上去的边线）。
+
+上方的版式打样图是浅色纸面的历史打样，不代表现行运行时配色。
+
 ## 版式打样（不是 Unity 截图）
 
 沙箱没有 Unity，所以用一个离线脚本按**同一套归一化坐标**重画这张纸，用来先发现重叠与溢出：

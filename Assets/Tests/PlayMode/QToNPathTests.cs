@@ -75,11 +75,13 @@ namespace PostSchool.Tests.PlayMode
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             var dialogue = Object.FindObjectOfType<DialoguePresenter>();
             Assert.IsNotNull(bootstrap);
-            yield return CompleteOpeningDialogs(dialogue);
 
+            // The allocation sheet is the first screen: it is up before the classroom opening has
+            // started, and no dialogue runs until the five attributes are confirmed.
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
             Assert.IsNotNull(sheet);
-            Assert.IsTrue(sheet.IsVisible, "the allocation sheet is shown after the opening");
+            Assert.IsTrue(sheet.IsVisible, "the allocation sheet is the scene's first screen");
+            Assert.IsFalse(dialogue.IsActive, "no dialogue runs before confirmation");
 
             Assert.IsFalse(bootstrap.BuildComplete);
             sheet.Close();
@@ -98,11 +100,10 @@ namespace PostSchool.Tests.PlayMode
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             var dialogue = Object.FindObjectOfType<DialoguePresenter>();
             Assert.IsNotNull(bootstrap);
-            yield return CompleteOpeningDialogs(dialogue);
 
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
             Assert.IsNotNull(sheet);
-            Assert.IsTrue(sheet.IsVisible);
+            Assert.IsTrue(sheet.IsVisible, "the allocation sheet is the scene's first screen");
 
             SpendAllCreationPoints(bootstrap.Build);
             Assert.IsFalse(bootstrap.BuildComplete,
@@ -111,6 +112,10 @@ namespace PostSchool.Tests.PlayMode
             sheet.Confirm();
             Assert.IsTrue(bootstrap.BuildComplete, "confirmation unlocks player control");
             Assert.IsFalse(sheet.IsVisible, "the sheet closes after confirmation");
+
+            // Confirmation starts the classroom opening; let it (and the dialogue chain it hands
+            // to) finish before testing that exploration does not replay it.
+            yield return CompleteOpeningDialogs(dialogue);
 
             bootstrap.QTarget.Inspect();
             Assert.IsFalse(dialogue.IsActive, "Q does not replay the completed prologue");
@@ -126,13 +131,15 @@ namespace PostSchool.Tests.PlayMode
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             var dialogue = Object.FindObjectOfType<DialoguePresenter>();
             Assert.IsNotNull(bootstrap);
-            yield return CompleteOpeningDialogs(dialogue);
 
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
             Assert.IsNotNull(sheet);
             SpendAllCreationPoints(bootstrap.Build);
             sheet.Confirm();
             Assert.IsTrue(bootstrap.BuildComplete);
+
+            // N's first class starts where the opening ends, so the classroom has to wake up first.
+            yield return CompleteOpeningDialogs(dialogue);
 
             var nInspectable = bootstrap.NTarget;
             Assert.IsNotNull(nInspectable);
@@ -168,7 +175,6 @@ namespace PostSchool.Tests.PlayMode
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             var dialogue = Object.FindObjectOfType<DialoguePresenter>();
             Assert.IsNotNull(bootstrap);
-            yield return CompleteOpeningDialogs(dialogue);
 
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
             Assert.IsNotNull(sheet);
@@ -176,6 +182,9 @@ namespace PostSchool.Tests.PlayMode
             sheet.Confirm();
             Assert.IsTrue(bootstrap.BuildComplete);
             Assert.IsFalse(sheet.IsVisible);
+
+            // Confirmation starts the classroom opening; exploration is tested after it ends.
+            yield return CompleteOpeningDialogs(dialogue);
 
             var player = Object.FindObjectOfType<CharacterController>();
             Assert.IsNotNull(player);

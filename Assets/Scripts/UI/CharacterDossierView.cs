@@ -372,6 +372,9 @@ namespace PostSchool.Ui
 
                 row.NameLabel.text = skill.Name;
                 row.NameBackground.color = i == _skillIndex ? SelectedRowColor : CharacterSheetPalette.PaperShade;
+                // The selected row is the one pale block on the dark form, so its label flips to
+                // dark ink the same way the attribute tabs do above.
+                row.NameLabel.color = i == _skillIndex ? CharacterSheetPalette.Paper : CharacterSheetPalette.Ink;
 
                 for (int p = 0; p < row.Pips.Length; p++)
                 {

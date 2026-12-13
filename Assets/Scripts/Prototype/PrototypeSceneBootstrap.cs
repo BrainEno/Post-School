@@ -155,6 +155,13 @@ namespace PostSchool.Prototype
         private bool _saveLoadFeedbackActive;
         private bool _openingSequenceActive;
 
+        /// <summary>
+        /// Whether the classroom opening has been started at least once. A fresh build starts on the
+        /// allocation sheet and starts the opening only after Confirm; a returning player or a save
+        /// load has already seen it, so CompleteCharacterBuild must not replay the wake animation.
+        /// </summary>
+        private bool _openingStarted;
+
         /// <summary>Q's Inspectable, exposed for PlayMode tests.</summary>
         public Inspectable QTarget => _qTarget;
 
@@ -291,10 +298,18 @@ namespace PostSchool.Prototype
             _playerMovement.enabled = false;
             _playerInteractor.enabled = false;
             _playerCharacterController.enabled = false;
-            _characterSheet.SetVisible(false);
+            // The allocation sheet is the first screen: a fresh build opens straight onto the five
+            // attributes, and the classroom opening (the wake animation, Q's approach, N's entry and
+            // the opening dialogue) waits in CompleteCharacterBuild until the player confirms. A
+            // returning build keeps its old boot: the sheet stays hidden and the opening plays.
+            _characterSheet.SetVisible(!_buildComplete);
             _interactionPrompt.text = string.Empty;
-            _openingSequenceActive = true;
-            StartCoroutine(PlayClassroomOpening());
+            if (_buildComplete)
+            {
+                _openingSequenceActive = true;
+                _openingStarted = true;
+                StartCoroutine(PlayClassroomOpening());
+            }
         }
 
         private void Update()
@@ -1144,8 +1159,8 @@ namespace PostSchool.Prototype
 
             _protagonistAnimator.Play(_idleClip);
 
-            // The sheet is shown by the end of the opening, so the walk-in has to be finished or the
-            // player would look up to a teacher frozen mid-stride behind the UI.
+            // The opening dialogue carries the first lines, so the walk-in has to be finished before
+            // it starts: nobody should read a classroom beat over a teacher frozen mid-stride.
             yield return teacherEntry;
 
             _openingSequenceActive = false;
@@ -1595,6 +1610,19 @@ namespace PostSchool.Prototype
         private void CompleteCharacterBuild()
         {
             _buildComplete = true;
+
+            // On a fresh build the sheet was the first screen, so the classroom has not woken up yet:
+            // start the opening now and let its dialogue hand over control through
+            // ResumeWorldAfterDialogue. The branch below covers returns and save loads, where the
+            // sequence has already run and enabling control is the whole step.
+            if (!_openingStarted)
+            {
+                _openingStarted = true;
+                _openingSequenceActive = true;
+                StartCoroutine(PlayClassroomOpening());
+                return;
+            }
+
             _playerCharacterController.enabled = true;
             _playerMovement.enabled = true;
             _playerMovement.InputEnabled = true;

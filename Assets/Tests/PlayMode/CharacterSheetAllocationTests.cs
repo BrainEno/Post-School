@@ -20,34 +20,6 @@ namespace PostSchool.Tests.PlayMode
     {
         private const string PrototypeScene = "PostSchool_Prototype";
 
-        private static IEnumerator CompleteOpeningDialogs(DialoguePresenter presenter)
-        {
-            int waits = 0;
-            // Batch-mode PlayMode tests can advance hundreds of frames faster than wall time. The
-            // opening animation is driven by unscaledDeltaTime, so wait in real-time slices rather
-            // than assuming a fixed number of yielded frames equals the authored 5-second sequence.
-            while ((presenter == null || !presenter.IsActive) && waits++ < 160)
-                yield return new WaitForSecondsRealtime(0.05f);
-
-            Assert.IsNotNull(presenter);
-            var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
-            Assert.IsTrue(presenter.IsActive,
-                $"opening dialogue did not start; sequenceActive={bootstrap?.OpeningSequenceActive}, "
-                + $"openingFinished={bootstrap?.OpeningFinished}, timeScale={Time.timeScale}, "
-                + $"animatorPlaying={bootstrap?.ProtagonistAnimator?.IsPlaying}, "
-                + $"clip={bootstrap?.ProtagonistAnimator?.CurrentClip?.Name}");
-
-            int actions = 0;
-            while (presenter.IsActive && actions++ < 256)
-            {
-                if (presenter.IsAwaitingChoice) presenter.Choose(0);
-                else presenter.AdvanceOrClose();
-                yield return null;
-            }
-
-            Assert.IsFalse(presenter.IsActive, "Q and the imagined lesson both reach their end");
-        }
-
         /// <summary>
         /// A fresh CharacterBuild starts with all five attributes at base value 1 and seven free
         /// points. Total is 5 * 1 = 5, not the starting total (which includes the unspent points).
@@ -222,8 +194,8 @@ namespace PostSchool.Tests.PlayMode
         }
 
         /// <summary>
-        /// In the prototype scene, the character sheet is present when the build is incomplete and
-        /// closes when the build is complete. This is the Q→attributes gate.
+        /// In the prototype scene, the character sheet is the first screen while the build is
+        /// incomplete and closes when the build is complete. This is the Q→attributes gate.
         /// </summary>
         [UnityTest]
         public IEnumerator Sheet_closes_when_build_is_complete()
@@ -233,13 +205,12 @@ namespace PostSchool.Tests.PlayMode
 
             var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
             Assert.IsNotNull(bootstrap);
-            var dialogue = Object.FindObjectOfType<DialoguePresenter>();
-            yield return CompleteOpeningDialogs(dialogue);
 
             // Build starts incomplete.
             Assert.IsFalse(bootstrap.BuildComplete, "build starts incomplete");
 
-            // The sheet is presented after the complete opening dialogue chain.
+            // The allocation sheet is the first screen: visible as soon as the scene loads, before
+            // the classroom opening has started.
             var sheet = Object.FindObjectOfType<CharacterSheetView>();
             Assert.IsNotNull(sheet);
             Assert.IsTrue(sheet.IsVisible, "sheet is visible when build is incomplete");

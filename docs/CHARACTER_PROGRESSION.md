@@ -57,7 +57,8 @@
 - `CharacterDossierView`：按 **C** 打开、**Esc** 或 **C** 关闭。`1`–`5`/`Tab` 切换属性；`↑↓`/`W S` 移动技能光标；`+ −`、`←→`、`A D`、`=` 调整；`Enter` 确认；`Backspace` 撤销。
 - 打开条件：角色创建已完成，没有对白或窗帘场景占用输入。
 - 它与原有的 `CharacterSheetView`（创建页）并存。创建页没有改动，仍然是直接分配。
-- 视觉：纸张、墨水和铅笔色（复用 `CharacterSheetPalette`、`SheetWidgets`），没有使用 Disco Elysium 的素材或版式。
+- 首屏顺序：新建存档进入原型场景时，**先显示创建页（加点界面）**，玩家确认五项属性之后才播放教室开场（醒来动画、Q 走近、N 入场与开场对白），开场对白结束后交还控制权。读档且创建已完成时跳过创建页，沿用原开场流程（`PrototypeSceneBootstrap.Start` / `CompleteCharacterBuild`）。
+- 视觉：近黑墨面、象牙字、金线与琥珀数字（复用 `CharacterSheetPalette`、`SheetWidgets`），风格原则取自 Disco Elysium；仍然没有使用它的素材、字体、文案或具体版式。
 
 **尚未完成**
 - 没有截图。Unity 中没有运行过，视觉效果没有确认。

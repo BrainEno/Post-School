@@ -4,37 +4,45 @@ using UnityEngine;
 namespace PostSchool.Ui
 {
     /// <summary>
-    /// Colours and material cues for the character sheet. The values mirror the shared collage
-    /// palette used by the visual calibration scene (paper, ink, concrete, ochre, oxblood), plus the
-    /// five coloured-pencil accents that belong to the attributes. Declared here rather than in
-    /// Assets/Editor because that assembly is Editor-only; see docs/CHARACTER_SHEET_UI.md.
+    /// Colours and material cues for the character sheet. The scheme follows the Disco Elysium
+    /// idiom as a style principle only — a near-black inked form, aged-ivory type, gold rules and
+    /// amber numerals — with no asset, lettering or layout taken from that game (see
+    /// docs/VISUAL_FIDELITY_PLAN.md). The five coloured-pencil accents still belong to the
+    /// attributes. Declared here rather than in Assets/Editor because that assembly is Editor-only;
+    /// see docs/CHARACTER_SHEET_UI.md.
     /// </summary>
     public static class CharacterSheetPalette
     {
-        /// <summary>Desk surface behind the pasted sheet.</summary>
-        public static readonly Color Backdrop = Hex("14150F");
+        /// <summary>Desk surface behind the pasted sheet: the deepest black in the scheme.</summary>
+        public static readonly Color Backdrop = Hex("0C0C08");
 
-        /// <summary>The paper the sheet is printed on.</summary>
-        public static readonly Color Paper = Hex("EDE7D6");
+        /// <summary>The sheet's form: a warm near-black, ink-stained paper.</summary>
+        public static readonly Color Paper = Hex("201E15");
 
         /// <summary>A second, older sheet under the first one; also used for alternating rows.</summary>
-        public static readonly Color PaperShade = Hex("DBD2B9");
+        public static readonly Color PaperShade = Hex("16150F");
 
-        /// <summary>Lifted paper for the selected row and the description card.</summary>
-        public static readonly Color PaperLift = Hex("F6F1E2");
+        /// <summary>Lifted paper for the selected row and the description card — one step off the form.</summary>
+        public static readonly Color PaperLift = Hex("2E2B1E");
 
-        public static readonly Color Ink = Hex("1A1A18");
+        /// <summary>Aged ivory: every printed word and rule on the dark form.</summary>
+        public static readonly Color Ink = Hex("EEE6D0");
+
+        /// <summary>The scheme's gold: rules of emphasis, the confirm button, amber numerals.</summary>
         public static readonly Color Ochre = Hex("D99A2B");
-        public static readonly Color Oxblood = Hex("7A2E2A");
 
-        /// <summary>Coloured-pencil accents, one per attribute. Order follows CoreAttribute.</summary>
-        public static readonly Color PencilOxblood = Hex("7A2E2A");
-        public static readonly Color PencilIndigo = Hex("3F4A6B");
-        public static readonly Color PencilBlack = Hex("1A1A18");
+        /// <summary>Warm dark red: feedback line, thumbprint, the oxblood accents.</summary>
+        public static readonly Color Oxblood = Hex("8C3A30");
+
+        /// <summary>Coloured-pencil accents, one per attribute. Order follows CoreAttribute.
+        /// Lightened from their paper values so each stays visible on the dark form.</summary>
+        public static readonly Color PencilOxblood = Hex("9E453A");
+        public static readonly Color PencilIndigo = Hex("8B98C4");
+        public static readonly Color PencilBlack = Hex("5E5B50");
         public static readonly Color PencilOlive = Hex("5F6B4A");
         public static readonly Color PencilOchre = Hex("D99A2B");
 
-        /// <summary>Translucent tape used for the collage strips.</summary>
+        /// <summary>Translucent tape used for the collage strips — the one pale element left.</summary>
         public static readonly Color Tape = Hex("E9DFBF");
 
         public static Color WithAlpha(Color color, float alpha)
