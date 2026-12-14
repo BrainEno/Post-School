@@ -1,4 +1,6 @@
 * text=auto
+# Runtime figure assets are binary little-endian records, not text.
+*.bytes binary
 *.cs text eol=lf
 *.md text eol=lf
 *.unity text eol=lf

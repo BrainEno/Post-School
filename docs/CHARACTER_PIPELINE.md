@@ -110,36 +110,35 @@ opened the project. `*.blend1` (Blender's backup) is git-ignored.
   no baked animation), one armature + one skinned mesh. Unity's importer needs no special
   overrides; the `.meta` files are default ModelImporter and Unity fills the details on first
   import (GUIDs already fixed).
-- `AuthoredFigureMesh.cs` (editor-only) runs inside `SkinnedCharacterBuilder.Create`:
-  1. loads `Assets/Art/Characters/<Role>/Models/<Role>.fbx` (throws with the build command if the
-     file is missing — a broken export fails loudly, never silently falls back in the editor);
-  2. clones the mesh (tests may `DestroyImmediate` without eating the asset);
-  3. re-indexes `boneWeights` onto the runtime skeleton. Each bindpose slot is paired with the
-     imported bone whose bind matrix equals it (`PairBindposesToBones`), and only that bone's
-     **name** is trusted — array position is not: an FBX import does not always honour the
-     documented `bones[i] <-> bindposes[i]` order, and the observed failure bound the right
-     wrist to `Hand_L` while every name looked valid. Unpaired slots that carry weight throw.
-     The importer's bind poses are then discarded, `skeleton.BindPoses()` is written instead;
-  4. canonicalises submesh order by the imported material's name onto `CharacterSurface`
-     (Skin, Hair, Coat, Shirt, Bag) — Unity may expose the FBX materials in any order, and a
-     scrambled order shows the shirt's UVs under the coat's region;
-  5. converts the mesh into the authored skeleton's space: `(x, y, z) -> (-x, z, -y)`.
-     The `(z, -y)` half is the z-up to y-up axis conversion. The `x` negation undoes a
-     handedness reflection Unity's FBX import applies to vertex positions only — proven by the
-     bag strap, which sits at file `x=+0.042` with a `{Chest, Shoulder_R}` blend and arrives in
-     the imported mesh at `x=-0.042` with y/z untouched. Bones and bindposes are not reflected,
-     so without the flip the mirrored geometry is skinned against unmirrored bind poses (right
-     wrist on `Hand_L`, elbow bend moving nothing, animation stretching limbs across the body).
-     The weights themselves are correct and are never rewritten here;
-  6. appends the drawn face ink: per-role mark tables transcribed from `BuildHeadFace` /
-     `BuildTeacherFace`, each quad placed at `max(front z across the footprint) + 0.4 mm` on one
-     shared plane, triangles `(n, n+2, n+1), (n, n+3, n+2)` — the exact pattern the EditMode
-     discovery test looks for;
-  7. recalculates bounds and hands the mesh to the existing assembly path unchanged
-     (`renderer.sharedMaterials`, `bones`, `rootBone`, `CaptureBindPose` all as before).
-- **Player builds**: `#if UNITY_EDITOR` means a built game keeps the procedural body and logs
-  one warning. Asset-database loading does not exist there; shipping authored meshes in builds is
-  a documented follow-up (Resources/Addressables path), not a silent behaviour change.
+- **The game loads a runtime Resources asset, not FBX.** `tools/character_pipeline/export_runtime_figures.py`
+  reads the committed binary FBX with `fbx_binary.py`, re-derives vertices/normals/UVs, four analytic
+  bone weights per vertex and `CharacterSurface` submeshes, then writes
+  `Assets/Resources/Character/Figures/{Protagonist,Q,N}.bytes` and stable `.meta` files. The source
+  FBX SHA-256, geometry digest, payload length and CRC32 are stored in the header.
+  `AuthoredFigureAsset.cs` validates those bytes and builds a `Mesh` in both Editor and Player builds;
+  `SkinnedCharacterBuilder.Create` reuses the existing `renderer.sharedMaterials`, `bones`, `rootBone`
+  and `CaptureBindPose` assembly path. A missing or corrupt asset throws with the export command.
+  **There is no `#if UNITY_EDITOR` display branch and no silent procedural fallback for these three roles.**
+- `AuthoredFaceInk.cs` is runtime-safe and shared by both loaders. Its per-role mark tables are
+  transcribed from `BuildHeadFace` / `BuildTeacherFace`; each quad is placed at
+  `max(front z across the footprint) + 0.4 mm` on one shared plane, with triangles
+  `(n, n+2, n+1), (n, n+3, n+2)` — the exact pattern the EditMode discovery test looks for.
+- `AuthoredFigureMesh.cs` remains editor-only, but its job is now **verification**, not display.
+  `Assets/Editor/AuthoredFigureAssetVerifier.cs` uses Unity's own FBX importer to load
+  `Assets/Art/Characters/<Role>/Models/<Role>.fbx`, clone the mesh, pair bindpose slots to imported
+  bones by matrix and name, canonicalise submeshes, convert `(x, y, z) -> (-x, z, -y)` into authored
+  skeleton space, append the shared ink, and compare vertex/submesh/bounds counts with the Resources
+  asset. The `x` negation undoes the handedness reflection Unity applies to vertex positions only;
+  without it the bag strap's `{Chest, Shoulder_R}` blend and the right wrist would sit on the wrong side.
+- `tools/runtime_figure_check.py` re-derives every byte from the FBX in CI without Unity/bpy/numpy. It
+  checks the digest, CRC, canonical bone names, normalised weights, index range, atlas UV regions,
+  height, front-of-head winding and byte-for-byte reproducibility. `tests/ci/test_runtime_figure_assets.py`
+  also proves the gate rejects tampered magic/CRC/digest/role codes and flipped winding.
+- **Player builds**: `Resources.Load<TextAsset>` is available there, so the built game displays the same
+  authored 3D meshes as the Editor. A Windows Player Build is still the final acceptance check: this
+  offline gate cannot prove Unity's shader import, skinning or on-screen appearance.
+- `FigureRole.TeacherB` is the imagined teacher, not a person in the room; she is the one role that
+  intentionally stays procedural.
 - `figure.Weights` is always derived from the mesh that is actually displayed, so
   `Weights.Length == vertexCount` holds for both paths.
 
@@ -162,11 +161,13 @@ The `Prefabs/` folder exists for a future owner-driven prefab workflow; nothing 
 | Gate | Where | What it proves |
 |---|---|---|
 | `check_unity_project.py --check` | CI static | metas, GUIDs, no CR, editor pin |
-| `tests/ci` (320 tests) | CI static | forge/atlas/shot/gait/dialogue math |
+| `tests/ci` (334 tests after this change; 1 matplotlib-dependent test skips) | CI static | forge/atlas/shot/gait/dialogue math and runtime-figure asset failure paths |
+| `runtime_figure_check.py` | CI static | FBX-derived `.bytes` assets: source hash, geometry digest, CRC, 26 bones, weights, UVs, height, winding, byte reproducibility |
 | `texture_forge --audit`, `portrait_framing`, `fixed_shot`, `character_detail_budget`, `character_anatomy_check`, `detail_legibility`, `shell_legibility`, `dialogue_panel`, `font_provenance` | CI static | the art contracts around the figures |
 | `concept_check.py --role` | local (add to CI with the sheet set) | 立绘 actually wears the role's garment hue |
-| `model_check.py --role` | local, pre-push | FBX round-trip: skeleton, submeshes, UVs, weights, identity |
-| EditMode suite (all of `SkinnedCharacterTests` + `AuthoredFigureMeshTests`) | CI, Windows runner | the runtime contract on the imported mesh: >500 verts, weight sums, 26 bones, forearm/knee deformation, face-mark clearance, cardigan hem band, Q/N distinctness, bag orientation, UV containment |
+| `model_check.py --role` | local, pre-push, requires Blender | FBX round-trip: skeleton, submeshes, UVs, weights, identity |
+| EditMode suite (all of `SkinnedCharacterTests` + `AuthoredFigureMeshTests` + `AuthoredFigureAssetTests`) | CI, Windows runner | the runtime contract on the imported mesh and Resources asset: >500 verts, weight sums, 26 bones, forearm/knee deformation, face-mark clearance, cardigan hem band, Q/N distinctness, bag orientation, UV containment |
+| `Post School > Characters > Verify Runtime Figure Assets` | local Unity Editor | compare Unity's FBX importer against the generated Resources asset, including source SHA-256 and face-ink counts |
 | `render_sheet.py` + `docs/images/character_rebuild/` | local | visual evidence per view |
 
 In-game screenshot acceptance (front / 45° / side / game camera / group) is the owner-side step:
@@ -187,17 +188,21 @@ warning system.
    garment/hair functions. Reuse `common.py` parts; add regions only if the atlas gains them.
 6. **Verify**: `build_<role>.py` → `model_check.py --role` → `render_sheet.py --role` →
    fix, repeat. The script asserts surfaces, triangle budget and weight sums before export.
-7. **Loader**: add the path to `AuthoredFigureMesh.AssetPath` and the mark table to `MarksFor`
-   (transcribed from the builder — one copy per writer, each judged by its own surface).
-8. **Tests**: extend `AuthoredFigureMeshTests.AuthoredRoles`; add any role-specific identity
-   check to `model_check.py` (as N's cardigan hem has).
+7. **Runtime asset**: add a `ROLES` entry to `export_runtime_figures.py`, a `ResourcePath` case and
+   expected role code/surface count to `AuthoredFigureAsset.cs`, and the mark table to
+   `AuthoredFaceInk.MarksFor` (transcribed from the builder — one shared copy, not one per loader).
+   Re-run `export_runtime_figures.py --write` and commit the new `.bytes` + `.meta`.
+8. **Tests**: extend `AuthoredFigureMeshTests.AuthoredRoles`, `AuthoredFigureAssetTests.AuthoredRoles`
+   and `tools/runtime_figure_check.py`'s role table; add any role-specific identity check to
+   `model_check.py` (as N's cardigan hem has).
 9. Run the local gates in §7, open a PR, let the EditMode job compile and run.
 
 ## 9. Known limits / follow-ups
 
-- 9 of 18 concept view images (Q ×4, N ×5) are pending the image quota of the session that
-  generated the rest; the set completes on the next pass.
-- Player-build loading of authored meshes (Resources/Addressables) — documented in §5, not built.
+- The old "9 of 18 concept view images pending" note was stale: all 18 concept PNGs are committed
+  (PR #43); this line is kept only to explain older references to a missing set.
+- Player-build loading is now implemented through generated Resources TextAssets (§5). A Windows
+  Player Build in Unity 6000.3.29f1 is still required to prove shader import, skinning and appearance.
 - `Materials/`, `Textures/`, `Prefabs/` are reserved and empty (`.gitkeep`); populate them when
   a workflow needs real assets there.
 - In-game screenshot evidence outstanding (owner-side, §7).

@@ -1517,25 +1517,23 @@ namespace PostSchool.Character
 
             Mesh mesh = SkinnedFigureFactory.BuildBody(proportions, skeleton, role, out BoneWeight4[] weights);
 
-            // The authored figure (tools/character_pipeline/build_*.py) replaces the procedural body
-            // whenever its FBX is in the project; without it the procedural mesh is the fallback, and
-            // in a player build it is the only body there is (documented in docs/CHARACTER_PIPELINE.md).
+            // The authored figure is a Resources TextAsset exported from the committed FBX by
+            // tools/character_pipeline/export_runtime_figures.py. It is loaded on exactly the same
+            // path in the Editor and in a Player build: no AssetDatabase, no #if UNITY_EDITOR, and no
+            // silent procedural fallback. A missing or corrupt asset fails the scene loudly, because
+            // showing a different body in the shipped game is worse than not starting.
             Mesh authored = null;
-#if UNITY_EDITOR
-            authored = AuthoredFigureMesh.TryLoad(role, proportions, skeleton);
-            if (authored != null)
+            if (AuthoredFigureAsset.HasAuthoredAsset(role))
             {
+                if (!AuthoredFigureAsset.TryLoad(role, proportions, skeleton, out authored, out string figureError))
+                {
+                    throw new InvalidOperationException($"{role}: {figureError}");
+                }
+
                 // The procedural mesh was a means, not the deliverable: release it before the swap.
-                UnityEngine.Object.DestroyImmediate(mesh);
+                ReleaseMesh(mesh);
                 mesh = authored;
             }
-#else
-            if (!WarnedPlayerFallback)
-            {
-                WarnedPlayerFallback = true;
-                Debug.LogWarning("Authored character figures are editor-only; using procedural bodies.");
-            }
-#endif
             Vector3[] bindVertices = mesh.vertices;
 
             GameObject meshObject = new GameObject("Body");
@@ -1558,8 +1556,9 @@ namespace PostSchool.Character
                 renderer.sharedMesh.boneWeights = ToUnityWeights(weights);
             }
 
-            // One weight array either way: authored meshes carry theirs from the FBX (plus the ink),
-            // and the figure's tests read figure.Weights as the mesh's own — same length, same sum.
+            // One weight array either way: authored meshes carry theirs from the runtime asset (plus
+            // the ink), and the figure's tests read figure.Weights as the mesh's own — same length,
+            // same sum.
             weights = ToFigureWeights(renderer.sharedMesh.boneWeights);
 
             return new SkinnedFigure(root.transform, skeletonRoot, skeleton, renderer, mesh, weights, bindVertices);
@@ -1572,7 +1571,13 @@ namespace PostSchool.Character
             return array;
         }
 
-        private static bool WarnedPlayerFallback;
+        /// <summary>Releases a superseded procedural mesh in Play Mode, EditMode and Player builds.</summary>
+        private static void ReleaseMesh(Mesh mesh)
+        {
+            if (mesh == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(mesh);
+            else UnityEngine.Object.DestroyImmediate(mesh);
+        }
 
         private static BoneWeight4[] ToFigureWeights(BoneWeight[] unity)
         {
