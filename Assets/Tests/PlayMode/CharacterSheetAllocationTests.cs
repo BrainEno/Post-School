@@ -6,6 +6,7 @@ using PostSchool.Ui;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace PostSchool.Tests.PlayMode
 {
@@ -230,6 +231,40 @@ namespace PostSchool.Tests.PlayMode
             sheet.Confirm();
             Assert.IsTrue(bootstrap.BuildComplete, "the real confirmation action completes the build");
             Assert.IsFalse(sheet.IsVisible, "confirmation closes the sheet");
+        }
+
+        /// <summary>
+        /// The creation panel exposes unit decrement controls, returns the point to the shared budget,
+        /// and disables the control again at the base value.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Sheet_can_reallocate_a_single_point()
+        {
+            yield return SceneManager.LoadSceneAsync(PrototypeScene);
+            yield return null;
+
+            var bootstrap = Object.FindObjectOfType<PrototypeSceneBootstrap>();
+            Assert.IsNotNull(bootstrap);
+            CharacterSheetView sheet = Object.FindObjectOfType<CharacterSheetView>();
+            Assert.IsNotNull(sheet);
+            Assert.IsTrue(sheet.IsVisible);
+
+            Button allocate = GameObject.Find("Allocate Physique").GetComponent<Button>();
+            Button deallocate = GameObject.Find("Deallocate Physique").GetComponent<Button>();
+            Assert.IsNotNull(allocate);
+            Assert.IsNotNull(deallocate);
+            Assert.IsFalse(deallocate.interactable, "a base-value attribute cannot be reduced");
+
+            allocate.onClick.Invoke();
+            Assert.AreEqual(2, bootstrap.Build.GetValue(CoreAttribute.Physique));
+            Assert.AreEqual(CharacterBuild.FreePoints - 1, bootstrap.Build.RemainingPoints);
+            Assert.IsTrue(deallocate.interactable, "the new point can be returned");
+
+            deallocate.onClick.Invoke();
+            Assert.AreEqual(CharacterBuild.BaseValue, bootstrap.Build.GetValue(CoreAttribute.Physique));
+            Assert.AreEqual(CharacterBuild.FreePoints, bootstrap.Build.RemainingPoints);
+            Assert.IsFalse(deallocate.interactable, "the decrement disables again at the base value");
+            Assert.IsTrue(sheet.IsVisible, "reallocation does not start the game or close the sheet");
         }
 
         /// <summary>
