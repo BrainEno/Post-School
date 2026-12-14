@@ -19,7 +19,7 @@
 | 人物模型/骨骼 | 三份二进制 FBX 各含 1 个 3D Mesh、1 个 Armature、26 根运行时命名骨骼、逐顶点权重、UV 与 Skin/Hair/Coat/Shirt[/Bag] 材质；`HumanoidRig` 在 C# 构建同名骨架，权重按骨骼名映射到该骨架。B 是想象中的老师，明确保持程序化角色，不是第四份已审阅 FBX。仓库无角色 Prefab、无 Animator Controller、无 Unity Humanoid Avatar 资产。 | 已审阅的三人都是 3D 蒙皮模型；骨骼数据可离线验证，但 Unity importer 映射、播放变形、脚底滑动、穿插和表情仍待 Editor/Play Mode 验收。不能宣称所有动画与绑定已正确。 |
 | 动画 | `HumanoidPose`/`HumanoidClip`/`HumanoidAnimator`/`GaitPlayer` 用代码关键帧写骨骼，支持交叉淡入、非循环完成事件和按地面速度缩放步频；离线步态门校验步幅/步频/速度。动画不是 FBX 内烘焙 clip，也不经过 Unity Mecanim Avatar。 | 动作逻辑有单一所有权和离线算术门；逻辑是否「符合人物」与实际变形观感仍必须业主在 Unity 中看。 |
 | 环境美术 | 教室/校园/窗外均为 3D URP 几何；四面纸面贴图、角色图集、四支固定镜头、肖像机位、可读性/细节预算、校园 213 块模型有离线门。`classroom_layout.json` 标 `prototype_layout_pending_visual_review`，校园外壳与角色资产在 `docs/ASSET_PROVENANCE.md` 标 NOT CLEARED；离线证明图是 matplotlib 投影，不是 Unity 渲染。 | 具备明确美术方向和数据基础，但不是最终美术；实时照明、材质、构图、碰撞/可导航性、性能和作者观感均未验收。 |
-| 质量门 | `tools/check_unity_project.py`、334 项 Python unittest（本轮新增 10 项）、九条画面/字体/可读性门和新的运行时角色资产门；CI 的 EditMode/PlayMode/截图作业依赖 self-hosted Windows Unity。 | 静态检查通过不等于 Unity 编译或运行通过；本环境不能运行 C# 编译、EditMode/PlayMode、Player Build 或手工检查。 |
+| 质量门 | `tools/check_unity_project.py`、334 项 Python unittest（本轮新增 10 项）、九条画面/字体/可读性门和新的运行时角色资产门；PR #47 的 self-hosted Windows Unity CI 已通过静态、EditMode、PlayMode、三分辨率固定镜头作业。 | 本机沙箱不能运行 C# 编译、EditMode/PlayMode、Player Build 或手工检查；CI 的 Unity 测试通过不等于 Player Build、真实画面截图或业主观感验收。 |
 
 开放 PR #46 是另一分支的审查登记，与本分支不同；本分支没有把未合并分支的文档或修复当作当前分支已有结果。本文与那份登记对 P0 的判断一致，但本分支进一步交付了可复现的运行时资产路径和离线门，而不是只登记风险。
 
@@ -57,13 +57,14 @@
 - `python3 tools/texture_forge.py --audit`、`portrait_framing_check.py --height 1080`、`fixed_shot_check.py --height 1080`、`gait_check.py`、`character_detail_budget.py --height 1080`、`character_anatomy_check.py --verbose`、`detail_legibility_check.py --height 1080`、`shell_legibility_check.py --height 1080`、`dialogue_panel_check.py`、`font_provenance_check.py`：均通过。
 - 用 tree-sitter C# 语法解析器检查全部 95 个 `Assets/**/*.cs`：无语法 ERROR/MISSING 节点。**这只是文本语法检查，不是 C# 语义编译。**
 - `git diff --check`：通过。
+- PR #47 的 GitHub Actions run `49296353849` 随后在自托管 Windows Unity 6000.3.29f1 上完成四项检查，结论均为 `success`：`Project structure and checker verdicts`（49s）、`EditMode tests`（1m37s）、`PlayMode tests`（1m48s）、`Fixed-shot verification at three resolutions`（21s）。这证明该 CI 作业完成了脚本编译并运行了 EditMode/PlayMode 测试；**不**证明本机沙箱运行过 Unity，也不证明 Player Build、真实画面截图或业主观感验收完成。三分辨率作业是固定镜头几何/可读性验证，不是截图生成器。
 
-## 4. 仍需 Unity/业主验收，不能由本轮代替
+## 4. 仍需人工、Player Build 与业主验收，不能由本轮代替
 
-1. 在 6000.3.29f1 打开项目，执行 EditMode（含 `AuthoredFigureAssetTests`）和 PlayMode；本环境没有 Unity，不能声称通过。
+1. PR #47 的 CI 已在 6000.3.29f1 执行并通过 EditMode（含 `AuthoredFigureAssetTests`）与 PlayMode；仍需在 Editor 中人工打开项目确认交互、Console 和 Game 视图，本机沙箱本身没有 Unity。
 2. 用 `Post School > Characters > Verify Runtime Figure Assets` 核对 Unity FBX importer 与 Resources 资产一致；重点看三角色正面/侧面 winding、脸部墨迹、主角书包在身后、N 开衫下摆、腕部权重随肘部弯曲。
 3. 做一个 Windows Player Build，确认 `Universal Render Pipeline/Lit` 未被剥离，三角色显示的是 authored 3D 网格而不是程序化身体，且启动无 `Authored figure` 相关异常。
-4. 在 1920×1080 / 1600×900 / 1280×720 手工走查首屏加点、C 档案页、Q/N 对白、检视检定、存档/读档、四支固定镜头与教室/校园实时照明；观察脚底滑动、穿插、材质、中文排版和相机切换。
+4. CI 的三分辨率固定镜头作业只验几何/可读性；仍需在 1920×1080 / 1600×900 / 1280×720 手工走查首屏加点、C 档案页、Q/N 对白、检视检定、存档/读档、四支固定镜头与教室/校园实时照明；观察脚底滑动、穿插、材质、中文排版和相机切换。
 5. 作者仍需审定占位技能/检视文案、N/B 对白、校园外壳体块、角色概念与最终环境美术；现有 NOT CLEARED 状态不因本轮代码推进而解除。
 
 ## 5. 严重度与后续次序
@@ -73,7 +74,7 @@
 | P0 | Player 静默回退程序化角色 | 已实现 Editor/Player 共用 Resources 资产路径、离线导出/门、Unity 端交叉验证；待 Player Build 最终确认 |
 | P0 | 运行时 `Shader.Find("URP/Lit")` 可能因无材质引用被剥离 | 已加入 Always Included Shaders；待 Player Build 确认 |
 | P1 | 未合并 PR #45：创建页不能单点减配 | 未在本分支重复实现；建议 #45 合并后做键鼠与视觉回归 |
-| P1 | Unity 编译、EditMode/PlayMode、画面/性能从未验收 | CI 作业与手工清单保留；本轮不伪称通过 |
+| P1 | 本机无法做 Unity 编译/Play Mode/观感验收 | PR #47 的 pinned Unity CI 已通过 EditMode、PlayMode 与三分辨率固定镜头作业；Player Build、人工交互/画面/性能验收仍待完成 |
 | P2 | 伪造 `earnedPoints` 存档可生成创建点数 | 已补上下界与 EditMode 回归；存档 schema 未变 |
 | P2 | 占位文案与 NOT CLEARED 美术 | 需作者审定，代码无法代替 |
 
