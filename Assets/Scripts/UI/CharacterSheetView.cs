@@ -8,7 +8,7 @@ namespace PostSchool.Ui
 {
     /// <summary>
     /// The five-attribute allocation panel, presented as a pasted paper dossier: a printed sheet with
-    /// five stat rows on the left (name, value, level word, a pencil rung ladder, one allocate mark)
+    /// five stat rows on the left (name, value, level word, a pencil rung ladder, decrement/increment controls)
     /// and a reading column on the right (quota ticket, then an editorial card for the selected
     /// attribute).
     ///
@@ -43,6 +43,7 @@ namespace PostSchool.Ui
             public Text Level;
             public SheetGraphic[] Slots;
             public Text[] RungLabels;
+            public Button Decrease;
             public Button Increase;
             public float Punch;
         }
@@ -142,6 +143,7 @@ namespace PostSchool.Ui
 
             for (int i = 0; i < _rows.Length; i++)
             {
+                if (_rows[i]?.Decrease != null) _rows[i].Decrease.interactable = false;
                 if (_rows[i]?.Increase != null) _rows[i].Increase.interactable = false;
             }
 
@@ -342,9 +344,15 @@ namespace PostSchool.Ui
                     10, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.45f), TextAnchor.MiddleCenter);
             }
 
-            float buttonLeft = rowRect.xMin + 0.470f;
+            float decreaseLeft = rowRect.xMin + 0.460f;
+            row.Decrease = SheetWidgets.CreateButton(sheet, "Deallocate " + attribute,
+                new Rect(decreaseLeft, rowRect.yMin + 0.018f, decreaseLeft + 0.035f, rowRect.yMax - 0.018f),
+                "−", () => Deallocate(index), 22, CharacterSheetPalette.PencilIndigo);
+            row.Decrease.transform.SetAsLastSibling();
+
+            float increaseLeft = rowRect.xMin + 0.505f;
             row.Increase = SheetWidgets.CreateButton(sheet, "Allocate " + attribute,
-                new Rect(buttonLeft, rowRect.yMin + 0.018f, buttonLeft + 0.040f, rowRect.yMax - 0.018f),
+                new Rect(increaseLeft, rowRect.yMin + 0.018f, increaseLeft + 0.035f, rowRect.yMax - 0.018f),
                 "＋", () => Allocate(index), 22, accent);
             row.Increase.transform.SetAsLastSibling();
 
@@ -482,6 +490,23 @@ namespace PostSchool.Ui
             Refresh();
         }
 
+        private void Deallocate(int index)
+        {
+            if (!_interactive) return;
+
+            CoreAttribute attribute = DisplayOrder[index];
+            if (!_build.TryAdjust(attribute, -1))
+            {
+                string reason = $"{CoreAttributeNames.DisplayName(attribute)} 已处于基础值 {CharacterBuild.BaseValue}，不能继续减点。";
+                _budgetDetail.text = SheetWidgets.SpaceOut(reason);
+                return;
+            }
+
+            _rows[index].Punch = 1f;
+            _selected = index;
+            Refresh();
+        }
+
         private void Select(int index)
         {
             if (index < 0 || index >= _rows.Length) return;
@@ -590,7 +615,10 @@ namespace PostSchool.Ui
                     : CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.38f);
             }
 
+            row.Decrease.interactable = _interactive && value > CharacterBuild.BaseValue;
             row.Increase.interactable = _interactive && CharacterSheetRules.CanAllocate(value, remaining);
+            row.Decrease.GetComponent<Image>().color = CharacterSheetPalette.WithAlpha(
+                CharacterSheetPalette.PencilIndigo, value > CharacterBuild.BaseValue ? 0.85f : 0.28f);
             row.Increase.GetComponent<Image>().color = CharacterSheetPalette.WithAlpha(accent, 0.85f);
         }
 
@@ -670,6 +698,7 @@ namespace PostSchool.Ui
 
             if (WasPressed(keyboard.tabKey)) Select((_selected + 1) % _rows.Length);
             if (WasPressed(keyboard.equalsKey) || WasPressed(keyboard.numpadPlusKey)) Allocate(_selected);
+            if (WasPressed(keyboard.minusKey) || WasPressed(keyboard.numpadMinusKey)) Deallocate(_selected);
             if (WasPressed(keyboard.enterKey) || WasPressed(keyboard.numpadEnterKey)) Confirm();
             if (WasPressed(keyboard.rKey)) ResetBuild();
             if (WasPressed(keyboard.escapeKey)) Close();
