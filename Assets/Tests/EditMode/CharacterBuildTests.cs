@@ -90,6 +90,25 @@ namespace PostSchool.Tests.EditMode
         }
 
         [Test]
+        public void RestoreRejectsInflatedEarnedPointsThatWouldMintCreationPoints()
+        {
+            CharacterBuild build = new CharacterBuild();
+            int[] baseValues = { 1, 1, 1, 1, 1 };
+
+            Assert.IsFalse(build.TryRestoreValues(baseValues, 7, out string error));
+            Assert.IsNotEmpty(error);
+            Assert.AreEqual(CharacterBuild.FreePoints, build.RemainingPoints,
+                "a rejected restore must not change the live build");
+
+            // A legitimate earned point keeps the creation spend at five and is still accepted.
+            int[] grown = { 2, 1, 1, 1, 1 };
+            Assert.IsTrue(build.TryRestoreValues(grown, 1, out error), error);
+            Assert.AreEqual(CharacterBuild.FreePoints, build.RemainingPoints,
+                "an earned point must not consume the creation budget");
+            Assert.IsTrue(build.IsValid(out error), error);
+        }
+
+        [Test]
         public void CheckResolverIsDeterministicAndReportsThreshold()
         {
             CharacterBuild build = new CharacterBuild();

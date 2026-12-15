@@ -34,6 +34,10 @@ GraphicsSettings:
   - {fileID: 10753, guid: 0000000000000000f000000000000000, type: 0}
   - {fileID: 10770, guid: 0000000000000000f000000000000000, type: 0}
   - {fileID: 10783, guid: 0000000000000000f000000000000000, type: 0}
+  # WorldSurfaceLibrary creates every material at runtime with Shader.Find("Universal Render Pipeline/Lit").
+  # No .mat asset references that shader, so without this entry a Player build can strip it and the
+  # runtime palette throws instead of drawing the room. GUID is the URP/Lit shader shipped with URP 17.3.0.
+  - {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
   m_PreloadedShaders: []
   m_PreloadShadersBatchTimeLimit: -1
   m_SpritesDefaultMaterial: {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}

@@ -133,6 +133,24 @@ namespace PostSchool.Tests.EditMode
         }
 
         [Test]
+        public void Load_RejectsInflatedEarnedPointsWithoutMutatingAnyState()
+        {
+            Directory.CreateDirectory(_directory);
+            File.WriteAllText(_savePath, "{\"schemaVersion\":2,\"attributeValues\":[1,1,1,1,1],\"earnedPoints\":9,\"objectiveFlags\":[\"replace\"],\"recollectionFlags\":[],\"experience\":0,\"awardedExperienceSources\":[],\"skillIds\":[],\"skillLevels\":[],\"insightValues\":[0,0,0,0,0]}");
+            CharacterBuild build = new CharacterBuild();
+            build.TryAdjust(CoreAttribute.Physique, 1);
+            StoryState state = new StoryState();
+            state.Set(StoryNamespace.Objective, "keep");
+
+            Assert.IsFalse(PrototypeSaveStore.TryLoad(_savePath, build, state,
+                new CharacterProgression(LoadRules()), new InsightLedger(), out string error));
+            StringAssert.Contains("fewer than", error);
+            Assert.AreEqual(2, build.GetValue(CoreAttribute.Physique));
+            Assert.IsTrue(state.IsSet(StoryNamespace.Objective, "keep"));
+            Assert.IsFalse(state.IsSet(StoryNamespace.Objective, "replace"));
+        }
+
+        [Test]
         public void Load_MissingFileReturnsActionableFailure()
         {
             Assert.IsFalse(PrototypeSaveStore.TryLoad(_savePath, new CharacterBuild(), new StoryState(),

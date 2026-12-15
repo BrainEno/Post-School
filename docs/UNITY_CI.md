@@ -6,7 +6,7 @@
 
 | 作业 | 运行环境 | 内容 | 失败时 |
 |---|---|---|---|
-| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门与字体来源门（除贴图审计外都是纯标准库，`--height 1080`）；细节可读性门会自己读 `Mathf`、`foreach` 绑定与三元式，量不出的一律点名而不猜 | 阻止后续 EditMode 作业 |
+| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门、字体来源门与运行时角色资产门（除贴图审计外都是纯标准库，`--height 1080`）；细节可读性门会自己读 `Mathf`、`foreach` 绑定与三元式，量不出的一律点名而不猜 | 阻止后续 EditMode 作业 |
 | `editmode-tests` | owner 的 Windows self-hosted runner，Unity 6000.3.29f1 | 使用该机器已激活的 Unity Personal 许可证，启动 Unity batchmode，编译全部脚本并运行 EditMode 测试，上传 XML 与 Editor log | Job 失败；编译错误、测试失败或没有结果 XML 都会失败 |
 
 ## 哪些事件会运行 EditMode
@@ -25,7 +25,7 @@ EditMode 依赖 `static-checks`。静态检查失败时，Unity 作业不会启�
 - 13,362 字节，`sha256` 前缀 `5f7863f03f6fcaff`；顶层键 `name` / `on` / `permissions` / `concurrency` / `jobs`。
 - `on`：`push` 限 `main`、`pull_request`（不限分支）、`workflow_dispatch`。
 - `permissions: contents: read`；`concurrency: unity-ci-${{ github.ref }}` 且 `cancel-in-progress: true`。
-- 两个作业：`static-checks`（13 步，`timeout-minutes: 10`）与 `editmode-tests`（5 步，`timeout-minutes: 90`，`needs: static-checks`）。
+- 四个作业：`static-checks`（14 步，`timeout-minutes: 10`）、`editmode-tests`（`timeout-minutes: 90`，`needs: static-checks`）、`playmode-tests` 与 `screenshot-verification`；后三个依赖 self-hosted Windows Unity。此前的「13 步 / 只有两个作业」记录已过期，工作流里还包含 PlayMode 与三分辨率固定镜头作业。
 - 两个第三方 action 都钉在完整 commit SHA 上（`actions/checkout@d23441a4…`、`actions/upload-artifact@ea165f8d…`），没有 `@vN` 浮标。
 - `static-checks` 唯一的第三方依赖是 `python3 -m pip install --disable-pip-version-check numpy`，其余门都只吃标准库。
 
@@ -53,6 +53,7 @@ python3 tools/gait_check.py
 python3 tools/character_detail_budget.py --height 1080
 python3 tools/dialogue_panel_check.py
 python3 tools/font_provenance_check.py
+python3 tools/runtime_figure_check.py
 ```
 
 Windows PowerShell 可使用：
@@ -69,6 +70,7 @@ py -3 tools/gait_check.py
 py -3 tools/character_detail_budget.py --height 1080
 py -3 tools/dialogue_panel_check.py
 py -3 tools/font_provenance_check.py
+py -3 tools/runtime_figure_check.py
 ```
 
 贴图门的读法：`PASS` 只说明committed 的 PNG 满足约束、且绑定表两边一致；它**不**判断"这张贴图好不好看"。要重看画面，跑 `python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png`（左列是一张贴图，右列是它 2×2 铺开后的样子），Unity 里的实际观感仍必须业主在 Editor 里判。
@@ -84,6 +86,8 @@ py -3 tools/font_provenance_check.py
 面板门的读法：`PASS` 只说明第一行与最后一行都在面板 rect 内、行距与字体度量一致；字形在这个字号下糊不糊，是 Unity 的光栅器的事。把 `--height` 换成 566（业主截图那个小窗）应当**如实 FAIL**，这条门是靠这个失败才成为门的。
 
 字体门的读法：它验的是"仓库里这份还是上游发布的那份"，不是"这份字体好看"。许可状态与尺寸是否可接受由业主判（见 `docs/ASSET_PROVENANCE.md`），10.5 MB 这件事不会被任何 `PASS` 消解。
+
+运行时角色资产门的读法：`python3 tools/runtime_figure_check.py` 不调用 Unity、bpy 或 numpy；它用仓库自己的二进制 FBX 读取器从三份已提交 FBX 重新推导 `Assets/Resources/Character/Figures/*.bytes`，比对源 SHA-256、几何摘要、CRC、骨骼顺序、权重和 UV、脚底高度与正面 winding，并验证逐字节可复现。`PASS` 说明 Player 构建要加载的资源与当前 FBX 一致，**不**说明 Unity 已导入、C# 已编译、Player 已构建或角色在屏幕上好看。FBX 改动后必须重跑 `python3 tools/character_pipeline/export_runtime_figures.py --write` 并提交生成的 `.bytes`；`tests/ci/test_runtime_figure_assets.py` 还会故意篡改 magic/CRC/摘要/角色码和翻转 winding，确认门会失败。
 
 可读性门的读法：`PASS` 只说明没有标记小于 1 px；输出里 1–3 px 的"噪声带"清单是**待办**，不是通过。把 `--height` 换成实际游玩尺寸（例如 `566`）能看到开发时在 Game 视图小窗里的真相。
 
@@ -103,9 +107,10 @@ py -3 tools/font_provenance_check.py
 
 ## 当前不覆盖
 
-- 目前覆盖静态项目检查和 EditMode；PlayMode、Windows Build、实际画面捕获尚未加入这个工作流。
+- 工作流包含静态项目检查、EditMode、PlayMode 和三分辨率固定镜头验证；`screenshot-verification` 是几何/可读性检查，**不生成或评判真实游戏截图**。Windows Player Build、实际画面捕获与业主观感验收仍不在工作流中。
 - 静态检查不能证明 C# 可以编译；Unity EditMode 作业负责真实的脚本编译门槛。
 - PR 上 EditMode 为 skipped 时，先检查 PR 来源是否为外部 fork；外部 fork 的跳过是安全策略，不是测试通过。
+- `tools/runtime_figure_check.py` 只证明 Player 构建要读取的 `.bytes` 与 FBX 一致；它不能代替 Player Build 或角色在 Game 视图里的观感检查。
 
 
 ### Fixed-shot multi-resolution verification

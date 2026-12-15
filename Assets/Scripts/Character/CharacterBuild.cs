@@ -200,10 +200,22 @@ namespace PostSchool.Character
                 return false;
             }
 
-            if (total - earnedPoints > StartingTotal)
+            int created = total - earnedPoints;
+            if (created > StartingTotal)
             {
                 error = $"Saved character total {total} with {earnedPoints} earned exceeds anything "
                     + $"reachable from the starting budget {StartingTotal}.";
+                return false;
+            }
+
+            // A save that inflates earnedPoints without the attributes to show for it would turn the
+            // difference into free creation points: RemainingPoints adds earnedPoints back, so a
+            // value above total - five base points is a negative creation spend. Refuse it instead
+            // of letting a corrupt file reopen character creation with an invented allowance.
+            if (created < AttributeCount * BaseValue)
+            {
+                error = $"Saved character total {total} with {earnedPoints} earned implies "
+                    + $"{created} created points, fewer than the {AttributeCount * BaseValue} base points.";
                 return false;
             }
 
@@ -255,6 +267,15 @@ namespace PostSchool.Character
             {
                 error = $"Character total {Total} with {EarnedPoints} earned exceeds anything reachable "
                     + $"from the starting budget {StartingTotal}.";
+                return false;
+            }
+
+            // Symmetric with TryRestoreValues: growth may add points, but it may never make the
+            // creation spend negative and thereby mint unspent creation points.
+            if (created < AttributeCount * BaseValue)
+            {
+                error = $"Character total {Total} with {EarnedPoints} earned implies {created} created points, "
+                    + $"fewer than the {AttributeCount * BaseValue} base points.";
                 return false;
             }
 

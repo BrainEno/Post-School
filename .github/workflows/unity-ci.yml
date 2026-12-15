@@ -126,6 +126,12 @@ jobs:
         # a stdlib reader verified against it.
         run: python3 tools/font_provenance_check.py
 
+      - name: Check the runtime figure assets against their authored FBX sources
+        # The game loads Resources/Character/Figures/*.bytes in Player builds. Re-derive every byte
+        # from the committed FBX here, with no Unity/bpy/numpy dependency, and refuse a stale hash,
+        # bad CRC, flipped winding, broken weight sum or UV outside the atlas. Stdlib only.
+        run: python3 tools/runtime_figure_check.py
+
   editmode-tests:
     name: EditMode tests (local Windows Unity 6000.3.29f1)
     env:
