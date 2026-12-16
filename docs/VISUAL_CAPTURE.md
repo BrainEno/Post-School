@@ -76,6 +76,8 @@
 
 第五轮 CI 三个分辨率的 17 个阶段全部捕获成功，59 个文件 / 10.4 MB 的 artifact 已上传，但 `visual_capture_check.py` 因 `capture_manifest_*.json` 带 UTF-8 BOM 而失败：驱动用 `Encoding.UTF8` 在 Windows 写出带 BOM 的 JSON，离线门原本按严格 `utf-8` 读取。现在驱动改用 `new System.Text.UTF8Encoding(false)` 写无 BOM JSON，离线门也用 `utf-8-sig` 兼容 BOM；`tests/ci/test_visual_capture_check.py` 增加 BOM manifest 通过用例，`tests/ci/test_visual_capture_driver.py` 增加无 BOM 写入回归。BOM 不是画面缺陷，也不改变 PNG 来源或分辨率。
 
+第六轮 CI `49759530901` 五作业全绿，`visual-capture` 的 Verify 输出 `visual capture gate: PASS; 51 real Player PNG frames at 1920x1080, 1600x900, 1280x720. Human visual review is still required.`；artifact `visual-captures` 共 59 个文件 / 10,446,860 bytes，ID `16980718338`：[下载](https://github.com/BrainEno/Post-School/actions/runs/49759530901/artifacts/16980718338)。自动门只验证 PNG 签名、IHDR 尺寸、文件大小、来源、Unity 版本、清单与阶段完整性；业主仍需亲自看构图、材质、缺字与观感，PR 合并也由业主决定。
+
 ## 5. 本地复现（Windows）
 
 ```powershell

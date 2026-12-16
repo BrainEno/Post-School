@@ -134,4 +134,6 @@ The fourth run produced the first real 1920x1080 PNGs, then failed later in the 
 
 The fifth run captured all 17 stages at all three resolutions (51 PNGs, 59 artifact files, 10.4 MB), but `visual_capture_check.py` rejected the manifests because `Encoding.UTF8` wrote a Windows UTF-8 BOM. The driver now writes JSON with `new System.Text.UTF8Encoding(false)`, and the gate reads JSON as `utf-8-sig`; two regressions cover the BOM tolerance and the no-BOM writer. The PNGs themselves were never the problem.
 
+The sixth run (`49759530901`) passed all five jobs. `visual-capture` reported `visual capture gate: PASS; 51 real Player PNG frames at 1920x1080, 1600x900, 1280x720. Human visual review is still required.` and uploaded 59 files / 10,446,860 bytes as artifact `16980718338`. This is an automated provenance/completeness gate, not an aesthetic approval; the owner still has to review the frames and decide whether to merge PR #52.
+
 This is **not** a Game View screenshot, a Scene View render, a concept image, or the fixed-shot arithmetic job. If the self-hosted runner has no interactive graphics session, the Player launch or capture will fail and the job will upload its log; that failure must be reported as such. The gate cannot judge composition, legibility, material quality or whether the owner likes the result — those remain human review items.
