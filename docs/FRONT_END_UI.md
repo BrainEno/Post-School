@@ -39,7 +39,7 @@ Boot 加载页 → 主菜单
 | 固定机位切换 | `PrototypeSceneBootstrap.ApplyGamePreferences()` 读写 `FixedShotDirector.AllowCuts`，对白／幕布／开场期间不抢镜头 | 同上 |
 | 加载页提示 | `LoadingScreenView.SetHintsVisible` | 同上 |
 
-设置文件与三个角色存档完全分开：改设置不会重写存档，读存档也不会偷偷改变字号或显示模式。`GamePreferences.Normalize` 会把损坏或越界的字段夹回合法范围；文件写坏时读取器回退默认值而不是让游戏打不开。
+设置文件与三个角色存档完全分开：改设置不会重写存档，读存档也不会偷偷改变字号或显示模式。`GamePreferences.Normalize` 会把损坏或越界的字段夹回合法范围；文件写坏时读取器回退默认值而不是让游戏打不开。`DialoguePresenter` 的 20–34 字号常量改为引用 `GamePreferences`；`tools/dialogue_panel_check.py` 已同步支持解析这个跨文件常量，避免门去量一个 UI 已经到不了的范围。
 
 ## 三个记录位与旧存档
 
