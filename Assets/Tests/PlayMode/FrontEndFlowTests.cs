@@ -65,8 +65,7 @@ namespace PostSchool.Tests.PlayMode
             FrontEndShell shell = FrontEndShell.Instance;
             yield return WaitForBoot(shell);
 
-            GameObject menu = GameObject.Find("Main Menu");
-            Button settingsButton = menu.transform.Find("Settings").GetComponent<Button>();
+            Button settingsButton = MainMenuButton("Settings");
             settingsButton.onClick.Invoke();
             Assert.IsTrue(shell.IsSettingsVisible);
 
@@ -87,7 +86,7 @@ namespace PostSchool.Tests.PlayMode
             FrontEndShell shell = FrontEndShell.Instance;
             yield return WaitForBoot(shell);
 
-            GameObject.Find("Main Menu").transform.Find("New Game").GetComponent<Button>().onClick.Invoke();
+            MainMenuButton("New Game").onClick.Invoke();
             Assert.IsTrue(shell.IsSlotViewVisible, "start game chooses a record slot first");
             GameObject.Find("Slot 01").GetComponent<Button>().onClick.Invoke();
 
@@ -100,6 +99,17 @@ namespace PostSchool.Tests.PlayMode
             Assert.AreEqual(GameLaunchMode.None, GameLaunchRequest.Mode, "the bootstrap consumes the launch message");
             Assert.AreEqual(1, UnityEngine.Object.FindObjectsOfType<PrototypeSceneBootstrap>().Length,
                 "the classroom still builds exactly once");
+        }
+
+        private static Button MainMenuButton(string name)
+        {
+            GameObject menu = GameObject.Find("Main Menu");
+            Assert.IsNotNull(menu, "the main menu root must be active");
+            Transform button = menu.transform.Find("Menu Column/" + name);
+            Assert.IsNotNull(button, "main menu button '" + name + "' must exist under Menu Column");
+            Button result = button.GetComponent<Button>();
+            Assert.IsNotNull(result);
+            return result;
         }
 
         private static IEnumerator WaitForBoot(FrontEndShell shell)
