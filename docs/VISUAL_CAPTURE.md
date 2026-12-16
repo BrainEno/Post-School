@@ -72,6 +72,8 @@
 
 第三轮 CI 还暴露过一个 Player-only 阻断：Player 构建成功、RTX 5080 的 D3D12 设备初始化成功，但 `WorldSurfaceLibrary` 的 `Shader.Find("Universal Render Pipeline/Lit")` 在 Player 中返回 null，`PrototypeSceneBootstrap.Start` 抛异常，驱动随后超时等不到角色档案。修复不是放宽离线门，而是新增 `Assets/Resources/Shaders/RuntimeLit.mat` 作为 URP/Lit 的序列化引用，让 `WorldSurfaceLibrary` 优先从该材质取 shader；`Shader.Find` 只保留为 Editor/test fallback。`ProjectSettings/GraphicsSettings.asset` 的 Always Included Shaders 条目保留为额外保险，内联注释已移除，避免干扰 Unity 的序列化 YAML 解析。
 
+第四轮 CI 则证明修复后的 Player 已能真实渲染并写 PNG：1920×1080 的前 13 个阶段成功上传。剩下的失败在捕获驱动本身——Q 序章结束后想象脚本从 9 句 line 节点开始，驱动原先只等待 `IsAwaitingChoice`，没有调用真实「继续阅读」按钮，于是超时并误报「没有属性检定答案」。现在 `AdvanceToChoice()` 会调用真实 `DialoguePresenter.AdvanceOrClose()` 逐句推进到第一个 choice 后再截图；`tests/ci/test_visual_capture_driver.py` 同时守住作者脚本的 line 前置结构与驱动调用顺序。
+
 ## 5. 本地复现（Windows）
 
 ```powershell

@@ -189,10 +189,13 @@ namespace PostSchool.VisualCapture
                 yield break;
             }
 
-            // The prologue immediately hands over to the imagination scene. Drive to its first
-            // attribute-checked choice, capture the real status-line result, then leave the scene.
-            yield return CaptureWhen(() => presenter.IsAwaitingChoice, "imagination_choice",
+            // The prologue immediately hands over to the imagination scene, which starts with nine
+            // authored line nodes before its first choice. The real advance button has to be pressed
+            // through those lines; waiting for IsAwaitingChoice without advancing times out. Capture
+            // the choice, take its attribute-checked answer, then leave the scene.
+            yield return AdvanceToChoice(presenter, "imagination_choice",
                 Time.realtimeSinceStartup + 20f);
+            if (_failed) yield break;
             int checkedIndex = CheckedChoiceIndex(presenter);
             if (checkedIndex < 0)
             {
@@ -246,6 +249,29 @@ namespace PostSchool.VisualCapture
                 Fail("Timed out waiting for '" + stage + "'.");
                 yield break;
             }
+            yield return Capture(stage);
+        }
+
+        /// <summary>
+        /// Presses the real dialogue advance button until the authored script reaches a choice. A
+        /// CaptureWhen on IsAwaitingChoice alone is wrong for scripts that open with line nodes: the
+        /// fourth CI run reached the imagination hand-off but then waited on n_q_1 forever.
+        /// </summary>
+        private IEnumerator AdvanceToChoice(DialoguePresenter presenter, string stage, float deadline)
+        {
+            while (presenter != null && presenter.IsActive && !presenter.IsAwaitingChoice
+                && Time.realtimeSinceStartup < deadline)
+            {
+                presenter.AdvanceOrClose();
+                yield return null;
+            }
+
+            if (presenter == null || !presenter.IsActive || !presenter.IsAwaitingChoice)
+            {
+                Fail("Timed out waiting for '" + stage + "'.");
+                yield break;
+            }
+
             yield return Capture(stage);
         }
 
