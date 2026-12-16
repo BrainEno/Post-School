@@ -87,3 +87,11 @@
 - `find Assets -type f \( -name '*.fbx' -o -name '*.blend' -o -name '*.prefab' -o -name '*.controller' -o -name '*.mat' \)`：确认三份角色 FBX/BLEND、无角色 Prefab/Animator Controller/Material 资产。
 - `gh pr list --state open --json number,title,headRefName,body` 与 `gh pr view 45/46`：核对开放 PR #45、#46 的范围，避免把未合并改动当作当前分支状态，也避免覆盖另一分支的同名审查文件。
 - `python3 tools/character_pipeline/fbx_binary.py Assets/Art/Characters/Q/Models/Q.fbx`：解析 7400 版 FBX 的节点树、3050 顶点、26 根骨骼 cluster、四材质与 UV/Normal 层，作为导出格式设计的依据。
+
+## 7. 后续推进：Q 绑定/IK 与正式游戏外壳（同一活跃分支）
+
+本轮在 PR #47 已合并的基线上继续开发，没有重开或重复合并该 PR：
+
+- 用户把原词「I A」明确澄清为 IK。`tools/q_binding_ik_check.py` 与 `docs/Q_BINDING_IK_AUDIT.md` 记录：Q 的 26 骨蒙皮权重、镜像、解剖链与 FK clips 离线核验通过；运行时**没有 IK 求解器**，因此不能宣称 IK 正确。脚底落地是 `tools/gait_check.py` 对作者手写 FK 步态的算术检查，不是 IK 约束。
+- `docs/FRONT_END_UI.md` 记录新增的 Boot 加载页、主菜单、三个记录位、设置与暂停页。Player 构建的第一个场景改为 `PostSchool_Boot.unity`；`PostSchool_Prototype.unity` 原名保留，PlayMode 测试仍可直接按名称加载。
+- 新增的 AI 生成主菜单底图与全部界面文案都登记在 `docs/ASSET_PROVENANCE.md`；底图标为 `NOT CLEARED for release`，界面文案标为占位稿。Unity Editor / Player 中的真实观感、中文排版与 Windows 全屏切换仍需作者验收。

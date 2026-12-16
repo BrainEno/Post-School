@@ -132,6 +132,13 @@ jobs:
         # bad CRC, flipped winding, broken weight sum or UV outside the atlas. Stdlib only.
         run: python3 tools/runtime_figure_check.py
 
+      - name: Audit Q's skin binding and the IK question separately
+        # The owner clarified "I A" as IK. This gate proves Q's 26 canonical bones carry normalised,
+        # mirrored, anatomically ordered weights and that the authored FK clips use the same bone
+        # names. It also reports whether an IK solver exists at all: at present Q is FK-only, so
+        # foot planting is checked by gait_check.py and no IK-correctness claim is made. Stdlib only.
+        run: python3 tools/q_binding_ik_check.py
+
   editmode-tests:
     name: EditMode tests (local Windows Unity 6000.3.29f1)
     env:
