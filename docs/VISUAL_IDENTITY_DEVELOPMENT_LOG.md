@@ -9,7 +9,7 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 当前状态
 
-阶段一审计与阶段二～五的主要代码实施已完成；已创建中文 PR #52，首轮 CI `49742462058` 的 `static-checks` PASS、EditMode 因一个设计系统测试失败，已定位并修复，正在推送修复并等待第二轮 CI。已写阶段一中文审计报告、持续开发记录、统一 Design System、前端/档案/对话/暂停视觉增量、教室三材质家族与灯光、垂直切片 PlayMode 测试、真实 Player 捕获驱动与 CI 作业。**PlayMode、fixed-shot 与 `visual-capture` 首轮因 EditMode 失败而未执行；尚未获得真实 Player 画面，也尚未有业主目视验收；不能声称截图已经通过人工审查。**
+阶段一审计与阶段二～五的主要代码实施已完成；已创建中文 PR #52。首轮 CI 的 EditMode 单测失败已修复；第二轮 `static-checks` / EditMode / PlayMode / fixed-shot 全绿，但 `visual-capture` 因 `-executeMethod` 命名空间写错在 Player 构建前退出。已修正为完整 FQN 并推送，等待第三轮 CI 证明真实 Player 捕获。已写阶段一中文审计报告、持续开发记录、统一 Design System、前端/档案/对话/暂停视觉增量、教室三材质家族与灯光、垂直切片 PlayMode 测试、真实 Player 捕获驱动与 CI 作业。**尚未获得真实 Player 画面，也尚未有业主目视验收；不能声称截图已经通过人工审查。**
 
 ## 已完成
 
@@ -50,7 +50,8 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 - PR #52：`https://github.com/BrainEno/Post-School/pull/52`，head `6cbf4d2`（修复提交后更新）。
 - 首轮 run `49742462058`：`static-checks` PASS（58s，含新增 `visual_identity_check.py`）；EditMode 编译成功但 1 个测试失败：`VisualIdentityDesignSystemTests.TypeRoles_AreFiniteAndNeverRequestSyntheticBold -- Overline is not stable Expected: 12 But was: 11`。原因是 `NormalizeFontSize(12)` 先按 ±1 容差命中 `Micro=11`，把 12 px overline 误归一到 11 px。已改为「精确令牌优先，容差其次」，本地离线门复跑 PASS。PlayMode / fixed-shot / visual-capture 因依赖 EditMode 未执行，不能记为通过。
-- 修复提交推送后将检查第二轮 run；若 `visual-capture` 因 runner 图形环境失败，保留日志并如实列为未验收项。
+- 第二轮 run `49743461595`（head `f5fd9ff`）：`static-checks` PASS（52s）、EditMode PASS（1m30s）、PlayMode PASS（1m58s）、Fixed-shot verification PASS（19s）；`visual-capture` 在「Build the Windows Player used for real captures」失败（1m29s），Capture/Verify 步骤未执行。完整 job log 显示 Unity 已成功导入并编译，随后报 `executeMethod class 'VisualCaptureBuilder' could not be found. Argument was -executeMethod PostSchool.Tools.VisualCaptureBuilder.Build`，退出码 1。原因：`VisualCaptureBuilder` 的实际命名空间是 `PostSchool.Tools.VisualCapture`，workflow 与本地文档漏写了 `.VisualCapture` 一段。已改为 `PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build` 并同步文档。
+- 第三轮 run 待检查。若修正 FQN 后仍因 runner 无交互桌面/GPU 导致 Player 启动或 `ScreenCapture` 失败，保留日志并如实列为未验收项。
 
 ## 验证结果（本轮离线）
 

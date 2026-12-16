@@ -8,7 +8,7 @@
 
 本轮新增 `visual-capture` 作业：
 
-1. 用固定 `6000.3.29f1` Editor 以 `-batchmode -nographics -buildTarget StandaloneWindows64 -executeMethod PostSchool.Tools.VisualCaptureBuilder.Build` 构建正式 `PostSchool_Boot` + `PostSchool_Prototype` 场景的 Windows Player；
+1. 用固定 `6000.3.29f1` Editor 以 `-batchmode -nographics -buildTarget StandaloneWindows64 -executeMethod PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build` 构建正式 `PostSchool_Boot` + `PostSchool_Prototype` 场景的 Windows Player；
 2. 以 `-screen-fullscreen 0 -screen-width W -screen-height H` 分别启动 Player 三次（1920×1080、1600×900、1280×720）；
 3. Player 命令行附加 `-ps-capture-dir` / `-ps-capture-label` / `-ps-capture-width` / `-ps-capture-height`，`VisualCaptureDriver` 才启用；正常玩家启动完全不受影响；
 4. 驱动真实 UI 与真实 `DialoguePresenter`，用 `ScreenCapture.CaptureScreenshot` 写出 PNG 和 `capture_manifest_*.json`；
@@ -77,7 +77,7 @@
 & 'C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Unity.exe' `
   -batchmode -nographics -projectPath (Get-Location).Path `
   -buildTarget StandaloneWindows64 `
-  -executeMethod PostSchool.Tools.VisualCaptureBuilder.Build `
+  -executeMethod PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build `
   -ps-capture-build (Join-Path (Get-Location).Path 'Builds\VisualCapture') `
   -quit -logFile (Join-Path $env:TEMP 'PostSchool-VisualCapture-Build.log')
 

@@ -24,7 +24,7 @@ EditMode 依赖 `static-checks`。静态检查失败时，Unity 作业不会启�
 
 `.github/workflows/unity-ci.yml` 由 `tools/check_unity_project.py` 用文本方式检查（它只盯 `unityVersion` 的钉法，不解析 YAML），所以"这份文件是不是合法 YAML"此前没有记录。2026-11-29 用 `python3 -c "import yaml; yaml.safe_load(open(...))"` 解析过一次（本机需 `pip install --break-system-packages pyyaml`，CI 里没有这个依赖，故这一条**不在 CI 里**）；2026-12-14 本轮加入 `visual-capture` 后重新解析通过：
 
-- 29,047 字节，`sha256` 前缀 `e87ea2e7cdabeff0`；顶层键 `name` / `on` / `permissions` / `concurrency` / `jobs`。
+- 29,061 字节，`sha256` 前缀 `914061b2125c868a`；顶层键 `name` / `on` / `permissions` / `concurrency` / `jobs`。
 - `on`：`push` 限 `main`、`pull_request`（不限分支）、`workflow_dispatch`。
 - `permissions: contents: read`；`concurrency: unity-ci-${{ github.ref }}` 且 `cancel-in-progress: true`。
 - 五个作业：`static-checks`（含新增 `visual_identity_check.py` 步骤，`timeout-minutes: 10`）、`editmode-tests`（`timeout-minutes: 90`，`needs: static-checks`）、`playmode-tests`、`screenshot-verification` 与 `visual-capture`；后四个依赖 self-hosted Windows Unity。此前的「13 步 / 只有两个作业」记录已过期，工作流里还包含 PlayMode、三分辨率固定镜头几何门与真实 Windows Player 画面捕获作业。
@@ -126,6 +126,6 @@ The fixed-shot job is a geometry/readability check, not a screenshot generator. 
 
 ### Real Windows Player capture (`visual-capture`)
 
-This job is the first one that produces actual game images. It builds a Windows Standalone Player from the committed Boot + Prototype scenes, launches it three times at 1920x1080 / 1600x900 / 1280x720, and enables `VisualCaptureDriver` only through `-ps-capture-dir`. The driver drives real buttons and the real `DialoguePresenter`, then writes PNGs with `ScreenCapture.CaptureScreenshot` plus a JSON manifest. `tools/visual_capture_check.py` verifies PNG headers, dimensions, file sizes, manifests and the Player build record; `actions/upload-artifact` uploads the frames and logs. See [VISUAL_CAPTURE.md](VISUAL_CAPTURE.md).
+This job is the first one that produces actual game images. It builds a Windows Standalone Player from the committed Boot + Prototype scenes using `-executeMethod PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build` (the namespace includes `VisualCapture`; the shorter `PostSchool.Tools.VisualCaptureBuilder.Build` was a real CI failure), launches it three times at 1920x1080 / 1600x900 / 1280x720, and enables `VisualCaptureDriver` only through `-ps-capture-dir`. The driver drives real buttons and the real `DialoguePresenter`, then writes PNGs with `ScreenCapture.CaptureScreenshot` plus a JSON manifest. `tools/visual_capture_check.py` verifies PNG headers, dimensions, file sizes, manifests and the Player build record; `actions/upload-artifact` uploads the frames and logs. See [VISUAL_CAPTURE.md](VISUAL_CAPTURE.md).
 
 This is **not** a Game View screenshot, a Scene View render, a concept image, or the fixed-shot arithmetic job. If the self-hosted runner has no interactive graphics session, the Player launch or capture will fail and the job will upload its log; that failure must be reported as such. The gate cannot judge composition, legibility, material quality or whether the owner likes the result — those remain human review items.

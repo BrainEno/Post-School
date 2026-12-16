@@ -490,7 +490,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP 'unity-visual-capture-build.log'
           Remove-Item $buildDir -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item $log -Force -ErrorAction SilentlyContinue
-          $argumentLine = '-batchmode -nographics -projectPath "' + $env:GITHUB_WORKSPACE + '" -buildTarget StandaloneWindows64 -executeMethod PostSchool.Tools.VisualCaptureBuilder.Build -ps-capture-build "' + $buildDir + '" -quit -logFile "' + $log + '"'
+          $argumentLine = '-batchmode -nographics -projectPath "' + $env:GITHUB_WORKSPACE + '" -buildTarget StandaloneWindows64 -executeMethod PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build -ps-capture-build "' + $buildDir + '" -quit -logFile "' + $log + '"'
           Write-Host "Building the capture Player from the committed Boot + Prototype scenes..."
           $process = Start-Process -FilePath $editor -ArgumentList $argumentLine -Wait -PassThru
           if ($process.ExitCode -ne 0) {
