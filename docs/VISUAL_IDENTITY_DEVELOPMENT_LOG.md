@@ -9,7 +9,7 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 当前状态
 
-阶段一审计与阶段二～五的主要代码实施已完成；已创建中文 PR #52。首轮 CI 的 EditMode 单测失败已修复；第二轮 `static-checks` / EditMode / PlayMode / fixed-shot 全绿，但 `visual-capture` 因 `-executeMethod` 命名空间写错在 Player 构建前退出。已修正为完整 FQN 并推送，等待第三轮 CI 证明真实 Player 捕获。已写阶段一中文审计报告、持续开发记录、统一 Design System、前端/档案/对话/暂停视觉增量、教室三材质家族与灯光、垂直切片 PlayMode 测试、真实 Player 捕获驱动与 CI 作业。**尚未获得真实 Player 画面，也尚未有业主目视验收；不能声称截图已经通过人工审查。**
+阶段一审计与阶段二～五的主要代码实施已完成；已创建中文 PR #52。首轮 CI 的 EditMode 单测失败已修复；第二轮 `static-checks` / EditMode / PlayMode / fixed-shot 全绿，但 `visual-capture` 因 `-executeMethod` 命名空间写错在 Player 构建前退出；第三轮修正 FQN 后 Player 构建成功、RTX 5080 D3D12 启动成功，却在 `WorldSurfaceLibrary` 的 Player-only `Shader.Find("Universal Render Pipeline/Lit")` 返回 null 时抛异常，捕获超时。已新增 `Assets/Resources/Shaders/RuntimeLit.mat` 序列化 URP/Lit 引用、改 `WorldSurfaceLibrary` 优先读取该材质 shader、移除 GraphicsSettings 内联注释，并新增 3 个离线回归；等待第四轮 CI 证明真实 Player 捕获。已写阶段一中文审计报告、持续开发记录、统一 Design System、前端/档案/对话/暂停视觉增量、教室三材质家族与灯光、垂直切片 PlayMode 测试、真实 Player 捕获驱动与 CI 作业。**尚未获得真实 Player 画面，也尚未有业主目视验收；不能声称截图已经通过人工审查。**
 
 ## 已完成
 
@@ -27,8 +27,8 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 未完成
 
-- [ ] 推送本轮提交、创建中文 PR，并取得 `static-checks` / EditMode / PlayMode / `visual-capture` 的实际 CI 结果。
-- [ ] 若 CI 编译或捕获失败，按日志修复并重新推送；不得把离线门说成 Unity 编译或真实画面通过。
+- [ ] 推送修复并等待第四轮 `static-checks` / EditMode / PlayMode / `visual-capture` 全绿；前三轮已有完整 CI 结果，但真实 PNG 仍未产出。
+- [ ] 若 CI 编译或捕获再次失败，按日志修复并重新推送；不得把离线门、构建日志或几何门说成 Unity 编译或真实画面通过。
 - [ ] 业主在上传的真实 Player PNG 上目视验收主菜单、档案、教室、Q 对白、检定、暂停；确认或退回视觉方向。
 - [ ] 若自托管 runner 无法启动图形 Player，明确记录失败原因与未验收项；不能用概念图、Scene View 或 `fixed_shot_check.py` 冒充。
 - [ ] IK 仍按既有审计保持「未实现」；只有在真实脚掌/接触失败证据出现时才评估 Animation Rigging。
@@ -48,17 +48,18 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## CI 结果（本轮）
 
-- PR #52：`https://github.com/BrainEno/Post-School/pull/52`，head `6cbf4d2`（修复提交后更新）。
+- PR #52：`https://github.com/BrainEno/Post-School/pull/52`，head 随本分支每次修复提交更新（以 `git rev-parse --short HEAD` / `gh pr view 52` 为准）。
 - 首轮 run `49742462058`：`static-checks` PASS（58s，含新增 `visual_identity_check.py`）；EditMode 编译成功但 1 个测试失败：`VisualIdentityDesignSystemTests.TypeRoles_AreFiniteAndNeverRequestSyntheticBold -- Overline is not stable Expected: 12 But was: 11`。原因是 `NormalizeFontSize(12)` 先按 ±1 容差命中 `Micro=11`，把 12 px overline 误归一到 11 px。已改为「精确令牌优先，容差其次」，本地离线门复跑 PASS。PlayMode / fixed-shot / visual-capture 因依赖 EditMode 未执行，不能记为通过。
 - 第二轮 run `49743461595`（head `f5fd9ff`）：`static-checks` PASS（52s）、EditMode PASS（1m30s）、PlayMode PASS（1m58s）、Fixed-shot verification PASS（19s）；`visual-capture` 在「Build the Windows Player used for real captures」失败（1m29s），Capture/Verify 步骤未执行。完整 job log 显示 Unity 已成功导入并编译，随后报 `executeMethod class 'VisualCaptureBuilder' could not be found. Argument was -executeMethod PostSchool.Tools.VisualCaptureBuilder.Build`，退出码 1。原因：`VisualCaptureBuilder` 的实际命名空间是 `PostSchool.Tools.VisualCapture`，workflow 与本地文档漏写了 `.VisualCapture` 一段。已改为 `PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build` 并同步文档。
-- 第三轮 run 待检查。若修正 FQN 后仍因 runner 无交互桌面/GPU 导致 Player 启动或 `ScreenCapture` 失败，保留日志并如实列为未验收项。
+- 第三轮 run `49745819095`（head `e51cd68`）：`static-checks` PASS（1m6s）、EditMode PASS（1m47s）、PlayMode PASS（2m0s）、Fixed-shot verification PASS（19s）；`visual-capture` 的「Build the Windows Player used for real captures」PASS（1m46s），但「Capture real Player frames at three resolutions」FAIL（38s），Verify 步骤 skipped。完整 job log 显示 Player 以 RTX 5080 / D3D12 正常启动，随后 `WorldSurfaceLibrary..ctor` 抛 `InvalidOperationException: Neither URP/Lit nor the built-in Standard shader is available in this project.`，`PrototypeSceneBootstrap.Start` 因此中断；驱动最终报 `Visual capture 1920x1080: Timed out waiting for 'character_sheet'.`，Player 退出码 1。这不是无交互桌面/GPU 失败，而是 Unity 6000.3.29f1 Player 把 URP/Lit 剥离后名称查找返回 null；`m_AlwaysIncludedShaders` 条目未能阻止。修复：新增 `Assets/Resources/Shaders/RuntimeLit.mat` 作为序列化 URP/Lit 引用，`WorldSurfaceLibrary` 改为 `Resources.Load<Material>(...).shader` 优先、`Shader.Find` 仅作 fallback；移除 `GraphicsSettings.asset` 内联注释，保留 Always Included 条目为次级保险；新增 `tests/ci/test_runtime_shader_reference.py` 3 个回归。artifact `visual-captures` 仍只有 7 个日志/清单文件，无 PNG。
+- 第四轮 run 待检查。若序列化 shader 引用后仍因 `ScreenCapture` 或 runner 图形会话失败，保留日志并如实列为未验收项。
 
 ## 验证结果（本轮离线）
 
 - `git diff --cached --check`：PASS（先修掉两份新文档的行尾空格）。
-- `tools/check_unity_project.py --check`：PASS，`645 tracked files / 479 under Assets/`（含新 `.meta`）。
+- `tools/check_unity_project.py --check`：PASS，`649 tracked files / 482 under Assets/`（含新 `.mat`、目录/材质 `.meta` 与回归）。
 - tree-sitter C# 语法：`parsed 123 C# files; syntax failures 0`。
-- `python3 -m unittest discover -s tests/ci -p 'test_*.py' -q`：`Ran 349 tests ... OK (skipped=1)`（含新增 3 个 visual-identity 与 4 个 visual-capture 回归）。
+- `python3 -m unittest discover -s tests/ci -p 'test_*.py' -q`：`Ran 352 tests ... OK (skipped=1)`（含新增 3 个 visual-identity、4 个 visual-capture 与 3 个 runtime-shader-reference 回归）。
 - `tools/visual_identity_check.py`：PASS，5 项 0 problem。
 - `tools/dialogue_panel_check.py`：`panel gate: 6 checks, 0 failing`。
 - `tools/font_provenance_check.py`：`font gate: 7 checks, 0 failing`。
@@ -69,7 +70,7 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 问题与风险
 
-- 自托管 Windows Unity 是否能以图形模式构建/运行 Player 并回传截图尚未验证；`visual-capture` 作业会实际证明或如实失败。若 runner 无交互桌面/GPU，Player 启动或 `ScreenCapture` 可能失败。
+- 第三轮已证明自托管 runner 能构建 Windows Player、以 RTX 5080 / D3D12 启动并写回日志；尚未证明 `ScreenCapture` 能产出 PNG。此前失败是 Player 内 URP/Lit shader 名称查找被剥离，不是无交互桌面/GPU。第四轮将检验序列化 shader 引用后的真实帧与 `ScreenCapture`；若仍失败，保留日志并如实列为未验收项。
 - `GamePreferences.Apply()` 在 Editor 中刻意不改动 Game View 尺寸；本轮捕获改用 Player 命令行 `-screen-width/-screen-height` 与驱动 `Screen.SetResolution`，不触碰 Editor Game View。
 - `VisualCaptureDriver` 用反射读取当前对白节点以找属性检定答案；这是捕获专用读取，不改变作者脚本或检定规则。若 `DialoguePresenter._runner` 字段重命名，捕获会失败并上传日志。
 - `tools/visual_capture_check.py` 只验证真实 PNG 的来源、尺寸、清单和阶段完整性；不能自动判断美观、遮挡、缺字或最终构图，仍需业主目视。
@@ -78,4 +79,4 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 下一阶段
 
-提交并推送到 `arena/e43559bc-post-school`，创建中文 PR；检查 CI 四个既有作业 + 新 `visual-capture` 作业。若编译错误或捕获失败，依据 CI 日志修复并重新推送；CI 全绿后把真实 PNG artifact 链接写入最终报告，明确「已自动验证来源/分辨率，待业主目视验收」。若捕获作业因环境失败，保留失败证据并在最终报告中列为未完成，不伪造截图。
+把序列化 URP/Lit 材质、运行时加载修复、文档与 3 个回归提交并推送到 `arena/e43559bc-post-school`，等待第四轮 CI 的五个作业结果；重点检查 `visual-capture` 是否首次产出三分辨率真实 PNG、清单与 Player log，并通过 `tools/visual_capture_check.py`。若仍失败，依据 job log 修复并重新推送；CI 全绿后把真实 PNG artifact 链接写入最终报告，明确「已自动验证来源/分辨率，待业主目视验收」。若捕获作业因环境失败，保留失败证据并在最终报告中列为未完成，不伪造截图。

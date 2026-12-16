@@ -70,6 +70,8 @@
 
 这些仍需业主在上传的 PNG 上人工目视验收，或在本地 Editor/Player 中复现。若自托管 Windows runner 没有可交互桌面/GPU，Player 构建或窗口启动会失败，CI 会如实失败并上传日志；此时不得把离线门或设计文档冒充实机截图。
 
+第三轮 CI 还暴露过一个 Player-only 阻断：Player 构建成功、RTX 5080 的 D3D12 设备初始化成功，但 `WorldSurfaceLibrary` 的 `Shader.Find("Universal Render Pipeline/Lit")` 在 Player 中返回 null，`PrototypeSceneBootstrap.Start` 抛异常，驱动随后超时等不到角色档案。修复不是放宽离线门，而是新增 `Assets/Resources/Shaders/RuntimeLit.mat` 作为 URP/Lit 的序列化引用，让 `WorldSurfaceLibrary` 优先从该材质取 shader；`Shader.Find` 只保留为 Editor/test fallback。`ProjectSettings/GraphicsSettings.asset` 的 Always Included Shaders 条目保留为额外保险，内联注释已移除，避免干扰 Unity 的序列化 YAML 解析。
+
 ## 5. 本地复现（Windows）
 
 ```powershell

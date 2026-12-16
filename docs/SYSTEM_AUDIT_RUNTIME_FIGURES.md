@@ -37,7 +37,7 @@
 - `Assets/Tests/EditMode/AuthoredFigureAssetTests.cs`：覆盖资源存在性、26 骨骼顺序、身高、Builder 在 EditMode 也使用资源、脸部墨迹、CRC 损坏、角色错配、B 无资源等路径。
 - `tests/ci/test_runtime_figure_assets.py`：让静态 CI 不仅检查通过路径，也检查 magic/CRC/摘要/角色码篡改和翻转 winding 会被拒绝。
 - `.github/workflows/unity-ci.yml`：新增无需 Unity/numpy 的 `tools/runtime_figure_check.py` 静态步骤。
-- `ProjectSettings/GraphicsSettings.asset`：把 URP/Lit 加入 `m_AlwaysIncludedShaders`，消除运行时 `Shader.Find` 无 `.mat` 引用时可能被剥离的发布风险。
+- `ProjectSettings/GraphicsSettings.asset`：把 URP/Lit 加入 `m_AlwaysIncludedShaders`；后来在 Unity 6000.3.29f1 的 Windows Player 实测中，这个条目仍不足以保证 `Shader.Find` 能找到 URP/Lit。最终修复另见 `Assets/Resources/Shaders/RuntimeLit.mat` 与 `WorldSurfaceLibrary`：运行时从序列化的 `.mat` 取得 shader，Always Included 条目只保留为额外保险。
 - `Assets/Scripts/Character/CharacterBuild.cs` 与两个 EditMode 测试文件：补齐存档 `earnedPoints` 上下界，防止伪造字段凭空生成创建点数。
 
 ### 二进制格式约定
@@ -83,7 +83,7 @@
 - `rg -n "class CharacterBuild|TryAdjust|RemainingPoints|class CharacterProgression|SkillAllocationDraft|CharacterSheetView|CharacterDossierView" Assets/Scripts Assets/Tests`：找到唯一创建预算模型、成长模型、技能草稿和两种 UI；未新建平行状态。
 - `rg -n "AuthoredFigureMesh|SkinnedCharacterBuilder|UNITY_EDITOR|AssetDatabase|Resources.Load|#if" Assets/Scripts/Character Assets/Tests`：确认原 FBX 加载是 editor-only，并复用既有 `ProceduralSkeleton`、`CharacterUvAtlas`、`CharacterSurface` 与 `SkinnedCharacterBuilder.Create`。
 - `rg -n "class AuthoredFaceInk|AppendFaceInk|MarksFor|FaceMarks" Assets/Scripts/Character Assets/Tests`：把既有脸部墨迹规则移到运行时共享文件，而不是复制一份标记表。
-- `rg -n "Universal Render Pipeline/Lit|Shader.Find|m_AlwaysIncludedShaders|m_StripUnusedVariants" Assets ProjectSettings`：确认没有 `.mat` 引用 URP/Lit，且 shader 变体剥离开启；改的是项目级 shader 保留表。
+- `rg -n "Universal Render Pipeline/Lit|Shader.Find|m_AlwaysIncludedShaders|m_StripUnusedVariants" Assets ProjectSettings`：当时确认没有 `.mat` 引用 URP/Lit，且 shader 变体剥离开启；改的是项目级 shader 保留表。后来真实 Player 证明仅改该表不够，现已新增 `Assets/Resources/Shaders/RuntimeLit.mat` 作为序列化引用。
 - `find Assets -type f \( -name '*.fbx' -o -name '*.blend' -o -name '*.prefab' -o -name '*.controller' -o -name '*.mat' \)`：确认三份角色 FBX/BLEND、无角色 Prefab/Animator Controller/Material 资产。
 - `gh pr list --state open --json number,title,headRefName,body` 与 `gh pr view 45/46`：核对开放 PR #45、#46 的范围，避免把未合并改动当作当前分支状态，也避免覆盖另一分支的同名审查文件。
 - `python3 tools/character_pipeline/fbx_binary.py Assets/Art/Characters/Q/Models/Q.fbx`：解析 7400 版 FBX 的节点树、3050 顶点、26 根骨骼 cluster、四材质与 UV/Normal 层，作为导出格式设计的依据。

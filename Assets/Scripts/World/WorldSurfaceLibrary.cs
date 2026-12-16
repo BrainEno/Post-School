@@ -8,8 +8,9 @@ namespace PostSchool.World
 {
     /// <summary>
     /// Owns every runtime material for the prototype classroom and its figures, so nothing in the scene
-    /// calls Shader.Find or invents a colour by index. One material per role, created on demand and
-    /// destroyed by the owner.
+    /// invents a colour by index. One material per role, created on demand and destroyed by the owner.
+    /// The lit shader comes from a serialized Resources material, not a bare Shader.Find lookup that a
+    /// Player build can strip; Shader.Find remains only as an Editor/test fallback.
     ///
     /// A role wears either flat palette colour -- which is what the art direction asks of walls, and the
     /// default here -- or flat palette colour multiplied by a sheet forged by tools/texture_forge.py
@@ -23,6 +24,12 @@ namespace PostSchool.World
 
         /// <summary>Where the forged sheets live: Assets/Resources/Art, one PNG per sheet.</summary>
         private const string ArtFolder = "Art";
+
+        /// <summary>
+        /// A committed URP/Lit material. Resources.Load keeps both the material and its shader in a
+        /// Windows Player, where a name-only Shader.Find has been observed to return null.
+        /// </summary>
+        private const string LitShaderResource = "Shaders/RuntimeLit";
 
         // Glows are cached by role so the street's windows share a material instead of making one each;
         // the strength recorded is the brightest that has been asked for, because a glow is not dimmed
@@ -42,11 +49,18 @@ namespace PostSchool.World
 
         public WorldSurfaceLibrary()
         {
-            _shader = Shader.Find("Universal Render Pipeline/Lit");
+            // Unity 6000.3.29f1 stripped URP/Lit from a Windows Player even when the shader was listed
+            // in GraphicsSettings' Always Included Shaders: the batch-mode build succeeded, then
+            // PrototypeSceneBootstrap.Start threw because both Shader.Find calls returned null. A
+            // material asset under Resources is a real serialized reference, so the shader survives.
+            Material runtimeLit = Resources.Load<Material>(LitShaderResource);
+            _shader = runtimeLit != null ? runtimeLit.shader : null;
+            if (_shader == null) _shader = Shader.Find("Universal Render Pipeline/Lit");
             if (_shader == null) _shader = Shader.Find("Standard");
             if (_shader == null)
             {
-                throw new InvalidOperationException("Neither URP/Lit nor the built-in Standard shader is available in this project.");
+                throw new InvalidOperationException(
+                    "Neither the serialized URP/Lit material nor a runtime URP/Standard shader is available in this project.");
             }
         }
 
