@@ -221,6 +221,14 @@ namespace PostSchool.Ui.Design
         /// <summary>Returns a canonical size when a caller's ad-hoc value is within one pixel of it.</summary>
         public static int NormalizeFontSize(int size)
         {
+            // An exact token always wins. Micro (11) and Overline (12) are one pixel apart, so a
+            // tolerance-first scan would silently turn every 12 px overline into 11 px micro text.
+            foreach (TypeRole role in Enum.GetValues(typeof(TypeRole)))
+            {
+                int canonical = (int)role;
+                if (size == canonical) return canonical;
+            }
+
             foreach (TypeRole role in Enum.GetValues(typeof(TypeRole)))
             {
                 int canonical = (int)role;
