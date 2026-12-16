@@ -2,11 +2,13 @@
 
 工作流：`.github/workflows/unity-ci.yml`。项目结构规则由 `tools/check_unity_project.py` 检查，规则自身的回归测试位于 `tests/ci/`。画面有九条独立的门，都不需要 Unity：`tools/detail_legibility_check.py` 把教室里每处 `Box(...)/Part(...)` 标记的真实尺寸，按 `FollowCamera` 的默认机位与 `PostSchool_Prototype.unity` 的视场投到目标分辨率上，低于 1 px 判失败——细节白画是这一类问题里唯一能被离线算出来的；`tools/texture_forge.py --audit` 重新读回 `Assets/Resources/Art/*.png` 的像素，检查贴图仍是硬边色块、仍是"只乘不染色"（色相仍归 `ClassroomArtPalette` 管），并核对 `WorldSurfaceLibrary.SheetResource` 与生成器两边的绑定表一致；`tools/portrait_framing_check.py` 用 `HumanoidRig` 里 Q 真实的头骨尺寸去验对白肖像机位的承诺（头 ≥ 300 px、1 px ≤ 1 mm、机位不出墙）；`tools/fixed_shot_check.py` 查 `classroom_layout.json` 的 `shots`（探索期固定镜头）：机位在房间内并留墙距、不站进课桌、地面触发区玩家踩得到且不与别的镜头或家具抢同一块、`subject` 能从同一份 JSON 解出锚点、JSON 的键在 C# 里真是字段，最后是这支镜头在它拍的平面上**是否比跟随机位多拍到像素**；`tools/gait_check.py` 读 `HumanoidGait.cs` 的走法表，用 `HumanoidRig` 里各人真实的腿长与臂长反算步幅、步频与地面速度——三者不一致就是脚底打滑，直接失败，另外它还查支撑脚落地、三个人的走法在像素上分得开、以及主角手臂摆幅是否仍锁在业主给的契约里；`tools/character_detail_budget.py` 是同一套预算搬到角色身上，逐块读 `CharacterUvAtlas.cs` 的格子矩形，把 forge 表里的 `pitch x span` 换算成毫米、再把毫米投成"看得见这块布的机位"上的像素；`tools/shell_legibility_check.py` 是同一套预算搬到教室之外：`CampusShellBuilder` 会造的每一块都由 `tools/shell_model.py` 从 `campus_shell.json` 推出来（213 块、15 个家族），画 `docs/images/campus-shell-*.png` 那两张图的命令读的也是同一个模块，所以图纸和门不可能各算一套几何；被钉住的 37 行 C# 原文每次先核对，镜像的公式一改就 FAIL。标记的“中軸”投给四组读者——跟随机位、四支固定镜头（镜头是矩形，框外不算）、图纸上真画出来的四个透视（像素预算取自它自己声明的幅面与 dpi，并按它确实裁剪打折）、按声明比例尺的总平面——只有 3 px 在玩家机位里够用的家族才免登记，只在纸上够用的要写进 `campus_shell.json` 的 `legibility.exemptions`，谁都不够的那个家族必须引用一条业主已批准的“不可能”（`notForResolution` → `grid_without_ground`），两条台账每次都被重新验算；`tools/dialogue_panel_check.py` 独立重算对白面板的 rect 与行距（行距取自随包字体的垂直度量），判第一行是否被面板上沿切到；`tools/font_provenance_check.py` 守那份唯一随包分发的第三方素材——OFL 中文字体，比对 sha256、许可文件、`fsType` 与 CJK 覆盖，且不需要 fontTools。
 
+本轮新增 `tools/q_binding_ik_check.py`：它把 Q 的 26 骨绑定、权重镜像、解剖链顺序、FK 静止段对齐、clips 骨骼名与「IK 求解器是否存在」分开检查。用户已把「I A」澄清为 IK；当前运行时是作者手写 FK clips，门会输出 `IK solver: 0 found`，不把脚底落地检查冒充 IK 验收。详见 `docs/Q_BINDING_IK_AUDIT.md`。
+
 ## 两层检查
 
 | 作业 | 运行环境 | 内容 | 失败时 |
 |---|---|---|---|
-| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门、字体来源门与运行时角色资产门（除贴图审计外都是纯标准库，`--height 1080`）；细节可读性门会自己读 `Mathf`、`foreach` 绑定与三元式，量不出的一律点名而不猜 | 阻止后续 EditMode 作业 |
+| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门、字体来源门、运行时角色资产门与 Q 绑定/IK 门（除贴图审计外都是纯标准库，`--height 1080`）；细节可读性门会自己读 `Mathf`、`foreach` 绑定与三元式，量不出的一律点名而不猜 | 阻止后续 EditMode 作业 |
 | `editmode-tests` | owner 的 Windows self-hosted runner，Unity 6000.3.29f1 | 使用该机器已激活的 Unity Personal 许可证，启动 Unity batchmode，编译全部脚本并运行 EditMode 测试，上传 XML 与 Editor log | Job 失败；编译错误、测试失败或没有结果 XML 都会失败 |
 
 ## 哪些事件会运行 EditMode
@@ -25,7 +27,7 @@ EditMode 依赖 `static-checks`。静态检查失败时，Unity 作业不会启�
 - 13,362 字节，`sha256` 前缀 `5f7863f03f6fcaff`；顶层键 `name` / `on` / `permissions` / `concurrency` / `jobs`。
 - `on`：`push` 限 `main`、`pull_request`（不限分支）、`workflow_dispatch`。
 - `permissions: contents: read`；`concurrency: unity-ci-${{ github.ref }}` 且 `cancel-in-progress: true`。
-- 四个作业：`static-checks`（14 步，`timeout-minutes: 10`）、`editmode-tests`（`timeout-minutes: 90`，`needs: static-checks`）、`playmode-tests` 与 `screenshot-verification`；后三个依赖 self-hosted Windows Unity。此前的「13 步 / 只有两个作业」记录已过期，工作流里还包含 PlayMode 与三分辨率固定镜头作业。
+- 四个作业：`static-checks`（16 步，`timeout-minutes: 10`）、`editmode-tests`（`timeout-minutes: 90`，`needs: static-checks`）、`playmode-tests` 与 `screenshot-verification`；后三个依赖 self-hosted Windows Unity。此前的「13 步 / 只有两个作业」记录已过期，工作流里还包含 PlayMode 与三分辨率固定镜头作业。
 - 两个第三方 action 都钉在完整 commit SHA 上（`actions/checkout@d23441a4…`、`actions/upload-artifact@ea165f8d…`），没有 `@vN` 浮标。
 - `static-checks` 唯一的第三方依赖是 `python3 -m pip install --disable-pip-version-check numpy`，其余门都只吃标准库。
 
@@ -54,6 +56,7 @@ python3 tools/character_detail_budget.py --height 1080
 python3 tools/dialogue_panel_check.py
 python3 tools/font_provenance_check.py
 python3 tools/runtime_figure_check.py
+python3 tools/q_binding_ik_check.py
 ```
 
 Windows PowerShell 可使用：
@@ -71,6 +74,7 @@ py -3 tools/character_detail_budget.py --height 1080
 py -3 tools/dialogue_panel_check.py
 py -3 tools/font_provenance_check.py
 py -3 tools/runtime_figure_check.py
+py -3 tools/q_binding_ik_check.py
 ```
 
 贴图门的读法：`PASS` 只说明committed 的 PNG 满足约束、且绑定表两边一致；它**不**判断"这张贴图好不好看"。要重看画面，跑 `python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png`（左列是一张贴图，右列是它 2×2 铺开后的样子），Unity 里的实际观感仍必须业主在 Editor 里判。
@@ -88,6 +92,8 @@ py -3 tools/runtime_figure_check.py
 字体门的读法：它验的是"仓库里这份还是上游发布的那份"，不是"这份字体好看"。许可状态与尺寸是否可接受由业主判（见 `docs/ASSET_PROVENANCE.md`），10.5 MB 这件事不会被任何 `PASS` 消解。
 
 运行时角色资产门的读法：`python3 tools/runtime_figure_check.py` 不调用 Unity、bpy 或 numpy；它用仓库自己的二进制 FBX 读取器从三份已提交 FBX 重新推导 `Assets/Resources/Character/Figures/*.bytes`，比对源 SHA-256、几何摘要、CRC、骨骼顺序、权重和 UV、脚底高度与正面 winding，并验证逐字节可复现。`PASS` 说明 Player 构建要加载的资源与当前 FBX 一致，**不**说明 Unity 已导入、C# 已编译、Player 已构建或角色在屏幕上好看。FBX 改动后必须重跑 `python3 tools/character_pipeline/export_runtime_figures.py --write` 并提交生成的 `.bytes`；`tests/ci/test_runtime_figure_assets.py` 还会故意篡改 magic/CRC/摘要/角色码和翻转 winding，确认门会失败。
+
+Q 绑定/IK 门的读法：`python3 tools/q_binding_ik_check.py` 只证明 Q 的 committed `.bytes` 权重与 `HumanoidRig.cs`、FK clips 在同一套 26 骨契约上自洽；`IK solver: 0 found` 是**当前没有实现 IK**的如实结论。`--require-ik` 会因此失败，可用于将来真正实现求解器后升级成硬门。`PASS` 不证明 Unity 编译、Player Build、蒙皮变形观感或 IK 正确。
 
 可读性门的读法：`PASS` 只说明没有标记小于 1 px；输出里 1–3 px 的"噪声带"清单是**待办**，不是通过。把 `--height` 换成实际游玩尺寸（例如 `566`）能看到开发时在 Game 视图小窗里的真相。
 
@@ -110,7 +116,7 @@ py -3 tools/runtime_figure_check.py
 - 工作流包含静态项目检查、EditMode、PlayMode 和三分辨率固定镜头验证；`screenshot-verification` 是几何/可读性检查，**不生成或评判真实游戏截图**。Windows Player Build、实际画面捕获与业主观感验收仍不在工作流中。
 - 静态检查不能证明 C# 可以编译；Unity EditMode 作业负责真实的脚本编译门槛。
 - PR 上 EditMode 为 skipped 时，先检查 PR 来源是否为外部 fork；外部 fork 的跳过是安全策略，不是测试通过。
-- `tools/runtime_figure_check.py` 只证明 Player 构建要读取的 `.bytes` 与 FBX 一致；它不能代替 Player Build 或角色在 Game 视图里的观感检查。
+- `tools/runtime_figure_check.py` 只证明 Player 构建要读取的 `.bytes` 与 FBX 一致；`tools/q_binding_ik_check.py` 只证明 Q 的绑定数据与 FK 骨架/clips 自洽并报告无 IK 求解器；两者都不能代替 Player Build、蒙皮变形或角色在 Game 视图里的观感检查。
 
 
 ### Fixed-shot multi-resolution verification

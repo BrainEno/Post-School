@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Linq;
-using System.IO;
 using PostSchool.Character;
 using PostSchool.Core;
 using PostSchool.Dialogue;
@@ -9,6 +8,7 @@ using PostSchool.Interaction;
 using PostSchool.Narrative;
 using PostSchool.Persistence;
 using PostSchool.Ui;
+using PostSchool.Ui.Menu;
 using PostSchool.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,7 +31,6 @@ namespace PostSchool.Prototype
         private const string SheetTextResourcePath = "CharacterSheet/character_sheet_text_placeholder";
         private const string InnerVoiceResourcePath = "CharacterSheet/inner_voice";
         private const string CharacterRulesResourcePath = "Character/character_rules";
-        private const string SaveFileName = "prototype-save.json";
         private const string ClassroomLayoutResourcePath = "World/classroom_layout";
 
         /// <summary>The campus shell around the room. Massing only; see CampusShellBuilder.</summary>
@@ -149,9 +148,10 @@ namespace PostSchool.Prototype
         private Text _interactionPrompt;
         private Inspectable _qTarget;
         private float _temporaryPromptUntil;
-        private float _previousTimeScale = 1f;
         private bool _worldPaused;
         private bool _buildComplete;
+        private int _activeSlot = 1;
+        private bool _preferencesSubscribed;
         private bool _saveLoadFeedbackActive;
         private bool _openingSequenceActive;
 
@@ -173,6 +173,20 @@ namespace PostSchool.Prototype
 
         /// <summary>Whether attribute allocation is complete, exposed for PlayMode tests.</summary>
         public bool BuildComplete => _buildComplete;
+
+        /// <summary>The slot the F5/F9 shortcuts and the front-end pause menu currently address.</summary>
+        public int ActiveSaveSlot => _activeSlot;
+
+        /// <summary>
+        /// True while a scene-owned overlay must keep Esc for itself. The front end uses this so the
+        /// pause menu never opens over a dialogue, the paper sheet, the dossier or the curtain card.
+        /// </summary>
+        public bool IsFrontEndBlocked =>
+            _openingSequenceActive ||
+            (_dialoguePresenter != null && _dialoguePresenter.IsActive) ||
+            (_characterSheet != null && _characterSheet.IsVisible) ||
+            (_dossier != null && _dossier.IsVisible) ||
+            CurtainSceneActive;
 
         /// <summary>Whether the scripted wake-up and teacher entrance are still running.</summary>
         public bool OpeningSequenceActive => _openingSequenceActive;
@@ -287,6 +301,29 @@ namespace PostSchool.Prototype
             _teacherRevisitRunner = new DialogueRunner(revisitScript, _storyState, _characterBuild, null, _progression);
             _dialoguePresenter.Initialize(canvas.transform, _openingRunner, PauseWorldForDialogue, HandleDialogueEnded, _innerVoice, _characterBuild);
 
+            // The front end leaves one message for this scene. A test that loads the prototype by name
+            // without a request sees no message and keeps the original fresh-game boot.
+            GameLaunchMode launchMode;
+            int launchSlot;
+            bool launchedFromFrontEnd = GameLaunchRequest.TryConsume(out launchMode, out launchSlot);
+            _activeSlot = GameSaveCatalog.ClampSlot(launchedFromFrontEnd ? launchSlot : GameLaunchRequest.ActiveSlotIndex);
+            bool restoredFromSlot = false;
+            if (launchedFromFrontEnd && launchMode == GameLaunchMode.LoadGame)
+            {
+                restoredFromSlot = TryRestoreStartupSave(_activeSlot, out string loadError);
+                if (!restoredFromSlot) ShowTemporaryPrompt("读取失败：" + loadError);
+            }
+
+            if (restoredFromSlot)
+            {
+                // A loaded character has already woken up once. Replaying the wake clip would put the
+                // body back on the desk while the story flags say the class has moved on.
+                _openingStarted = true;
+                _openingFinished = _storyState.CopyObjectiveFlags().Length > 0
+                    || _storyState.CopyRecollectionFlags().Length > 0
+                    || _progression.Experience > 0;
+            }
+
             // After the sheet exists, so the scene has the same build object the sheet spends points on.
             CreateCurtainInteraction(canvas);
 
@@ -306,10 +343,22 @@ namespace PostSchool.Prototype
             _interactionPrompt.text = string.Empty;
             if (_buildComplete)
             {
-                _openingSequenceActive = true;
-                _openingStarted = true;
-                StartCoroutine(PlayClassroomOpening());
+                if (restoredFromSlot)
+                {
+                    _openingSequenceActive = false;
+                    CompleteCharacterBuild();
+                }
+                else
+                {
+                    _openingSequenceActive = true;
+                    _openingStarted = true;
+                    StartCoroutine(PlayClassroomOpening());
+                }
             }
+
+            GamePreferences.Changed += ApplyGamePreferences;
+            _preferencesSubscribed = true;
+            ApplyGamePreferences();
         }
 
         private void Update()
@@ -381,6 +430,11 @@ namespace PostSchool.Prototype
         private void OnDestroy()
         {
             RestoreWorldState();
+            if (_preferencesSubscribed)
+            {
+                GamePreferences.Changed -= ApplyGamePreferences;
+                _preferencesSubscribed = false;
+            }
 
             if (_storyState != null) _storyState.FlagChanged -= OnStoryFlagChanged;
 
@@ -1406,6 +1460,7 @@ namespace PostSchool.Prototype
                 // Back on their feet, back inside the room's own framings. A crash landing keeps the camera
                 // where the follow camera puts it, which is the flatter reading of the same bad news.
                 if (_fixedShots != null) _fixedShots.AllowCuts = true;
+                ApplyGamePreferences();
             }
         }
 
@@ -1563,37 +1618,87 @@ namespace PostSchool.Prototype
 
             if (keyboard.f5Key.wasPressedThisFrame)
             {
-                string path = Path.Combine(Application.persistentDataPath, SaveFileName);
-                bool saved = PrototypeSaveStore.TrySave(path, _characterBuild, _storyState, _progression, _insight, out string error);
-                ShowTemporaryPrompt(saved ? "原型存档已保存。" : "保存失败：" + error);
+                bool saved = SaveGame(_activeSlot, out string error);
+                ShowTemporaryPrompt(saved ? "记录 " + _activeSlot.ToString("00") + " 已保存。" : "保存失败：" + error);
                 return;
             }
 
             if (keyboard.f9Key.wasPressedThisFrame)
             {
-                string path = Path.Combine(Application.persistentDataPath, SaveFileName);
-                if (!PrototypeSaveStore.TryLoad(path, _characterBuild, _storyState, _progression, _insight, out string error))
-                {
-                    ShowTemporaryPrompt("读取失败：" + error);
-                    return;
-                }
-
-                if (_characterSheet != null) _characterSheet.RefreshFromModel();
-                if (_dossier != null) _dossier.RefreshFromModel();
-                _buildComplete = _characterBuild.IsComplete;
-                _characterSheet.SetVisible(!_buildComplete);
-                if (_buildComplete)
-                {
-                    CompleteCharacterBuild();
-                }
-                else
-                {
-                    _playerMovement.InputEnabled = false;
-                    _playerInteractor.enabled = false;
-                }
-
-                ShowTemporaryPrompt("原型存档已读取；不恢复对白位置或历史。");
+                bool loaded = LoadGame(_activeSlot, out string error);
+                ShowTemporaryPrompt(loaded
+                    ? "记录 " + _activeSlot.ToString("00") + " 已读取；不恢复对白位置或历史。"
+                    : "读取失败：" + error);
             }
+        }
+
+        /// <summary>Saves to a named front-end record slot using the validated snapshot writer.</summary>
+        public bool SaveGame(int slot, out string error)
+        {
+            int index = GameSaveCatalog.ClampSlot(slot);
+            bool saved = GameSaveCatalog.TrySave(index, _characterBuild, _storyState, _progression, _insight, out error);
+            if (saved) _activeSlot = index;
+            return saved;
+        }
+
+        /// <summary>
+        /// Restores a named slot into the live models. This is the F9 path; the front end's own load
+        /// buttons reload the scene with a launch request so animation and story state begin together.
+        /// </summary>
+        public bool LoadGame(int slot, out string error)
+        {
+            if (!GameSaveCatalog.TryLoad(slot, _characterBuild, _storyState, _progression, _insight, out error)) return false;
+            _activeSlot = GameSaveCatalog.ClampSlot(slot);
+            ApplyLoadedState();
+            return true;
+        }
+
+        private bool TryRestoreStartupSave(int slot, out string error)
+        {
+            if (!GameSaveCatalog.TryLoad(slot, _characterBuild, _storyState, _progression, _insight, out error)) return false;
+            // Refresh the views only. Handing control back happens at the end of Start, after the
+            // curtain, the teacher's presence and the preference subscription all exist.
+            if (_characterSheet != null) _characterSheet.RefreshFromModel();
+            if (_dossier != null) _dossier.RefreshFromModel();
+            _buildComplete = _characterBuild.IsComplete;
+            if (_characterSheet != null) _characterSheet.SetVisible(!_buildComplete);
+            return true;
+        }
+
+        private void ApplyLoadedState()
+        {
+            if (_characterSheet != null) _characterSheet.RefreshFromModel();
+            if (_dossier != null) _dossier.RefreshFromModel();
+            _buildComplete = _characterBuild.IsComplete;
+            if (_characterSheet != null) _characterSheet.SetVisible(!_buildComplete);
+            if (_buildComplete)
+            {
+                CompleteCharacterBuild();
+            }
+            else
+            {
+                _playerMovement.InputEnabled = false;
+                _playerInteractor.enabled = false;
+            }
+
+            ApplyGamePreferences();
+        }
+
+        /// <summary>Applies live preferences to the dialogue panel and the authored exploration shots.</summary>
+        public void ApplyGamePreferences()
+        {
+            if (_dialoguePresenter != null)
+            {
+                _dialoguePresenter.SetFontSize(GamePreferences.Current.dialogueFontSize);
+            }
+
+            if (_fixedShots == null) return;
+            bool shotsAllowed = GamePreferences.Current.enableCameraCuts
+                && _buildComplete
+                && !_openingSequenceActive
+                && !_worldPaused
+                && !CurtainSceneActive;
+            _fixedShots.AllowCuts = shotsAllowed;
         }
 
         private void ShowTemporaryPrompt(string message)
@@ -1631,14 +1736,14 @@ namespace PostSchool.Prototype
             // The authored framings start with the player's own control, not before it: through the opening
             // sequence the body is moved by clips, and a cut under it would read as a bug in the camera.
             if (_fixedShots != null) _fixedShots.AllowCuts = true;
+            ApplyGamePreferences();
         }
 
         private void PauseWorldForDialogue()
         {
             if (_worldPaused || CurtainSceneActive) return;
             _worldPaused = true;
-            _previousTimeScale = Time.timeScale;
-            Time.timeScale = 0f;
+            GamePauseController.Hold(GamePauseController.DialogueReason);
 
             // Whoever saves the field of view has to be the one restoring it. Handing the camera to the
             // portrait while a fixed shot still holds it would have the director put the room's lens back
@@ -1686,8 +1791,8 @@ namespace PostSchool.Prototype
         private void RestoreWorldState()
         {
             if (!_worldPaused) return;
-            Time.timeScale = _previousTimeScale;
             _worldPaused = false;
+            GamePauseController.Release(GamePauseController.DialogueReason);
 
             // Every un-pause path goes through here, which is the only reason the shot is guaranteed to
             // be handed back; End() is idempotent, so the curtain scene can call it too without harm.
@@ -1696,6 +1801,7 @@ namespace PostSchool.Prototype
             // After the portrait has put the lens back -- or the room never had one -- the shots may take
             // the camera again, but only once the player is the thing walking around in the room.
             if (_fixedShots != null) _fixedShots.AllowCuts = _buildComplete;
+            ApplyGamePreferences();
         }
 
         private void CreateInteractionPrompt(Transform canvas)

@@ -103,6 +103,37 @@ def consts(text: str) -> dict[str, float]:
     return out
 
 
+PREFERENCES_FILE = ROOT / "Assets" / "Scripts" / "UI" / "Menu" / "GamePreferences.cs"
+
+
+def external_consts(text: str) -> dict[str, float]:
+    """Resolve `private const int X = GamePreferences.Y;` from the settings source.
+
+    The dialogue panel and the front-end settings page must walk the same 20..34 range, so the
+    presenter references the settings constants rather than copying the numbers. This gate has to
+    read that reference instead of assuming a number, or a change in the settings page would make
+    it measure a range the panel can no longer reach.
+    """
+    out: dict[str, float] = {}
+    if not PREFERENCES_FILE.exists():
+        return out
+    preference_text = PREFERENCES_FILE.read_text(encoding="utf-8")
+    preference_values = {
+        name: float(value)
+        for name, value in re.findall(
+            r"public\s+const\s+(?:float|int)\s+(\w+)\s*=\s*(-?[\d.]+)f?\s*;",
+            preference_text,
+        )
+    }
+    for name, expression in re.findall(
+            r"private\s+const\s+(?:float|int)\s+(\w+)\s*=\s*([A-Za-z_]\w*\.[A-Za-z_]\w*)\s*;", text):
+        owner, field = expression.split(".", 1)
+        if owner != "GamePreferences" or field not in preference_values:
+            raise Failure(f"{name} refers to {expression}, which this gate cannot resolve")
+        out[name] = preference_values[field]
+    return out
+
+
 def vec2(source: str) -> tuple[float, float]:
     match = re.search(r"new\s+Vector2\(\s*(-?[\d.]+)f?\s*,\s*(-?[\d.]+)f?\s*\)", source)
     if not match:
@@ -150,6 +181,7 @@ def advance_labels(presenter_text: str) -> list[str]:
 def read_panel(presenter: Path) -> dict:
     text = presenter.read_text(encoding="utf-8")
     values = consts(text)
+    values.update(external_consts(text))
     initialize = method_body(text, "public void Initialize(Transform canvas")
     scroll = method_body(text, "private static ScrollRect CreateScrollView")
 

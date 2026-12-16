@@ -4,6 +4,7 @@ using System.Text;
 using PostSchool.Character;
 using PostSchool.Dialogue;
 using PostSchool.Ui;
+using PostSchool.Ui.Menu;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,8 +13,8 @@ namespace PostSchool.Prototype
     /// <summary>Displays a continuous, scrollable dialogue stream and choice controls.</summary>
     public sealed class DialoguePresenter : MonoBehaviour
     {
-        private const int MinimumFontSize = 20;
-        private const int MaximumFontSize = 34;
+        private const int MinimumFontSize = GamePreferences.MinimumDialogueFontSize;
+        private const int MaximumFontSize = GamePreferences.MaximumDialogueFontSize;
 
         /// <summary>Left and right inset of the stream inside the viewport, in canvas units.</summary>
         private const float SidePadding = 8f;
@@ -67,6 +68,7 @@ namespace PostSchool.Prototype
         private string _lastAnnouncedNode;
 
         public bool IsActive => _panel != null && _panel.gameObject.activeSelf;
+        public int FontSize => _fontSize;
         public bool IsAwaitingChoice => _runner != null && _runner.Current != null
             && _runner.Current.kind == DialogueKinds.Choice;
 
@@ -94,6 +96,7 @@ namespace PostSchool.Prototype
 
             _scroll = CreateScrollView(root);
             _stream = _scroll.content.GetComponent<Text>();
+            _fontSize = Mathf.Clamp(GamePreferences.Current.dialogueFontSize, MinimumFontSize, MaximumFontSize);
             _stream.fontSize = _fontSize;
 
             for (int i = 0; i < 4; i++)
@@ -499,8 +502,18 @@ namespace PostSchool.Prototype
 
         private void ChangeFontSize(int delta)
         {
-            _fontSize = Mathf.Clamp(_fontSize + delta, MinimumFontSize, MaximumFontSize);
-            _stream.fontSize = _fontSize;
+            SetFontSize(_fontSize + delta);
+            // A− / A+ are a real preference, not a per-panel convenience: the main-menu settings
+            // page and the next scene must read the same size the player just chose.
+            GamePreferences.SetDialogueFontSize(_fontSize);
+        }
+
+        /// <summary>Applies a validated size from the settings page without writing the file again.</summary>
+        public void SetFontSize(int fontSize)
+        {
+            _fontSize = Mathf.Clamp(fontSize, MinimumFontSize, MaximumFontSize);
+            if (_stream != null) _stream.fontSize = _fontSize;
+            if (_scroll == null) return;
             MeasureLinePitch();
             ScrollToLastWholeLine();
         }

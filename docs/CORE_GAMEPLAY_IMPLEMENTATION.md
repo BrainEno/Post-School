@@ -16,7 +16,7 @@
 - `Assets/Resources/Dialogue/classroom_opening.json` 收录经作者明确要求复用的 `q_wake` 开场摘录；台词与选项逐字保留，原 Godot 旗标和镜头效果未移植。其余序章新增对白仍待作者编写。
 - 开场先让带头部、双臂和双腿枢轴的临时主角灰盒趴在新建课桌上，再以程序化变换动画逐步起身；Q 从教室过道走到桌边，带轻微摆臂、起伏与偏摆，停下后才开始首句对白。这是原型 Transform rig/动作，不是骨骼蒙皮或最终 Humanoid rig。
 - `PostSchool_Prototype.unity` 挂载启动组件。教室由 Bootstrap 构建；主角与 Q 是 `SkinnedCharacterBuilder` 生成的**真骨骼蒙皮角色**（19 骨、手写关键帧、无导入资源），不是最终美术。
-- `PostSchool.Persistence.PrototypeSaveStore` 提供离线 JSON 存档 schema v1，仅保存五项属性、客观 flag 与回忆 flag；写入 `Application.persistentDataPath/prototype-save.json`，通过临时文件替换正式文件。场景内 F5 保存、F9 读取；拒绝不兼容版本/非法数据且先验证整个快照。读档后面板通过 `RefreshFromModel()` 重建显示、通过 `SetFeedback()` 复用页脚提示。对白节点、对白历史、场景位置和 UI 设置不在本版本存档范围内。
+- `PostSchool.Persistence.PrototypeSaveStore` 提供离线 JSON 存档；当前写入 schema 2（五项属性、成长、技能、洞察、客观 flag 与回忆 flag），仍兼容读取 schema 1，通过临时文件替换正式文件。**本轮正式游戏外壳落地后**，F5/F9 与主菜单／暂停页的三个记录位都改为写 `Application.persistentDataPath/Saves/slot-01.json` 至 `slot-03.json`；旧 `prototype-save.json` 首次运行时非破坏性复制到 01 号位。场景内仍可用 F5 保存、F9 读取；拒绝不兼容版本/非法数据且先验证整个快照。读档后面板通过 `RefreshFromModel()` 重建显示、通过 `SetFeedback()` 复用页脚提示；设置另存 `front-end-settings.json`。对白节点、对白历史、场景位置和角色坐标不在存档范围内，详见 `docs/FRONT_END_UI.md`。
 
 ## 已检索与复用
 

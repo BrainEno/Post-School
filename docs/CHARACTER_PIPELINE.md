@@ -161,8 +161,9 @@ The `Prefabs/` folder exists for a future owner-driven prefab workflow; nothing 
 | Gate | Where | What it proves |
 |---|---|---|
 | `check_unity_project.py --check` | CI static | metas, GUIDs, no CR, editor pin |
-| `tests/ci` (334 tests after this change; 1 matplotlib-dependent test skips) | CI static | forge/atlas/shot/gait/dialogue math and runtime-figure asset failure paths |
+| `tests/ci` (342 tests after the later Q binding and shared-constant gate; 1 matplotlib-dependent test skips) | CI static | forge/atlas/shot/gait/dialogue math, runtime-figure asset failure paths, Q binding/IK verdict regressions and the dialogue panel gate reading shared settings constants |
 | `runtime_figure_check.py` | CI static | FBX-derived `.bytes` assets: source hash, geometry digest, CRC, 26 bones, weights, UVs, height, winding, byte reproducibility |
+| `q_binding_ik_check.py` | CI static | Q's normalised/mirrored/ordered 26-bone weights, FK rest-segment alignment, clip bone names, and the explicit `IK solver: 0 found` verdict |
 | `texture_forge --audit`, `portrait_framing`, `fixed_shot`, `character_detail_budget`, `character_anatomy_check`, `detail_legibility`, `shell_legibility`, `dialogue_panel`, `font_provenance` | CI static | the art contracts around the figures |
 | `concept_check.py --role` | local (add to CI with the sheet set) | 立绘 actually wears the role's garment hue |
 | `model_check.py --role` | local, pre-push, requires Blender | FBX round-trip: skeleton, submeshes, UVs, weights, identity |
