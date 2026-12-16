@@ -8,6 +8,7 @@ using PostSchool.Interaction;
 using PostSchool.Narrative;
 using PostSchool.Persistence;
 using PostSchool.Ui;
+using PostSchool.Ui.Design;
 using PostSchool.Ui.Menu;
 using PostSchool.World;
 using UnityEngine;
@@ -219,6 +220,7 @@ namespace PostSchool.Prototype
         {
             _surfaces = new WorldSurfaceLibrary();
             BuildClassroom();
+            CinematicLightingRig.Configure(transform, _layout);
             CreatePlayerAndCamera();
 
             // The cast stands in the empty front band, never inside the seating grid.
@@ -1808,8 +1810,14 @@ namespace PostSchool.Prototype
         {
             // Taller than the old 0.13 strip: an examined object can now carry a check line, a reveal and a
             // level-up notice, and those must not run out of the box.
-            PrototypeUiFactory.CreatePanel(canvas, "Interaction Prompt Background", new Vector2(0.025f, 0.025f), new Vector2(0.49f, 0.2f), new Color(0.06f, 0.065f, 0.075f, 0.88f));
-            _interactionPrompt = PrototypeUiFactory.CreateText(canvas, "Interaction Prompt", new Vector2(0.04f, 0.03f), new Vector2(0.475f, 0.19f), "先完成五项属性的点数分配。", 18, Color.white, TextAnchor.MiddleLeft);
+            Image promptBackground = PrototypeUiFactory.CreatePanel(canvas, "Interaction Prompt Background",
+                new Vector2(0.025f, 0.025f), new Vector2(0.49f, 0.2f),
+                VisualIdentity.WithAlpha(VisualIdentity.Backdrop, 0.88f));
+            DesignWidgets.AddFrame(promptBackground.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.65f), 0.012f);
+            _interactionPrompt = PrototypeUiFactory.CreateText(canvas, "Interaction Prompt",
+                new Vector2(0.04f, 0.03f), new Vector2(0.475f, 0.19f), "先完成五项属性的点数分配。",
+                18, VisualIdentity.Ink, TextAnchor.MiddleLeft);
         }
 
         private void AddNameMarker(Transform parent, string marker)
@@ -1824,7 +1832,7 @@ namespace PostSchool.Prototype
             text.characterSize = 0.08f;
             text.anchor = TextAnchor.MiddleCenter;
             text.alignment = TextAlignment.Center;
-            text.color = new Color(0.12f, 0.1f, 0.08f, 1f);
+            text.color = VisualIdentity.Backdrop;
         }
     }
 }

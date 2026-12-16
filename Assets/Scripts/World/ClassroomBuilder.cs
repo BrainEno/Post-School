@@ -36,6 +36,16 @@ namespace PostSchool.World
         LaundryWarm,
         Curtain,
         CurtainFold,
+
+        // Three reusable composition families. These roles are runtime-material entries, not new
+        // forged sheets; tools/texture_forge.py continues to audit only the committed PNG bindings.
+        PrintedSheet,
+        PaintedInk,
+        ConcreteCast,
+        RosePlane,
+        OchrePlane,
+        BluePlane,
+        SagePlane,
     }
 
     /// <summary>Receives every building step, so the scene owner decides how surfaces are made.</summary>
@@ -88,6 +98,7 @@ namespace PostSchool.World
             BuildShell(root.transform, layout, surfaces);
             BuildFrontCurtain(root.transform, layout, surfaces);
             BuildFloorDressing(root.transform, layout, surfaces);
+            ClassroomComposition.Build(root.transform, layout, surfaces);
             BuildBlackboardWall(root.transform, layout, surfaces);
             BuildPodium(root.transform, layout, surfaces);
             BuildSeating(root.transform, layout, surfaces);

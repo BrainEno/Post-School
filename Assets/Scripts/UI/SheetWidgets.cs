@@ -1,4 +1,5 @@
 using System;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -37,6 +38,7 @@ namespace PostSchool.Ui
             text.supportRichText = true;
             text.raycastTarget = false;
             text.text = value;
+            VisualIdentity.DecorateText(text, fontSize, serif);
             return text;
         }
 
@@ -100,10 +102,10 @@ namespace PostSchool.Ui
             ApplyRect(buttonObject.GetComponent<RectTransform>(), rect);
 
             Image background = buttonObject.GetComponent<Image>();
-            background.color = filled ? accent : CharacterSheetPalette.PaperShade;
+            background.color = filled ? accent : VisualIdentity.ButtonFace;
             background.raycastTarget = true;
 
-            Color ink = filled ? CharacterSheetPalette.Paper : CharacterSheetPalette.Ink;
+            Color ink = filled ? VisualIdentity.Paper : VisualIdentity.Ink;
             Text text = CreateText(
                 buttonObject.transform,
                 "Label",
@@ -115,21 +117,12 @@ namespace PostSchool.Ui
             text.raycastTarget = false;
 
             Button button = buttonObject.GetComponent<Button>();
-            button.targetGraphic = background;
-            button.transition = Selectable.Transition.ColorTint;
-            ColorBlock colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f, 0.95f, 0.80f, 1f);
-            colors.pressedColor = new Color(0.88f, 0.80f, 0.62f, 1f);
-            colors.disabledColor = new Color(1f, 1f, 1f, 0.32f);
-            colors.colorMultiplier = 1f;
-            colors.fadeDuration = 0.08f;
-            button.colors = colors;
             if (onClick != null)
             {
                 button.onClick.AddListener(() => onClick());
             }
 
+            DesignWidgets.ApplyButton(button, background, text, ink);
             return button;
         }
 

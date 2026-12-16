@@ -8,7 +8,7 @@
 
 | 作业 | 运行环境 | 内容 | 失败时 |
 |---|---|---|---|
-| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门、字体来源门、运行时角色资产门与 Q 绑定/IK 门（除贴图审计外都是纯标准库，`--height 1080`）；细节可读性门会自己读 `Mathf`、`foreach` 绑定与三元式，量不出的一律点名而不猜 | 阻止后续 EditMode 作业 |
+| `static-checks` | GitHub-hosted Ubuntu | 安装 numpy；检查 Unity 项目结构、资源与版本钉住；运行全部 unittest CI 测试；审计纸面贴图与角色图集（需要 numpy）；跑肖像机位承诺门、固定镜头门、走法门、角色细节预算门、细节可读性门、面板矩形门、字体来源门、运行时角色资产门、Q 绑定/IK 门与统一视觉身份接线门（除贴图审计外都是纯标准库，`--height 1080`）；细节可读性门会自己读 `Mathf`、`foreach` 绑定与三元式，量不出的一律点名而不猜 | 阻止后续 EditMode 作业 |
 | `editmode-tests` | owner 的 Windows self-hosted runner，Unity 6000.3.29f1 | 使用该机器已激活的 Unity Personal 许可证，启动 Unity batchmode，编译全部脚本并运行 EditMode 测试，上传 XML 与 Editor log | Job 失败；编译错误、测试失败或没有结果 XML 都会失败 |
 
 ## 哪些事件会运行 EditMode
@@ -22,12 +22,12 @@ EditMode 依赖 `static-checks`。静态检查失败时，Unity 作业不会启�
 
 ## 工作流文件本身
 
-`.github/workflows/unity-ci.yml` 由 `tools/check_unity_project.py` 用文本方式检查（它只盯 `unityVersion` 的钉法，不解析 YAML），所以"这份文件是不是合法 YAML"此前没有记录。2026-11-29 用 `python3 -c "import yaml; yaml.safe_load(open(...))"` 解析过一次（本机需 `pip install --break-system-packages pyyaml`，CI 里没有这个依赖，故这一条**不在 CI 里**）：
+`.github/workflows/unity-ci.yml` 由 `tools/check_unity_project.py` 用文本方式检查（它只盯 `unityVersion` 的钉法，不解析 YAML），所以"这份文件是不是合法 YAML"此前没有记录。2026-11-29 用 `python3 -c "import yaml; yaml.safe_load(open(...))"` 解析过一次（本机需 `pip install --break-system-packages pyyaml`，CI 里没有这个依赖，故这一条**不在 CI 里**）；2026-12-14 本轮加入 `visual-capture` 后重新解析通过：
 
-- 13,362 字节，`sha256` 前缀 `5f7863f03f6fcaff`；顶层键 `name` / `on` / `permissions` / `concurrency` / `jobs`。
+- 29,047 字节，`sha256` 前缀 `e87ea2e7cdabeff0`；顶层键 `name` / `on` / `permissions` / `concurrency` / `jobs`。
 - `on`：`push` 限 `main`、`pull_request`（不限分支）、`workflow_dispatch`。
 - `permissions: contents: read`；`concurrency: unity-ci-${{ github.ref }}` 且 `cancel-in-progress: true`。
-- 四个作业：`static-checks`（16 步，`timeout-minutes: 10`）、`editmode-tests`（`timeout-minutes: 90`，`needs: static-checks`）、`playmode-tests` 与 `screenshot-verification`；后三个依赖 self-hosted Windows Unity。此前的「13 步 / 只有两个作业」记录已过期，工作流里还包含 PlayMode 与三分辨率固定镜头作业。
+- 五个作业：`static-checks`（含新增 `visual_identity_check.py` 步骤，`timeout-minutes: 10`）、`editmode-tests`（`timeout-minutes: 90`，`needs: static-checks`）、`playmode-tests`、`screenshot-verification` 与 `visual-capture`；后四个依赖 self-hosted Windows Unity。此前的「13 步 / 只有两个作业」记录已过期，工作流里还包含 PlayMode、三分辨率固定镜头几何门与真实 Windows Player 画面捕获作业。
 - 两个第三方 action 都钉在完整 commit SHA 上（`actions/checkout@d23441a4…`、`actions/upload-artifact@ea165f8d…`），没有 `@vN` 浮标。
 - `static-checks` 唯一的第三方依赖是 `python3 -m pip install --disable-pip-version-check numpy`，其余门都只吃标准库。
 
@@ -75,6 +75,7 @@ py -3 tools/dialogue_panel_check.py
 py -3 tools/font_provenance_check.py
 py -3 tools/runtime_figure_check.py
 py -3 tools/q_binding_ik_check.py
+py -3 tools/visual_identity_check.py
 ```
 
 贴图门的读法：`PASS` 只说明committed 的 PNG 满足约束、且绑定表两边一致；它**不**判断"这张贴图好不好看"。要重看画面，跑 `python3 tools/texture_forge.py --preview docs/images/paper-world-sheets.png`（左列是一张贴图，右列是它 2×2 铺开后的样子），Unity 里的实际观感仍必须业主在 Editor 里判。
@@ -113,7 +114,7 @@ Q 绑定/IK 门的读法：`python3 tools/q_binding_ik_check.py` 只证明 Q 的
 
 ## 当前不覆盖
 
-- 工作流包含静态项目检查、EditMode、PlayMode 和三分辨率固定镜头验证；`screenshot-verification` 是几何/可读性检查，**不生成或评判真实游戏截图**。Windows Player Build、实际画面捕获与业主观感验收仍不在工作流中。
+- 工作流包含静态项目检查、EditMode、PlayMode、三分辨率固定镜头几何验证，以及 `visual-capture` 真实 Windows Player 构建/画面捕获。`screenshot-verification` 仍是几何/可读性检查，**不生成或评判真实游戏截图**；真实 PNG 由 `visual-capture` 上传，`tools/visual_capture_check.py` 只验来源/尺寸/清单/阶段完整性。业主对构图、材质、缺字与观感的目视验收仍不在自动化里，详见 [VISUAL_CAPTURE.md](VISUAL_CAPTURE.md)。若自托管 runner 无法启动图形 Player，`visual-capture` 会失败并上传日志，不能把离线门冒充实机画面。
 - 静态检查不能证明 C# 可以编译；Unity EditMode 作业负责真实的脚本编译门槛。
 - PR 上 EditMode 为 skipped 时，先检查 PR 来源是否为外部 fork；外部 fork 的跳过是安全策略，不是测试通过。
 - `tools/runtime_figure_check.py` 只证明 Player 构建要读取的 `.bytes` 与 FBX 一致；`tools/q_binding_ik_check.py` 只证明 Q 的绑定数据与 FK 骨架/clips 自洽并报告无 IK 求解器；两者都不能代替 Player Build、蒙皮变形或角色在 Game 视图里的观感检查。
@@ -122,3 +123,9 @@ Q 绑定/IK 门的读法：`python3 tools/q_binding_ik_check.py` 只证明 Q 的
 ### Fixed-shot multi-resolution verification
 
 The fixed-shot job is a geometry/readability check, not a screenshot generator. It reads each CameraShot.markMillimetres value and verifies that the smallest meaningful feature for that subject remains at least 3 px at 1920x1080, 1600x900 and 1280x720, while still outperforming the follow camera. The values are tied to authored geometry: 18 mm chalk frame, 26 mm podium registration marks, 50 mm west-wall dado rail and 10 mm curtain fold cord. A 10 mm mark substituted for the blackboard's actual feature must fail at 720p.
+
+### Real Windows Player capture (`visual-capture`)
+
+This job is the first one that produces actual game images. It builds a Windows Standalone Player from the committed Boot + Prototype scenes, launches it three times at 1920x1080 / 1600x900 / 1280x720, and enables `VisualCaptureDriver` only through `-ps-capture-dir`. The driver drives real buttons and the real `DialoguePresenter`, then writes PNGs with `ScreenCapture.CaptureScreenshot` plus a JSON manifest. `tools/visual_capture_check.py` verifies PNG headers, dimensions, file sizes, manifests and the Player build record; `actions/upload-artifact` uploads the frames and logs. See [VISUAL_CAPTURE.md](VISUAL_CAPTURE.md).
+
+This is **not** a Game View screenshot, a Scene View render, a concept image, or the fixed-shot arithmetic job. If the self-hosted runner has no interactive graphics session, the Player launch or capture will fail and the job will upload its log; that failure must be reported as such. The gate cannot judge composition, legibility, material quality or whether the owner likes the result — those remain human review items.

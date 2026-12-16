@@ -1,75 +1,50 @@
-using System;
+using PostSchool.Ui.Design;
 using UnityEngine;
 
 namespace PostSchool.Ui
 {
     /// <summary>
-    /// Colours and material cues for the character sheet. The scheme follows the Disco Elysium
-    /// idiom as a style principle only — a near-black inked form, aged-ivory type, gold rules and
-    /// amber numerals — with no asset, lettering or layout taken from that game (see
-    /// docs/VISUAL_FIDELITY_PLAN.md). The five coloured-pencil accents still belong to the
-    /// attributes. Declared here rather than in Assets/Editor because that assembly is Editor-only;
-    /// see docs/CHARACTER_SHEET_UI.md.
+    /// Compatibility façade for the original character-sheet palette. Its colours are now design tokens
+    /// owned by <see cref="VisualIdentity"/>, so the front end, dossier, dialogue and pause menu cannot
+    /// drift into separate schemes. The public fields are kept because EditMode contrast tests and
+    /// older views read them by name.
     /// </summary>
     public static class CharacterSheetPalette
     {
-        /// <summary>Desk surface behind the pasted sheet: the deepest black in the scheme.</summary>
-        public static readonly Color Backdrop = Hex("0C0C08");
+        public static readonly Color Backdrop = VisualIdentity.Backdrop;
+        public static readonly Color Paper = VisualIdentity.Paper;
+        public static readonly Color PaperShade = VisualIdentity.PaperShade;
+        public static readonly Color PaperLift = VisualIdentity.PaperLift;
+        public static readonly Color Ink = VisualIdentity.Ink;
+        public static readonly Color Ochre = VisualIdentity.Ochre;
+        public static readonly Color Oxblood = VisualIdentity.Oxblood;
 
-        /// <summary>The sheet's form: a warm near-black, ink-stained paper.</summary>
-        public static readonly Color Paper = Hex("201E15");
+        public static readonly Color PencilOxblood = VisualIdentity.PencilOxblood;
+        public static readonly Color PencilIndigo = VisualIdentity.PencilIndigo;
+        public static readonly Color PencilBlack = VisualIdentity.PencilBlack;
+        public static readonly Color PencilOlive = VisualIdentity.PencilOlive;
+        public static readonly Color PencilOchre = VisualIdentity.PencilOchre;
 
-        /// <summary>A second, older sheet under the first one; also used for alternating rows.</summary>
-        public static readonly Color PaperShade = Hex("16150F");
-
-        /// <summary>Lifted paper for the selected row and the description card — one step off the form.</summary>
-        public static readonly Color PaperLift = Hex("2E2B1E");
-
-        /// <summary>Aged ivory: every printed word and rule on the dark form.</summary>
-        public static readonly Color Ink = Hex("EEE6D0");
-
-        /// <summary>The scheme's gold: rules of emphasis, the confirm button, amber numerals.</summary>
-        public static readonly Color Ochre = Hex("D99A2B");
-
-        /// <summary>Warm dark red: feedback line, thumbprint, the oxblood accents.</summary>
-        public static readonly Color Oxblood = Hex("8C3A30");
-
-        /// <summary>Coloured-pencil accents, one per attribute. Order follows CoreAttribute.
-        /// Lightened from their paper values so each stays visible on the dark form.</summary>
-        public static readonly Color PencilOxblood = Hex("9E453A");
-        public static readonly Color PencilIndigo = Hex("8B98C4");
-        public static readonly Color PencilBlack = Hex("5E5B50");
-        public static readonly Color PencilOlive = Hex("5F6B4A");
-        public static readonly Color PencilOchre = Hex("D99A2B");
-
-        /// <summary>Translucent tape used for the collage strips — the one pale element left.</summary>
-        public static readonly Color Tape = Hex("E9DFBF");
+        public static readonly Color Tape = VisualIdentity.Tape;
 
         public static Color WithAlpha(Color color, float alpha)
         {
-            color.a = Mathf.Clamp01(alpha);
-            return color;
+            return VisualIdentity.WithAlpha(color, alpha);
         }
 
-        /// <summary>Rec. 601 grey value, used by the readability tests instead of raw brightness.</summary>
         public static float Grey(Color color)
         {
-            return 0.299f * color.r + 0.587f * color.g + 0.114f * color.b;
+            return VisualIdentity.Grey(color);
         }
 
         public static Color Hex(string rgb)
         {
-            if (string.IsNullOrWhiteSpace(rgb) || !ColorUtility.TryParseHtmlString("#" + rgb, out Color color))
-            {
-                throw new ArgumentException($"'{rgb}' is not a 6-digit RGB hex value.", nameof(rgb));
-            }
-
-            return color;
+            return VisualIdentity.Hex(rgb);
         }
 
         public static string Html(Color color)
         {
-            return "#" + ColorUtility.ToHtmlStringRGB(color);
+            return VisualIdentity.Html(color);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -11,6 +12,7 @@ namespace PostSchool.Ui.Menu
     public sealed class PauseMenuView
     {
         private readonly GameObject _root;
+        private readonly UiPanelMotion _motion;
         private readonly Text _status;
         private readonly Text _returnLabel;
         private bool _returnArmed;
@@ -28,8 +30,13 @@ namespace PostSchool.Ui.Menu
             Image page = MenuWidgets.Panel(_root.transform, "Pause Page",
                 new Vector2(0.33f, 0.08f), new Vector2(0.67f, 0.92f),
                 MenuPalette.WithAlpha(MenuPalette.Paper, 0.97f));
+            _motion = DesignWidgets.AddMotion(_root);
             MenuWidgets.Rule(page.transform, "Oxblood Edge", new Vector2(0f, 0f), new Vector2(0.022f, 1f), MenuPalette.Oxblood);
             MenuWidgets.Rule(page.transform, "Top Rule", new Vector2(0.08f, 0.88f), new Vector2(0.94f, 0.886f), MenuPalette.Ochre);
+            DesignWidgets.AddFrame(page.transform, VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.75f), 0.006f);
+            DesignWidgets.Strip(page.transform, "Pause Collage Strip",
+                new Vector2(0.70f, 0.895f), new Vector2(0.93f, 0.925f),
+                VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.64f), 3f);
             MenuWidgets.Label(page.transform, "Heading",
                 new Vector2(0.09f, 0.77f), new Vector2(0.93f, 0.87f),
                 "暂 停", 40, MenuPalette.Ink, TextAnchor.MiddleCenter, serif: true);
@@ -72,11 +79,13 @@ namespace PostSchool.Ui.Menu
 
         public void Show(bool visible)
         {
+            bool wasVisible = _root.activeSelf;
             _root.SetActive(visible);
             if (visible)
             {
                 DisarmReturn();
                 _status.text = "Esc 返回教室 · 未保存的进度不会自动写入";
+                if (!wasVisible && _motion != null) _motion.PlayIntro();
             }
         }
 

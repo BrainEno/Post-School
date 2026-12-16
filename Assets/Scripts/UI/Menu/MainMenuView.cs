@@ -1,4 +1,5 @@
 using System;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,6 +13,7 @@ namespace PostSchool.Ui.Menu
     public sealed class MainMenuView
     {
         private readonly GameObject _root;
+        private readonly UiPanelMotion _motion;
         private readonly RawImage _backdrop;
         private readonly Button _continueButton;
         private readonly Text _continueLabel;
@@ -36,12 +38,30 @@ namespace PostSchool.Ui.Menu
             _backdrop = MenuWidgets.Backdrop(_root.transform, "Painted Classroom", backdrop);
             MenuWidgets.Panel(_root.transform, "Ink Wash", Vector2.zero, Vector2.one,
                 MenuPalette.WithAlpha(MenuPalette.Backdrop, 0.42f));
+            _motion = DesignWidgets.AddMotion(_root);
+            DesignWidgets.AddFrame(_root.transform, VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.24f), 0.0025f);
+
+            // Two pasted strips and a marginal index give the title screen its own collage silhouette.
+            // They are composition, not imported art, and never take pointer input.
+            DesignWidgets.Strip(_root.transform, "Composition Strip A",
+                new Vector2(0.425f, 0.835f), new Vector2(0.565f, 0.865f),
+                VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.76f), -4f);
+            DesignWidgets.Strip(_root.transform, "Composition Strip B",
+                new Vector2(0.435f, 0.105f), new Vector2(0.55f, 0.128f),
+                VisualIdentity.WithAlpha(VisualIdentity.Oxblood, 0.82f), 3f);
+            MenuWidgets.Label(_root.transform, "Margin Index",
+                new Vector2(0.958f, 0.14f), new Vector2(0.992f, 0.86f),
+                "视觉档案\n01\n放学以后", 14, VisualIdentity.DimInk, TextAnchor.MiddleCenter);
 
             Image left = MenuWidgets.Panel(_root.transform, "Menu Column",
                 new Vector2(0.045f, 0.06f), new Vector2(0.39f, 0.94f),
                 MenuPalette.WithAlpha(MenuPalette.PaperShade, 0.93f));
             MenuWidgets.Rule(left.transform, "Oxblood Edge", new Vector2(0f, 0f), new Vector2(0.016f, 1f), MenuPalette.Oxblood);
             MenuWidgets.Rule(left.transform, "Title Rule", new Vector2(0.08f, 0.84f), new Vector2(0.94f, 0.846f), MenuPalette.Ochre);
+            DesignWidgets.AddFrame(left.transform, VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.55f), 0.004f);
+            MenuWidgets.Label(left.transform, "Title Overline",
+                new Vector2(0.08f, 0.976f), new Vector2(0.94f, 0.996f),
+                "原创文学 RPG  /  VISUAL DOSSIER 01", 12, VisualIdentity.Ochre, TextAnchor.MiddleLeft);
 
             MenuWidgets.Label(left.transform, "Game Title",
                 new Vector2(0.08f, 0.855f), new Vector2(0.96f, 0.975f),
@@ -84,6 +104,13 @@ namespace PostSchool.Ui.Menu
                 MenuPalette.WithAlpha(MenuPalette.Paper, 0.91f));
             MenuWidgets.Rule(card.transform, "Card Top Rule", new Vector2(0.06f, 0.91f), new Vector2(0.94f, 0.917f), MenuPalette.Ochre);
             MenuWidgets.Rule(card.transform, "Card Left Rule", new Vector2(0.06f, 0.10f), new Vector2(0.064f, 0.91f), MenuPalette.Rule);
+            DesignWidgets.AddFrame(card.transform, VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.8f), 0.004f);
+            DesignWidgets.Strip(card.transform, "Register Tape",
+                new Vector2(0.40f, 0.925f), new Vector2(0.62f, 0.965f),
+                VisualIdentity.WithAlpha(VisualIdentity.Tape, 0.52f), -2f);
+            MenuWidgets.Label(card.transform, "Register Index",
+                new Vector2(0.74f, 0.80f), new Vector2(0.92f, 0.89f),
+                "01 / 03", 16, VisualIdentity.Ochre, TextAnchor.MiddleRight);
             MenuWidgets.Label(card.transform, "Register Heading",
                 new Vector2(0.10f, 0.80f), new Vector2(0.93f, 0.90f),
                 "课 室 登 记 簿", 30, MenuPalette.Ink, TextAnchor.MiddleLeft, serif: true);
@@ -119,7 +146,9 @@ namespace PostSchool.Ui.Menu
 
         public void Show(bool visible)
         {
+            bool wasVisible = _root.activeSelf;
             _root.SetActive(visible);
+            if (visible && !wasVisible && _motion != null) _motion.PlayIntro();
         }
 
         public void SetNotice(string message)

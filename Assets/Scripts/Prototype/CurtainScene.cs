@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using PostSchool.Character;
 using PostSchool.Interaction;
+using PostSchool.Ui.Design;
 using PostSchool.World;
 using UnityEngine;
 using UnityEngine.UI;
@@ -122,18 +123,21 @@ namespace PostSchool.Prototype
                 "Curtain Scene Panel",
                 new Vector2(0.03f, 0.16f),
                 new Vector2(0.60f, 0.86f),
-                new Color(0.055f, 0.05f, 0.06f, 0.96f));
+                VisualIdentity.WithAlpha(VisualIdentity.Backdrop, 0.965f));
             _panel = background.gameObject;
+            DesignWidgets.AddMotion(_panel);
+            DesignWidgets.AddFrame(_panel.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.62f), 0.006f);
 
             _title = PrototypeUiFactory.CreateText(_panel.transform, "Curtain Title",
-                new Vector2(0.05f, 0.86f), new Vector2(0.95f, 0.97f), "幕布", 26, new Color(0.95f, 0.9f, 0.82f, 1f));
+                new Vector2(0.05f, 0.86f), new Vector2(0.95f, 0.97f), "幕布", 26, VisualIdentity.Ink);
 
             _body = PrototypeUiFactory.CreateText(_panel.transform, "Curtain Body",
-                new Vector2(0.05f, 0.52f), new Vector2(0.95f, 0.84f), string.Empty, 19, new Color(0.9f, 0.88f, 0.84f, 1f));
+                new Vector2(0.05f, 0.52f), new Vector2(0.95f, 0.84f), string.Empty, 19, VisualIdentity.MutedInk);
             _body.alignment = TextAnchor.UpperLeft;
 
             _status = PrototypeUiFactory.CreateText(_panel.transform, "Curtain Status",
-                new Vector2(0.05f, 0.44f), new Vector2(0.95f, 0.51f), string.Empty, 17, new Color(0.98f, 0.8f, 0.45f, 1f));
+                new Vector2(0.05f, 0.44f), new Vector2(0.95f, 0.51f), string.Empty, 17, VisualIdentity.AttributeCheck);
 
             _buttons = new Button[Choices.Length];
             for (int i = 0; i < Choices.Length; i++)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PostSchool.Character;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -87,8 +88,8 @@ namespace PostSchool.Ui
         private Button _confirmButton;
         private Button _revertButton;
 
-        private static readonly Color SelectedRowColor = new Color(0.86f, 0.72f, 0.45f, 1f);
-        private static readonly Color SelectedTabColor = new Color(0.85f, 0.64f, 0.27f, 1f);
+        private static readonly Color SelectedRowColor = VisualIdentity.Ochre;
+        private static readonly Color SelectedTabColor = VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.92f);
 
         public bool IsVisible => _overlay != null && _overlay.gameObject.activeSelf;
 
@@ -434,12 +435,15 @@ namespace PostSchool.Ui
 
         private void BuildPanel(Transform canvas)
         {
-            _overlay = SheetWidgets.CreateOverlay(canvas, "Character Dossier Overlay", new Color(0.05f, 0.05f, 0.04f, 0.62f), Rect.MinMaxRect(0f, 0f, 1f, 1f));
+            _overlay = SheetWidgets.CreateOverlay(canvas, "Character Dossier Overlay",
+                VisualIdentity.WithAlpha(VisualIdentity.Backdrop, 0.72f), Rect.MinMaxRect(0f, 0f, 1f, 1f));
             _overlay.raycastTarget = true;
+            DesignWidgets.AddMotion(_overlay.gameObject);
 
             Image paper = SheetWidgets.CreateOverlay(_overlay.transform, "Dossier Paper", CharacterSheetPalette.Paper, Rect.MinMaxRect(0.05f, 0.05f, 0.95f, 0.95f));
             paper.raycastTarget = true;
             _paper = paper.transform;
+            DesignWidgets.AddFrame(_paper, VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.72f), 0.003f);
 
             BuildHeader();
             BuildCharacterColumn();
@@ -457,7 +461,7 @@ namespace PostSchool.Ui
                 15, CharacterSheetPalette.PencilIndigo);
             SheetWidgets.CreateButton(_paper, "Dossier Close", Rect.MinMaxRect(0.85f, 0.912f, 0.97f, 0.972f),
                 "关闭", Close, 18, CharacterSheetPalette.PencilOxblood);
-            SheetWidgets.CreateOverlay(_paper, "Header Rule", new Color(0.10f, 0.10f, 0.09f, 0.75f), Rect.MinMaxRect(0.03f, 0.862f, 0.97f, 0.866f));
+            SheetWidgets.CreateOverlay(_paper, "Header Rule", VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.75f), Rect.MinMaxRect(0.03f, 0.862f, 0.97f, 0.866f));
         }
 
         private void BuildCharacterColumn()
@@ -498,7 +502,7 @@ namespace PostSchool.Ui
                 string.Empty, 24, CharacterSheetPalette.Ink, TextAnchor.MiddleLeft, serif: true);
             _attributeVoice = SheetWidgets.CreateText(_paper, "Skill Voice", Rect.MinMaxRect(MiddleColumnLeft, 0.735f, MiddleColumnRight, 0.79f),
                 string.Empty, 18, CharacterSheetPalette.PencilIndigo);
-            SheetWidgets.CreateOverlay(_paper, "Skill Rule", new Color(0.10f, 0.10f, 0.09f, 0.40f), Rect.MinMaxRect(MiddleColumnLeft, 0.729f, MiddleColumnRight, 0.733f));
+            SheetWidgets.CreateOverlay(_paper, "Skill Rule", VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.40f), Rect.MinMaxRect(MiddleColumnLeft, 0.729f, MiddleColumnRight, 0.733f));
 
             for (int i = 0; i < _rows.Length; i++)
             {
@@ -561,12 +565,12 @@ namespace PostSchool.Ui
             _detailChecks = SheetWidgets.CreateText(_paper, "Detail Checks", Rect.MinMaxRect(RightColumnLeft, 0.25f, RightColumnRight, 0.445f),
                 string.Empty, 17, CharacterSheetPalette.Ink, TextAnchor.UpperLeft);
             SheetWidgets.CreateText(_paper, "Detail Notice", Rect.MinMaxRect(RightColumnLeft, 0.185f, RightColumnRight, 0.23f),
-                "※ 技能说明与检定文字为占位，待作者审定。", 14, new Color(0.10f, 0.10f, 0.09f, 0.7f));
+                "※ 技能说明与检定文字为占位，待作者审定。", 14, VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.7f));
         }
 
         private void BuildFooter()
         {
-            SheetWidgets.CreateOverlay(_paper, "Footer Rule", new Color(0.10f, 0.10f, 0.09f, 0.75f), Rect.MinMaxRect(0.03f, 0.163f, 0.97f, 0.167f));
+            SheetWidgets.CreateOverlay(_paper, "Footer Rule", VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.75f), Rect.MinMaxRect(0.03f, 0.163f, 0.97f, 0.167f));
             _budget = SheetWidgets.CreateText(_paper, "Budget", Rect.MinMaxRect(0.03f, 0.102f, 0.60f, 0.155f),
                 string.Empty, 20, CharacterSheetPalette.Ink, TextAnchor.MiddleLeft, serif: true);
             _feedback = SheetWidgets.CreateText(_paper, "Feedback", Rect.MinMaxRect(0.03f, 0.04f, 0.62f, 0.10f),

@@ -1,4 +1,5 @@
 using System;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,6 +13,7 @@ namespace PostSchool.Ui.Menu
     public sealed class SettingsView
     {
         private readonly GameObject _root;
+        private readonly UiPanelMotion _motion;
         private readonly Text _fontValue;
         private readonly Text _volumeValue;
         private readonly Text _qualityValue;
@@ -28,11 +30,16 @@ namespace PostSchool.Ui.Menu
         {
             _root = MenuWidgets.Panel(canvas, "Settings", Vector2.zero, Vector2.one,
                 MenuPalette.WithAlpha(MenuPalette.Backdrop, 0.93f), raycastTarget: true).gameObject;
+            _motion = DesignWidgets.AddMotion(_root);
             Image page = MenuWidgets.Panel(_root.transform, "Settings Page",
                 new Vector2(0.20f, 0.07f), new Vector2(0.80f, 0.93f),
                 MenuPalette.WithAlpha(MenuPalette.Paper, 0.98f));
             MenuWidgets.Rule(page.transform, "Top Rule", new Vector2(0.05f, 0.90f), new Vector2(0.95f, 0.906f), MenuPalette.Ochre);
             MenuWidgets.Rule(page.transform, "Left Rule", new Vector2(0.05f, 0.09f), new Vector2(0.053f, 0.90f), MenuPalette.Rule);
+            DesignWidgets.AddFrame(page.transform, VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.75f), 0.004f);
+            DesignWidgets.Strip(page.transform, "Settings Collage Strip",
+                new Vector2(0.76f, 0.915f), new Vector2(0.94f, 0.945f),
+                VisualIdentity.WithAlpha(VisualIdentity.Oxblood, 0.72f), -2f);
             MenuWidgets.Label(page.transform, "Heading",
                 new Vector2(0.08f, 0.80f), new Vector2(0.72f, 0.89f),
                 "设置", 36, MenuPalette.Ink, TextAnchor.MiddleLeft, serif: true);
@@ -71,8 +78,13 @@ namespace PostSchool.Ui.Menu
 
         public void Show(bool visible)
         {
+            bool wasVisible = _root.activeSelf;
             _root.SetActive(visible);
-            if (visible) RefreshFromCurrent();
+            if (visible)
+            {
+                RefreshFromCurrent();
+                if (!wasVisible && _motion != null) _motion.PlayIntro();
+            }
         }
 
         public void Close()

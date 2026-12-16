@@ -36,10 +36,11 @@ sysinfo.txt
 Thumbs.db
 Desktop.ini
 
-# Local build output
+# Local build output and real-Player capture artifacts
 /Build/
 /Builds/
 /Artifacts/
+/VisualCaptures/
 
 # Keep Packages/manifest.json, Packages/packages-lock.json,
 # ProjectSettings/, Assets/, and all .meta files under version control.

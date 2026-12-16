@@ -1,0 +1,74 @@
+# Post-School 视觉身份与可玩垂直切片：持续开发记录
+
+> 本文件是跨阶段上下文，不替代最终 PR/报告。每完成一个阶段或一次重要验证，立即更新「当前状态」「已完成」「未完成」「技术决策」「验证结果」「下一阶段」。
+
+最后更新：2026-12-14（UTC）
+分支：`arena/e43559bc-post-school`（active）
+基线：`main` / `origin/main` = `25c3c2e`；本轮从该提交开始。
+Unity：`6000.3.29f1` / URP，固定不升级。
+
+## 当前状态
+
+阶段一审计与阶段二～五的主要代码实施已完成，正在做离线全量回归、文档同步、提交/推送/PR，并等待 Windows 自托管 Unity CI 证明编译、EditMode/PlayMode 和真实 Player 捕获。已写阶段一中文审计报告、持续开发记录、统一 Design System、前端/档案/对话/暂停视觉增量、教室三材质家族与灯光、垂直切片 PlayMode 测试、真实 Player 捕获驱动与 CI 作业。**尚未获得本轮 CI 结果，也尚未有业主目视验收；不能声称截图已经通过人工审查。**
+
+## 已完成
+
+- [x] 读完全部 9 份必读文档。
+- [x] 检查当前 `main`、最近 20 次提交、开放 Issue #3/#10/#48/#49/#50、PR #51、已合并 UI PR 列表、Where Is School PR #196/#200 正文与变更文件名。
+- [x] 盘点 `Assets/Scenes`、`Assets/Scripts`、`Assets/Art`、`Assets/Resources`、`Assets/Tests` 及 UI 工厂、调色板、字体、相机、材质、测试位置。
+- [x] 形成 `docs/VISUAL_IDENTITY_AUDIT.md`：含问题、代码位置、复用方案、优先级、预计范围和验证边界。
+- [x] 阶段二：`Assets/Scripts/UI/Design/` 新增 `VisualIdentity`、`DesignWidgets`、`DesignButtonState`、`UiPanelMotion`；`CharacterSheetPalette` / `MenuPalette` 改为委托别名；`MenuWidgets` / `SheetWidgets` / `PrototypeUiFactory` 共用令牌、字体装饰和按钮状态。
+- [x] 阶段二：主菜单、设置、暂停、记录位、加载页、角色档案、成长档案、对白、幕布、HUD 提示增量接入统一硬边框、拼贴纸条、焦点态、入场动效与共享颜色；保留所有原公共 API、按钮名和 PlayMode 查找路径。
+- [x] 阶段三：`SurfaceRole` 新增 7 个运行时材质角色；`WorldSurfaceLibrary` 按三家族生成 128² 确定性值图，保持已提交 PNG sheet 绑定表不变；`ClassroomComposition` 在现有 24 座教室上叠加硬边色块、印刷纸、混凝土基准线和墨线；`CinematicLightingRig` 统一主光、窗光、黑板焦点、人物轮廓与环境雾。
+- [x] 阶段三：新增 `tools/visual_identity_check.py` 与 3 个 CI 回归，防止 UI 工厂退回硬编码颜色/合成粗体，或新材质角色漏接工厂/分类；注册到 `static-checks`。
+- [x] 阶段四/五：新增 `Assets/Tests/PlayMode/VerticalSliceFlowTests.cs`，一条真实链路覆盖 Boot→记录位→档案确认→Q 序章→想象场景→保存→读取，另有同一作者检定在 Imagination 1 / 5 两种配置下进入不同分支；`Assets/Tests/EditMode/VisualIdentityDesignSystemTests.cs` 覆盖调色板别名、五属性色、单字重、按钮状态、三材质家族和运行时值图。
+- [x] 阶段六：新增 `VisualCaptureDriver`、`VisualCaptureBuilder`、`tools/visual_capture_check.py` 与 4 个回归；`.github/workflows/unity-ci.yml` 新增 `visual-capture` 作业，构建 Windows Player 并在 1920×1080 / 1600×900 / 1280×720 捕获 11 个关键阶段 + 6 张连续开场帧；上传 PNG、清单、Player log 与构建日志。
+- [x] 文档：`docs/VISUAL_CAPTURE.md`、审计报告、本记录、`docs/ASSET_PROVENANCE.md` 新增来源与未清权状态；`.gitignore` 排除 `/VisualCaptures/`。
+
+## 未完成
+
+- [ ] 推送本轮提交、创建中文 PR，并取得 `static-checks` / EditMode / PlayMode / `visual-capture` 的实际 CI 结果。
+- [ ] 若 CI 编译或捕获失败，按日志修复并重新推送；不得把离线门说成 Unity 编译或真实画面通过。
+- [ ] 业主在上传的真实 Player PNG 上目视验收主菜单、档案、教室、Q 对白、检定、暂停；确认或退回视觉方向。
+- [ ] 若自托管 runner 无法启动图形 Player，明确记录失败原因与未验收项；不能用概念图、Scene View 或 `fixed_shot_check.py` 冒充。
+- [ ] IK 仍按既有审计保持「未实现」；只有在真实脚掌/接触失败证据出现时才评估 Animation Rigging。
+- [ ] 最终中文报告与 PR 合并由业主决定；本轮不自行合并。
+
+## 技术决策（已定）
+
+1. 保留 `PostSchool_Boot` 第一、`PostSchool_Prototype` 第二及场景名称；不破坏既有 PlayMode 查找。
+2. 不重建已有前端、属性、对话、存档、角色系统；采用增量委托/别名统一视觉参数，保护既有公共 API 和测试 GameObject 名称。
+3. `VisualIdentity` 为集中设计令牌；`ClassroomArtPalette` 继续保留 `Hex("RRGGBB")` 常量供 `texture_forge.py --audit` 解析，避免破坏程序化纸面契约。
+4. 教室材质用现有 URP/Lit 与运行时确定性程序纹理，不引入外部资产、不升级 Unity、不替换管线；`tools/texture_forge.py` 的 committed sheet 表未改动。
+5. 作者正式对白/叙述不改；新增界面占位文案明确标注；捕获驱动只驱动真实按钮和对白，不写假剧情 flag。
+6. 真实画面必须来自 Unity Game View 或运行中的 Player；本轮选择 Windows Standalone Player + `ScreenCapture`，三分辨率、来源清单、连续帧和日志齐全。离线几何门、Scene View、概念图、Figma 均不计入。
+7. 存档不含对白节点/历史/位置/UI 设置；垂直切片读档验收只覆盖角色与故事状态恢复，不能虚报「恢复到同一句对白」。
+8. 单字重 Noto Sans SC 不能用 `<b>`；视觉层级由字号、字距、留白、颜色、硬边规则承担。
+9. PR 中文、commit 英文 conventional，目标 `main`，不直接推 main，不自行合并。
+
+## 验证结果（本轮离线）
+
+- `git diff --cached --check`：PASS（先修掉两份新文档的行尾空格）。
+- `tools/check_unity_project.py --check`：PASS，`645 tracked files / 479 under Assets/`（含新 `.meta`）。
+- tree-sitter C# 语法：`parsed 123 C# files; syntax failures 0`。
+- `python3 -m unittest discover -s tests/ci -p 'test_*.py' -q`：`Ran 349 tests ... OK (skipped=1)`（含新增 3 个 visual-identity 与 4 个 visual-capture 回归）。
+- `tools/visual_identity_check.py`：PASS，5 项 0 problem。
+- `tools/dialogue_panel_check.py`：`panel gate: 6 checks, 0 failing`。
+- `tools/font_provenance_check.py`：`font gate: 7 checks, 0 failing`。
+- `tools/texture_forge.py --audit`：PASS，12 rows，committed sheets 与角色 atlas 契约未变。
+- `tools/fixed_shot_check.py --height 1080 / 900 / 720`：三分辨率均 PASS；这仍是几何算术，不是截图。
+- `python3 -m py_compile` 新工具/测试：PASS；`yaml.safe_load(.github/workflows/unity-ci.yml)`：PASS，5 个作业 `static-checks, editmode-tests, playmode-tests, screenshot-verification, visual-capture`。
+- 本机未发现 Unity Editor / Player / Blender / Computer Use；上述均为离线检查，未运行 Unity 编译、EditMode、PlayMode 或真实 Player。
+
+## 问题与风险
+
+- 自托管 Windows Unity 是否能以图形模式构建/运行 Player 并回传截图尚未验证；`visual-capture` 作业会实际证明或如实失败。若 runner 无交互桌面/GPU，Player 启动或 `ScreenCapture` 可能失败。
+- `GamePreferences.Apply()` 在 Editor 中刻意不改动 Game View 尺寸；本轮捕获改用 Player 命令行 `-screen-width/-screen-height` 与驱动 `Screen.SetResolution`，不触碰 Editor Game View。
+- `VisualCaptureDriver` 用反射读取当前对白节点以找属性检定答案；这是捕获专用读取，不改变作者脚本或检定规则。若 `DialoguePresenter._runner` 字段重命名，捕获会失败并上传日志。
+- `tools/visual_capture_check.py` 只验证真实 PNG 的来源、尺寸、清单和阶段完整性；不能自动判断美观、遮挡、缺字或最终构图，仍需业主目视。
+- 统一灯光使用 3 个标准 URP 点/聚光加原有方向光；未使用 Bloom/Vignette/Chromatic Aberration。具体强度、色温与阴影方向仍待 Player 画面审阅。
+- 新运行时材质值图不写入仓库；`texture_forge.py --audit` 继续只管已提交 PNG，三家族由 `visual_identity_check.py` 与 EditMode 测试守。
+
+## 下一阶段
+
+提交并推送到 `arena/e43559bc-post-school`，创建中文 PR；检查 CI 四个既有作业 + 新 `visual-capture` 作业。若编译错误或捕获失败，依据 CI 日志修复并重新推送；CI 全绿后把真实 PNG artifact 链接写入最终报告，明确「已自动验证来源/分辨率，待业主目视验收」。若捕获作业因环境失败，保留失败证据并在最终报告中列为未完成，不伪造截图。

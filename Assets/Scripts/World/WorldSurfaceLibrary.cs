@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PostSchool.Character;
+using PostSchool.Ui.Design;
 using UnityEngine;
 
 namespace PostSchool.World
@@ -31,6 +32,12 @@ namespace PostSchool.World
 
         // Every material ever created, including one-off character materials; Dispose must free them all.
         private readonly List<Material> _created = new List<Material>();
+
+        // Three runtime-forged, deterministic material families. They are code-generated, not imported:
+        // the same URP/Lit material receives a value-only texture so the palette still owns hue.
+        private readonly Dictionary<VisualIdentity.MaterialFamily, Texture2D> _familyTextures =
+            new Dictionary<VisualIdentity.MaterialFamily, Texture2D>();
+        private readonly List<Texture2D> _createdTextures = new List<Texture2D>();
         private readonly Shader _shader;
 
         public WorldSurfaceLibrary()
@@ -80,11 +87,22 @@ namespace PostSchool.World
                 case SurfaceRole.LaundryWarm: color = ClassroomArtPalette.LaundryWarm; smoothness = 0.02f; break;
                 case SurfaceRole.Curtain: color = ClassroomArtPalette.Curtain; smoothness = 0.02f; break;
                 case SurfaceRole.CurtainFold: color = ClassroomArtPalette.CurtainFold; smoothness = 0.02f; break;
+
+                // The three reusable composition families. Existing roles keep their committed
+                // sheet/flat contract; these new roles receive a deterministic runtime value map.
+                case SurfaceRole.PrintedSheet: color = ClassroomArtPalette.Paper; smoothness = 0.02f; break;
+                case SurfaceRole.PaintedInk: color = ClassroomArtPalette.Ink; smoothness = 0.06f; break;
+                case SurfaceRole.ConcreteCast: color = ClassroomArtPalette.Floor; smoothness = 0.14f; break;
+                case SurfaceRole.RosePlane: color = ClassroomArtPalette.AccentRose; smoothness = 0.03f; break;
+                case SurfaceRole.OchrePlane: color = ClassroomArtPalette.AccentOchre; smoothness = 0.03f; break;
+                case SurfaceRole.BluePlane: color = ClassroomArtPalette.AccentBlue; smoothness = 0.03f; break;
+                case SurfaceRole.SagePlane: color = ClassroomArtPalette.AccentSage; smoothness = 0.03f; break;
                 default: throw new ArgumentOutOfRangeException(nameof(role), role, "Unknown surface role.");
             }
 
             Material material = Create("Surface " + role, color, smoothness, 0f);
             TryBindSheet(material, role);
+            TryBindFamilyTexture(material, role);
             _surfaces[role] = material;
             return material;
         }
@@ -247,6 +265,111 @@ namespace PostSchool.World
             return false;
         }
 
+        /// <summary>The design system's family for a runtime surface role.</summary>
+        public VisualIdentity.MaterialFamily FamilyFor(SurfaceRole role)
+        {
+            return VisualIdentity.FamilyFor(role);
+        }
+
+        /// <summary>
+        /// Lazily forges one deterministic value map per material family. No PNG, shader graph or
+        /// external asset is required: the palette remains the material's base colour, and the texture
+        /// carries only hard-edged print, ink or concrete value marks.
+        /// </summary>
+        public Texture2D FamilyTexture(VisualIdentity.MaterialFamily family)
+        {
+            if (_familyTextures.TryGetValue(family, out Texture2D cached) && cached != null) return cached;
+            Texture2D texture = ForgeFamilyTexture(family);
+            _familyTextures[family] = texture;
+            _createdTextures.Add(texture);
+            return texture;
+        }
+
+        private bool TryBindFamilyTexture(Material material, SurfaceRole role)
+        {
+            switch (role)
+            {
+                case SurfaceRole.PrintedSheet:
+                case SurfaceRole.PaintedInk:
+                case SurfaceRole.ConcreteCast:
+                case SurfaceRole.RosePlane:
+                case SurfaceRole.OchrePlane:
+                case SurfaceRole.BluePlane:
+                case SurfaceRole.SagePlane:
+                    break;
+                default:
+                    return false;
+            }
+
+            return BindBaseMap(material, FamilyTexture(VisualIdentity.FamilyFor(role)));
+        }
+
+        private static Texture2D ForgeFamilyTexture(VisualIdentity.MaterialFamily family)
+        {
+            const int size = 128;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+            {
+                name = "Runtime " + family + " Value Map",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+            };
+
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float value;
+                    switch (family)
+                    {
+                        case VisualIdentity.MaterialFamily.PrintedPaper:
+                            value = x % 16 == 0 || y % 16 == 0 ? 0.72f : 0.98f;
+                            if (x % 32 == 3 || y % 32 == 3) value = 0.86f;
+                            if (y == 6 || y == size - 7) value = 0.60f;
+                            value *= 0.985f + Hash01(x / 8, y / 8, 11) * 0.015f;
+                            break;
+
+                        case VisualIdentity.MaterialFamily.PaintedInk:
+                            bool hatch = (x + y / 3) % 18 == 0;
+                            bool block = (y > size * 0.18f && y < size * 0.225f)
+                                || (x > size * 0.74f && x < size * 0.775f);
+                            value = hatch || block ? 0.42f : 0.98f;
+                            if ((x + y) % 31 == 0) value = 0.68f;
+                            value *= 0.97f + Hash01(x, y, 29) * 0.03f;
+                            break;
+
+                        case VisualIdentity.MaterialFamily.ConcreteSolid:
+                            value = 0.92f + Hash01(x, y, 37) * 0.08f;
+                            if (y % 32 == 0) value = 0.72f;
+                            if (x % 48 == 0 && y % 32 < 4) value = 0.58f;
+                            break;
+
+                        default:
+                            value = 1f;
+                            break;
+                    }
+
+                    pixels[y * size + x] = new Color(value, value, value, 1f);
+                }
+            }
+
+            texture.SetPixels(pixels);
+            texture.Apply(true, false);
+            return texture;
+        }
+
+        private static float Hash01(int x, int y, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
+                h ^= h >> 13;
+                h *= 1274126177u;
+                h ^= h >> 16;
+                return (h & 0x00ffffffu) / 16777215f;
+            }
+        }
+
         private Material Create(string name, Color color, float smoothness, float emission)
         {
             Material material = new Material(_shader) { name = name };
@@ -271,7 +394,14 @@ namespace PostSchool.World
                 if (material != null) DestroyMaterial(material);
             }
 
+            foreach (Texture2D texture in _createdTextures)
+            {
+                if (texture != null) DestroyTexture(texture);
+            }
+
             _created.Clear();
+            _createdTextures.Clear();
+            _familyTextures.Clear();
             _surfaces.Clear();
             _glows.Clear();
             _glowStrength.Clear();
@@ -281,6 +411,12 @@ namespace PostSchool.World
         {
             if (Application.isPlaying) UnityEngine.Object.Destroy(material);
             else UnityEngine.Object.DestroyImmediate(material);
+        }
+
+        private static void DestroyTexture(Texture2D texture)
+        {
+            if (Application.isPlaying) UnityEngine.Object.Destroy(texture);
+            else UnityEngine.Object.DestroyImmediate(texture);
         }
     }
 }
