@@ -370,7 +370,8 @@ namespace PostSchool.VisualCapture
                 frames = new List<CaptureRecord>(_frames),
             };
             string path = Path.Combine(_directory, "capture_manifest_" + _label + ".json");
-            File.WriteAllText(path, JsonUtility.ToJson(manifest, true), System.Text.Encoding.UTF8);
+            // Encoding.UTF8 emits a BOM on Windows; the offline gate reads strict UTF-8 JSON.
+            File.WriteAllText(path, JsonUtility.ToJson(manifest, true), new System.Text.UTF8Encoding(false));
         }
 
         private void Fail(string message)

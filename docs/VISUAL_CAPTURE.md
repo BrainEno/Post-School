@@ -74,6 +74,8 @@
 
 第四轮 CI 则证明修复后的 Player 已能真实渲染并写 PNG：1920×1080 的前 13 个阶段成功上传。剩下的失败在捕获驱动本身——Q 序章结束后想象脚本从 9 句 line 节点开始，驱动原先只等待 `IsAwaitingChoice`，没有调用真实「继续阅读」按钮，于是超时并误报「没有属性检定答案」。现在 `AdvanceToChoice()` 会调用真实 `DialoguePresenter.AdvanceOrClose()` 逐句推进到第一个 choice 后再截图；`tests/ci/test_visual_capture_driver.py` 同时守住作者脚本的 line 前置结构与驱动调用顺序。
 
+第五轮 CI 三个分辨率的 17 个阶段全部捕获成功，59 个文件 / 10.4 MB 的 artifact 已上传，但 `visual_capture_check.py` 因 `capture_manifest_*.json` 带 UTF-8 BOM 而失败：驱动用 `Encoding.UTF8` 在 Windows 写出带 BOM 的 JSON，离线门原本按严格 `utf-8` 读取。现在驱动改用 `new System.Text.UTF8Encoding(false)` 写无 BOM JSON，离线门也用 `utf-8-sig` 兼容 BOM；`tests/ci/test_visual_capture_check.py` 增加 BOM manifest 通过用例，`tests/ci/test_visual_capture_driver.py` 增加无 BOM 写入回归。BOM 不是画面缺陷，也不改变 PNG 来源或分辨率。
+
 ## 5. 本地复现（Windows）
 
 ```powershell

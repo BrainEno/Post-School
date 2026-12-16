@@ -32,6 +32,15 @@ class VisualCaptureDriverTests(unittest.TestCase):
         checked = text.index("int checkedIndex = CheckedChoiceIndex(presenter);")
         self.assertLess(call, checked, "the choice must be reached before reading its answers")
 
+    def test_manifest_is_written_without_utf8_bom(self):
+        text = DRIVER.read_text(encoding="utf-8")
+        self.assertIn("new System.Text.UTF8Encoding(false)", text)
+        self.assertNotIn(
+            "File.WriteAllText(path, JsonUtility.ToJson(manifest, true), System.Text.Encoding.UTF8)",
+            text,
+            "Encoding.UTF8 emits a BOM that the strict JSON gate rejects",
+        )
+
     def test_authored_imagination_script_still_opens_with_lines(self):
         import json
 

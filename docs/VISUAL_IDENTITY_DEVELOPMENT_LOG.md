@@ -9,7 +9,7 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 当前状态
 
-阶段一审计与阶段二～五的主要代码实施已完成；已创建中文 PR #52。首轮 EditMode 单测、第二轮 `-executeMethod` FQN、第三轮 Player 内 URP/Lit shader 被剥离的问题已依次修复；第四轮 CI 首次由 Windows Player 产出真实 PNG（1920×1080 的 13 个阶段，artifact 共 17 个文件 / 2,494,798 bytes），但捕获在想象场景开场卡住：驱动只等待 `IsAwaitingChoice`，没有按真实「继续阅读」按钮走完作者脚本的 9 句 line 前置对白，最终超时。已改 `VisualCaptureDriver.AdvanceToChoice()` 驱动真实 `AdvanceOrClose()`，并新增 2 个离线回归；等待第五轮 CI 完成三分辨率全阶段捕获。已写阶段一中文审计报告、持续开发记录、统一 Design System、前端/档案/对话/暂停视觉增量、教室三材质家族与灯光、垂直切片 PlayMode 测试、真实 Player 捕获驱动与 CI 作业。**已有真实 Player PNG，但尚未取得三分辨率完整集合，也尚未有业主目视验收；不能声称截图已经通过人工审查。**
+阶段一审计与阶段二～五的主要代码实施已完成；已创建中文 PR #52。首轮 EditMode 单测、第二轮 `-executeMethod` FQN、第三轮 Player 内 URP/Lit shader 被剥离、第四轮想象场景前置对白未推进的问题已依次修复；第五轮 CI 三个分辨率均完成真实 Player 捕获，artifact 共 59 个文件 / 10,439,805 bytes（51 张 PNG + 3 份清单 + 日志），但 `visual_capture_check.py` 因 Windows 写出带 UTF-8 BOM 的 manifest 而拒绝，Verify 步骤失败。已把驱动改为 `UTF8Encoding(false)` 写无 BOM JSON，并让离线门用 `utf-8-sig` 兼容 BOM，新增 2 个回归；等待第六轮 CI 让五作业全绿。已写阶段一中文审计报告、持续开发记录、统一 Design System、前端/档案/对话/暂停视觉增量、教室三材质家族与灯光、垂直切片 PlayMode 测试、真实 Player 捕获驱动与 CI 作业。**三分辨率真实 Player PNG 集合已产出，但尚未通过 CI 产物门，也尚未有业主目视验收；不能声称截图已经通过人工审查。**
 
 ## 已完成
 
@@ -27,8 +27,8 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 未完成
 
-- [ ] 推送修复并等待第五轮 `static-checks` / EditMode / PlayMode / `visual-capture` 全绿；第四轮已产出 13 张 1920×1080 真实 PNG，但三分辨率完整集合与 `visual_capture_check.py` 尚未通过。
-- [ ] 若 CI 编译或捕获再次失败，按日志修复并重新推送；不得把离线门、构建日志、几何门或部分 PNG 说成 Unity 编译或完整真实画面通过。
+- [ ] 推送修复并等待第六轮 `static-checks` / EditMode / PlayMode / `visual-capture` 全绿；第五轮已产出三分辨率 51 张真实 PNG，但 `visual_capture_check.py` 因 manifest BOM 失败，尚未通过产物门。
+- [ ] 若 CI 编译或捕获再次失败，按日志修复并重新推送；不得把离线门、构建日志、几何门或未通过产物门的 PNG 说成 Unity 编译或完整真实画面通过。
 - [ ] 业主在上传的真实 Player PNG 上目视验收主菜单、档案、教室、Q 对白、检定、暂停；确认或退回视觉方向。
 - [ ] 若自托管 runner 无法启动图形 Player，明确记录失败原因与未验收项；不能用概念图、Scene View 或 `fixed_shot_check.py` 冒充。
 - [ ] IK 仍按既有审计保持「未实现」；只有在真实脚掌/接触失败证据出现时才评估 Animation Rigging。
@@ -53,14 +53,15 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 - 第二轮 run `49743461595`（head `f5fd9ff`）：`static-checks` PASS（52s）、EditMode PASS（1m30s）、PlayMode PASS（1m58s）、Fixed-shot verification PASS（19s）；`visual-capture` 在「Build the Windows Player used for real captures」失败（1m29s），Capture/Verify 步骤未执行。完整 job log 显示 Unity 已成功导入并编译，随后报 `executeMethod class 'VisualCaptureBuilder' could not be found. Argument was -executeMethod PostSchool.Tools.VisualCaptureBuilder.Build`，退出码 1。原因：`VisualCaptureBuilder` 的实际命名空间是 `PostSchool.Tools.VisualCapture`，workflow 与本地文档漏写了 `.VisualCapture` 一段。已改为 `PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build` 并同步文档。
 - 第三轮 run `49745819095`（head `e51cd68`）：`static-checks` PASS（1m6s）、EditMode PASS（1m47s）、PlayMode PASS（2m0s）、Fixed-shot verification PASS（19s）；`visual-capture` 的「Build the Windows Player used for real captures」PASS（1m46s），但「Capture real Player frames at three resolutions」FAIL（38s），Verify 步骤 skipped。完整 job log 显示 Player 以 RTX 5080 / D3D12 正常启动，随后 `WorldSurfaceLibrary..ctor` 抛 `InvalidOperationException: Neither URP/Lit nor the built-in Standard shader is available in this project.`，`PrototypeSceneBootstrap.Start` 因此中断；驱动最终报 `Visual capture 1920x1080: Timed out waiting for 'character_sheet'.`，Player 退出码 1。这不是无交互桌面/GPU 失败，而是 Unity 6000.3.29f1 Player 把 URP/Lit 剥离后名称查找返回 null；`m_AlwaysIncludedShaders` 条目未能阻止。修复：新增 `Assets/Resources/Shaders/RuntimeLit.mat` 作为序列化 URP/Lit 引用，`WorldSurfaceLibrary` 改为 `Resources.Load<Material>(...).shader` 优先、`Shader.Find` 仅作 fallback；移除 `GraphicsSettings.asset` 内联注释，保留 Always Included 条目为次级保险；新增 `tests/ci/test_runtime_shader_reference.py` 3 个回归。artifact `visual-captures` 仍只有 7 个日志/清单文件，无 PNG。
 - 第四轮 run `49751717476`（head `3c6bdd9`）：`static-checks` PASS（52s）、EditMode PASS（1m33s）、PlayMode PASS（1m58s）、Fixed-shot verification PASS（18s）；`visual-capture` 的 Build PASS（1m49s），Capture 步骤 FAIL（34s），Verify skipped。序列化 URP/Lit 引用生效：Player 正常初始化、不再抛 shader 异常，真实 `ScreenCapture` 写出 13 张 1920×1080 PNG（主菜单、设置、记录位、角色档案、分配后档案、6 张连续开场帧、Q 对白、Q 选项），artifact `visual-captures` 共 17 个文件 / 2,494,798 bytes。剩余失败是捕获驱动逻辑：Q 序章 hand-off 后想象脚本从 `n_q_1` 开始，先有 9 句 line 才到第一个 choice；驱动只用 `CaptureWhen(() => presenter.IsAwaitingChoice, "imagination_choice", ...)` 等待，没有调用真实 `AdvanceOrClose()`，于是日志报 `Timed out waiting for 'imagination_choice'.` 与 `The imagination choice node has no attribute-checked answer.`。已新增 `AdvanceToChoice()` 按真实推进按钮走完前置对白再截图，并新增 `tests/ci/test_visual_capture_driver.py` 2 个回归。
-- 第五轮 run 待检查。若修正驱动后仍因 `ScreenCapture`、暂停菜单或 runner 图形会话失败，保留日志并如实列为未验收项。
+- 第五轮 run `49755924827`（head `82c32ce`）：`static-checks` PASS（56s）、EditMode PASS（2m1s）、PlayMode PASS（2m19s）、Fixed-shot verification PASS（23s）；`visual-capture` 的 Build PASS（2m5s）、Capture **PASS**（40s，三次 Player 均退出码 0），但 Verify **FAIL**（1s）。三分辨率 17 个阶段共 51 张 PNG、3 份 `capture_manifest_*.json`、3 份 Player log、构建记录与构建日志共 59 个文件 / 10,439,805 bytes 已上传：[artifact 16980305148](https://github.com/BrainEno/Post-School/actions/runs/49755924827/artifacts/16980305148)。失败原因不是画面缺失：`FAIL 1920x1080 / 1600x900 / 1280x720: capture manifest is unreadable: Unexpected UTF-8 BOM (decode using utf-8-sig)`。`VisualCaptureDriver.WriteManifest()` 用 `Encoding.UTF8` 在 Windows 写出带 BOM 的 JSON，而 `tools/visual_capture_check.py` 以严格 `utf-8` 读取。修复：驱动改 `new System.Text.UTF8Encoding(false)`，产物门改 `utf-8-sig` 兼容 BOM，新增 2 个回归（`tests/ci/test_visual_capture_check.py` 的 BOM manifest 通过、`tests/ci/test_visual_capture_driver.py` 的无 BOM 写入）。
+- 第六轮 run 待检查。若产物门通过，CI 五作业将首次全绿；仍不代表业主已目视验收 PNG。
 
 ## 验证结果（本轮离线）
 
 - `git diff --cached --check`：PASS（先修掉两份新文档的行尾空格）。
 - `tools/check_unity_project.py --check`：PASS，`650 tracked files / 482 under Assets/`（含新 `.mat`、目录/材质 `.meta` 与回归）。
 - tree-sitter C# 语法：`parsed 123 C# files; syntax failures 0`。
-- `python3 -m unittest discover -s tests/ci -p 'test_*.py' -q`：`Ran 354 tests ... OK (skipped=1)`（含新增 3 个 visual-identity、4 个 visual-capture、3 个 runtime-shader-reference 与 2 个 visual-capture-driver 回归）。
+- `python3 -m unittest discover -s tests/ci -p 'test_*.py' -q`：`Ran 356 tests ... OK (skipped=1)`（含新增 3 个 visual-identity、5 个 visual-capture、3 个 runtime-shader-reference 与 3 个 visual-capture-driver 回归）。
 - `tools/visual_identity_check.py`：PASS，5 项 0 problem。
 - `tools/dialogue_panel_check.py`：`panel gate: 6 checks, 0 failing`。
 - `tools/font_provenance_check.py`：`font gate: 7 checks, 0 failing`。
@@ -71,7 +72,7 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 问题与风险
 
-- 第三轮证明自托管 runner 能构建 Windows Player、以 RTX 5080 / D3D12 启动并写回日志；第四轮进一步证明 `ScreenCapture` 能写出真实 1920×1080 PNG。此前两轮失败分别是 Player 内 URP/Lit shader 名称查找被剥离、以及捕获驱动没按真实推进按钮走完想象脚本前置对白，都不是无交互桌面/GPU。第五轮将检验三分辨率完整集合与 `visual_capture_check.py`；若仍失败，保留日志并如实列为未验收项。
+- 第三轮证明自托管 runner 能构建 Windows Player、以 RTX 5080 / D3D12 启动并写回日志；第四轮证明 `ScreenCapture` 能写出真实 1920×1080 PNG；第五轮证明三分辨率 51 张 PNG 可完整产出。此前四轮失败分别是 EditMode 字号归一、executeMethod FQN、Player 内 URP/Lit shader 名称查找被剥离、捕获驱动没按真实推进按钮走完想象脚本前置对白，都不是无交互桌面/GPU。第五轮剩下的 BOM 只是产物格式问题，第六轮将检验修正后的 `visual_capture_check.py`；即使全绿，业主目视验收仍缺。
 - `GamePreferences.Apply()` 在 Editor 中刻意不改动 Game View 尺寸；本轮捕获改用 Player 命令行 `-screen-width/-screen-height` 与驱动 `Screen.SetResolution`，不触碰 Editor Game View。
 - `VisualCaptureDriver` 用反射读取当前对白节点以找属性检定答案；这是捕获专用读取，不改变作者脚本或检定规则。若 `DialoguePresenter._runner` 字段重命名，捕获会失败并上传日志。
 - `tools/visual_capture_check.py` 只验证真实 PNG 的来源、尺寸、清单和阶段完整性；不能自动判断美观、遮挡、缺字或最终构图，仍需业主目视。
@@ -80,4 +81,4 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 
 ## 下一阶段
 
-把 `VisualCaptureDriver.AdvanceToChoice()` 修复、文档与 2 个回归提交并推送到 `arena/e43559bc-post-school`，等待第五轮 CI 的五个作业结果；重点检查 `visual-capture` 是否补齐三分辨率真实 PNG、清单与 Player log，并通过 `tools/visual_capture_check.py`。若仍失败，依据 job log 修复并重新推送；CI 全绿后把真实 PNG artifact 链接写入最终报告，明确「已自动验证来源/分辨率，待业主目视验收」。若捕获作业因环境失败，保留失败证据并在最终报告中列为未完成，不伪造截图。
+把无 BOM manifest 写入、`utf-8-sig` 产物门兼容、文档与 2 个回归提交并推送到 `arena/e43559bc-post-school`，等待第六轮 CI 的五个作业结果；重点检查 `visual-capture` 的 Verify 步骤是否首次通过 `tools/visual_capture_check.py`。CI 全绿后把真实 PNG artifact 链接写入最终报告，明确「已自动验证来源/分辨率/阶段完整性，待业主目视验收」。若仍失败，依据 job log 修复并重新推送；不得把未通过产物门的 PNG 说成完整验收，也不伪造截图。

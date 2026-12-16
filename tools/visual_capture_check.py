@@ -4,7 +4,8 @@
 This gate does NOT judge visual quality and it does NOT replace a Game View screenshot. It proves that
 a Windows Standalone Player produced non-trivial PNG files at the three requested 16:9 resolutions,
 that every expected stage is present, that the PNG IHDR dimensions match the manifest, and that the
-manifest itself declares ScreenCapture as its source. A human still has to look at the frames.
+manifest itself declares ScreenCapture as its source. JSON is read as utf-8-sig, so a BOM written by
+Windows does not masquerade as an unreadable manifest. A human still has to look at the frames.
 
 Run: python3 tools/visual_capture_check.py --dir VisualCaptures
 """
@@ -53,7 +54,7 @@ def check(root: Path) -> list[str]:
         problems.append("capture_build_info.json is missing; the Player build was not recorded")
     else:
         try:
-            data = json.loads(build_info.read_text(encoding="utf-8"))
+            data = json.loads(build_info.read_text(encoding="utf-8-sig"))
             if "Unity Standalone Player build" not in data.get("source", ""):
                 problems.append("capture_build_info.json does not describe a Unity Player build")
             if len(data.get("scenes", [])) < 2:
@@ -68,7 +69,7 @@ def check(root: Path) -> list[str]:
             problems.append(f"{label}: capture manifest is missing")
             continue
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as error:
             problems.append(f"{label}: capture manifest is unreadable: {error}")
             continue

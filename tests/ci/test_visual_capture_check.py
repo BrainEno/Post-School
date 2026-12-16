@@ -107,6 +107,18 @@ class VisualCaptureCheckTests(unittest.TestCase):
             self.assertEqual(1, result.returncode)
             self.assertIn("capture_build_info.json is missing", result.stdout)
 
+    def test_bom_encoded_manifest_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_valid_tree(root)
+            for width, height in RESOLUTIONS:
+                label = f"{width}x{height}"
+                path = root / f"capture_manifest_{label}.json"
+                path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8-sig")
+            result = run_gate(root)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn("visual capture gate: PASS", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
