@@ -12,14 +12,21 @@ namespace PostSchool.Ui.Menu
     /// <summary>
     /// The one message the front end leaves for the classroom bootstrap. A scene load destroys the
     /// caller's UI, so the request lives in a tiny static mailbox rather than in a DontDestroyOnLoad
-    /// reference to a scene object. The bootstrap consumes it once; a PlayMode test that loads
-    /// <c>PostSchool_Prototype</c> by name without a request still gets the old fresh-game boot.
+    /// reference to a scene object. The bootstrap consumes it once.
+    ///
+    /// The mailbox is also the entry gate: the classroom must never be the first screen. A direct
+    /// Prototype-scene Play (or a Player build that somehow starts there) has no pending request, so
+    /// <c>PrototypeSceneBootstrap</c> redirects to <c>PostSchool_Boot</c> and the three-item
+    /// main menu. PlayMode tests that load the classroom directly arm a real new-game request first.
     /// </summary>
     public static class GameLaunchRequest
     {
         private const int DefaultSlot = 1;
 
         public static GameLaunchMode Mode { get; private set; } = GameLaunchMode.None;
+
+        /// <summary>True when the player really chose 开始游戏 / 加载游戏. Used by the entry guard.</summary>
+        public static bool HasPendingRequest => Mode != GameLaunchMode.None;
 
         public static int ActiveSlotIndex { get; private set; } = DefaultSlot;
 

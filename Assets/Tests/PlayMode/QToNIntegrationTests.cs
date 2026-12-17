@@ -5,6 +5,7 @@ using PostSchool.Character;
 using PostSchool.Core;
 using PostSchool.Interaction;
 using PostSchool.Prototype;
+using PostSchool.Ui.Menu;
 using PostSchool.Ui;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -51,6 +52,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Bootstrap_creates_five_inspectables_with_stable_ids()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -88,6 +91,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Q_before_attributes_opens_sheet_not_dialogue()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -128,6 +133,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator All_seven_points_can_be_allocated()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -166,6 +173,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Exploration_between_Q_and_N_keeps_sheet_closed()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -201,6 +210,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator N_is_inspectable_after_build_complete()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -259,6 +270,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Player_starts_at_wake_desk_without_shot_trigger()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 

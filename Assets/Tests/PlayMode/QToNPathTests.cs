@@ -3,6 +3,7 @@ using NUnit.Framework;
 using PostSchool.Character;
 using PostSchool.Interaction;
 using PostSchool.Prototype;
+using PostSchool.Ui.Menu;
 using PostSchool.Ui;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -69,6 +70,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Q_before_attributes_opens_sheet_not_dialogue()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -94,6 +97,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Completing_attributes_unlocks_exploration_without_replaying_Q_prologue()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -125,6 +130,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator N_is_inspectable_after_build_complete_and_starts_dialogue()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -169,6 +176,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Exploration_between_Q_and_N_does_not_reopen_sheet()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 

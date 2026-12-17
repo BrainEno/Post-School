@@ -12,6 +12,20 @@ namespace PostSchool.Ui
     /// </summary>
     internal static class SheetWidgets
     {
+        /// <summary>
+        /// Builds a <see cref="Rect"/> from normalised <em>edges</em> (minX, minY, maxX, maxY).
+        /// The character sheet is authored as pairs of anchor coordinates, not as Unity's
+        /// (x, y, width, height) rectangle. Passing edge pairs straight to <c>new Rect</c> made every
+        /// width equal to an intended right edge and every height equal to an intended top edge:
+        /// tapes became full-height bars, rung rings became screen-sized orbits and the right-hand
+        /// column was pushed outside the Game view. This helper is the only way the sheet is allowed
+        /// to describe a layout from now on; tools/ui_safe_layout_check.py enforces it.
+        /// </summary>
+        public static Rect Area(float minX, float minY, float maxX, float maxY)
+        {
+            return new Rect(minX, minY, maxX - minX, maxY - minY);
+        }
+
         public static Text CreateText(
             Transform parent,
             string name,
@@ -76,13 +90,14 @@ namespace PostSchool.Ui
             image.raycastTarget = true;
 
             Button button = buttonObject.GetComponent<Button>();
-            button.targetGraphic = image;
-            button.transition = Selectable.Transition.None;
             if (onClick != null)
             {
                 button.onClick.AddListener(() => onClick());
             }
 
+            // A row is a real Selectable: pointer hover, keyboard focus, press and disabled state all
+            // have a visible ochre mark instead of an invisible transparent hit rectangle.
+            DesignWidgets.ApplyRowHit(button, image);
             return image;
         }
 
@@ -123,6 +138,10 @@ namespace PostSchool.Ui
             }
 
             DesignWidgets.ApplyButton(button, background, text, ink);
+            // A printed control needs a hard edge to read as a control. The frame is a separate
+            // graphic, so hover/press tinting on the face can never make the button disappear.
+            DesignWidgets.AddFrame(buttonObject.transform,
+                VisualIdentity.WithAlpha(filled ? VisualIdentity.Ink : accent, 0.78f), 0.018f);
             return button;
         }
 

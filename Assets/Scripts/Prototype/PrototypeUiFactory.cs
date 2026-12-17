@@ -21,7 +21,12 @@ namespace PostSchool.Prototype
             CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
+            // The 0.5 match is retained only so the offline dialogue-panel gate can read the same
+            // reference resolution; Expand overrides it and gives both axes one uniform logical scale.
+            // Expand + UiSafeStage keeps the paper sheet, dossier and dialogue inside a 16:9 stage on
+            // any Player resolution or Editor Game view aspect. See UiSafeStage.Install.
             scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             return canvas;
         }
 

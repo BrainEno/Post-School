@@ -6,6 +6,7 @@ using PostSchool.Character;
 using PostSchool.Dialogue;
 using PostSchool.Narrative;
 using PostSchool.Prototype;
+using PostSchool.Ui.Menu;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.SceneManagement;
@@ -265,6 +266,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Imagination_scene_graph_is_valid()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -321,6 +324,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Imagination_check_branches_diverge()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
