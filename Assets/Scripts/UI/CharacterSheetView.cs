@@ -1,5 +1,6 @@
 using System;
 using PostSchool.Character;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -36,6 +37,7 @@ namespace PostSchool.Ui
         {
             public Image Background;
             public Image AccentBar;
+            public SheetGraphic ValueSeal;
             public Text Index;
             public Text Name;
             public Text Value;
@@ -162,6 +164,7 @@ namespace PostSchool.Ui
             _overlay = overlayObject.GetComponent<Image>();
             _overlay.color = CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Backdrop, 0.97f);
             _overlay.raycastTarget = true;
+            DesignWidgets.AddMotion(_overlay.gameObject);
 
             // Two taped fragments behind the sheet: collage depth without any imported texture.
             Image fragment = SheetWidgets.CreateOverlay(_overlay.transform, "Backdrop Fragment A",
@@ -188,6 +191,8 @@ namespace PostSchool.Ui
             sheet.InkColor = CharacterSheetPalette.Ink;
             sheet.Seed = 5;
             SheetWidgets.Tilt(sheet.rectTransform, -1.0f);
+            DesignWidgets.AddFrame(sheet.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Ink, 0.42f), 0.0025f);
 
             SheetGraphic tapeTop = SheetWidgets.CreateSheet(sheet.transform, "Tape Top",
                 SheetGraphic.Kind.Tape, new Rect(0.30f, 0.985f, 0.44f, 1.032f));
@@ -309,6 +314,16 @@ namespace PostSchool.Ui
             row.Name = SheetWidgets.CreateText(sheet, "Row Name " + attribute,
                 new Rect(rowRect.xMin + 0.056f, rowRect.yMin, rowRect.xMin + 0.150f, rowRect.yMax),
                 CoreAttributeNames.DisplayName(attribute), 28, CharacterSheetPalette.Ink, TextAnchor.MiddleLeft, serif: true);
+
+            row.ValueSeal = SheetWidgets.CreateSheet(sheet, "Value Seal " + attribute,
+                SheetGraphic.Kind.PencilRing,
+                new Rect(rowRect.xMin + 0.149f, rowRect.yMin + 0.006f,
+                    rowRect.xMin + 0.199f, rowRect.yMax - 0.006f));
+            row.ValueSeal.PaperColor = CharacterSheetPalette.Paper;
+            row.ValueSeal.InkColor = CharacterSheetPalette.Ink;
+            row.ValueSeal.AccentColor = accent;
+            row.ValueSeal.StrokeWidth = 1.8f;
+            row.ValueSeal.Seed = 71 + index * 13;
 
             row.Value = SheetWidgets.CreateText(sheet, "Row Value " + attribute,
                 new Rect(rowRect.xMin + 0.152f, rowRect.yMin + 0.003f, rowRect.xMin + 0.196f, rowRect.yMax - 0.003f),
@@ -581,6 +596,12 @@ namespace PostSchool.Ui
                     : CharacterSheetPalette.WithAlpha(CharacterSheetPalette.PaperLift, 0.30f);
 
             row.AccentBar.color = CharacterSheetPalette.WithAlpha(accent, selected ? 0.95f : 0.5f);
+            if (row.ValueSeal != null)
+            {
+                row.ValueSeal.AccentColor = CharacterSheetPalette.WithAlpha(accent, selected ? 0.95f : 0.68f);
+                row.ValueSeal.StrokeWidth = selected ? 2.6f : 1.8f;
+            }
+
             row.Name.color = selected
                 ? CharacterSheetPalette.Ink
                 : CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.84f);
@@ -668,15 +689,7 @@ namespace PostSchool.Ui
 
         private static Color AccentFor(CoreAttribute attribute)
         {
-            switch (attribute)
-            {
-                case CoreAttribute.Physique: return CharacterSheetPalette.PencilOxblood;
-                case CoreAttribute.Psyche: return CharacterSheetPalette.PencilIndigo;
-                case CoreAttribute.Intellect: return CharacterSheetPalette.PencilBlack;
-                case CoreAttribute.Perception: return CharacterSheetPalette.PencilOlive;
-                case CoreAttribute.Imagination: return CharacterSheetPalette.PencilOchre;
-                default: throw new ArgumentOutOfRangeException(nameof(attribute), attribute, "Unknown core attribute.");
-            }
+            return VisualIdentity.Accent(attribute);
         }
 
         private void Update()

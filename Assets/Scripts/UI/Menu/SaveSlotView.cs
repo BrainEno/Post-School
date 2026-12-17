@@ -1,4 +1,5 @@
 using System;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -43,8 +44,14 @@ namespace PostSchool.Ui.Menu
             Image page = MenuWidgets.Panel(_root.transform, "Record Page",
                 new Vector2(0.17f, 0.10f), new Vector2(0.83f, 0.90f),
                 MenuPalette.WithAlpha(MenuPalette.Paper, 0.98f));
+            DesignWidgets.AddMotion(_root);
             MenuWidgets.Rule(page.transform, "Top Rule", new Vector2(0.05f, 0.90f), new Vector2(0.95f, 0.906f), MenuPalette.Ochre);
             MenuWidgets.Rule(page.transform, "Left Rule", new Vector2(0.05f, 0.08f), new Vector2(0.053f, 0.90f), MenuPalette.Rule);
+            DesignWidgets.AddFrame(page.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.75f), 0.004f);
+            DesignWidgets.Strip(page.transform, "Record Collage Strip",
+                new Vector2(0.76f, 0.915f), new Vector2(0.94f, 0.945f),
+                VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.58f), 2f);
 
             _heading = MenuWidgets.Label(page.transform, "Heading",
                 new Vector2(0.08f, 0.80f), new Vector2(0.76f, 0.89f),

@@ -1,5 +1,6 @@
 using System;
 using PostSchool.Ui;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -93,6 +94,7 @@ namespace PostSchool.Ui.Menu
             text.supportRichText = false;
             text.raycastTarget = false;
             text.text = value;
+            VisualIdentity.DecorateText(text, fontSize, serif);
             return text;
         }
 
@@ -107,41 +109,31 @@ namespace PostSchool.Ui.Menu
             Color? face = null,
             Color? ink = null)
         {
-            Color background = face ?? MenuPalette.WithAlpha(MenuPalette.Paper, 0.92f);
-            Color foreground = ink ?? MenuPalette.Ink;
+            Color background = face ?? VisualIdentity.ButtonFace;
+            Color foreground = ink ?? VisualIdentity.Ink;
             GameObject gameObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             gameObject.transform.SetParent(parent, false);
             ApplyAnchors(gameObject.GetComponent<RectTransform>(), min, max);
             Image image = gameObject.GetComponent<Image>();
             image.color = background;
-            image.raycastTarget = true;
 
             Button button = gameObject.GetComponent<Button>();
-            button.targetGraphic = image;
-            button.transition = Selectable.Transition.ColorTint;
-            ColorBlock colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f, 0.86f, 0.48f, 1f);
-            colors.pressedColor = new Color(0.84f, 0.62f, 0.27f, 1f);
-            colors.selectedColor = colors.highlightedColor;
-            colors.disabledColor = new Color(1f, 1f, 1f, 0.36f);
-            colors.colorMultiplier = 1f;
-            colors.fadeDuration = 0.08f;
-            button.colors = colors;
             if (onClick != null) button.onClick.AddListener(() => onClick());
 
-            Label(gameObject.transform, "Label", Vector2.zero, Vector2.one, label, fontSize, foreground, TextAnchor.MiddleCenter);
+            Text text = Label(gameObject.transform, "Label", Vector2.zero, Vector2.one, label, fontSize,
+                foreground, TextAnchor.MiddleCenter);
+            DesignWidgets.ApplyButton(button, image, text, foreground);
             return button;
         }
 
         public static Image ProgressBar(Transform parent, string name, Vector2 min, Vector2 max, out Image fill)
         {
-            Image track = Panel(parent, name, min, max, MenuPalette.WithAlpha(MenuPalette.Rule, 0.85f));
+            Image track = Panel(parent, name, min, max, VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.85f));
             RectTransform fillRect = Rect(track.transform, "Fill", Vector2.zero, new Vector2(0f, 1f));
             fillRect.offsetMin = Vector2.zero;
             fillRect.offsetMax = Vector2.zero;
             Image fillImage = fillRect.gameObject.AddComponent<Image>();
-            fillImage.color = MenuPalette.Ochre;
+            fillImage.color = VisualIdentity.Ochre;
             fillImage.raycastTarget = false;
             fill = fillImage;
             return track;

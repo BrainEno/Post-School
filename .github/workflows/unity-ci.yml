@@ -38,6 +38,12 @@ jobs:
         # not collected by discover. tests/ci/test_ci_ran_everything.py guards that.
         run: python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 
+      - name: Check the shared visual identity wiring
+        # The three legacy UI factories must delegate colours, font roles and button states to the design
+        # system; the new world composition roles must be classified and built as one of the three
+        # deterministic material families without disturbing the committed PNG sheet-binding table.
+        run: python3 tools/visual_identity_check.py
+
       - name: Check the paper-world sheets the room and the cast wear
         # Assets/Resources/Art/*.png are not downloaded and not hand-drawn in an external editor: they are
         # painted by this script from ClassroomArtPalette, and the audit re-reads the committed bytes. It
@@ -460,3 +466,83 @@ jobs:
               throw ("Fixed-shot check failed at " + $w + "x" + $h)
             }
           }
+
+  visual-capture:
+    name: Real Player frames at three resolutions
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: [static-checks, editmode-tests, playmode-tests]
+    runs-on: [self-hosted, windows, x64, post-school-unity]
+    timeout-minutes: 75
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Build the Windows Player used for real captures
+        shell: pwsh
+        run: |
+          $version = "6000.3.29f1"
+          $key = "HKLM:\SOFTWARE\Unity Technologies\Installer\Unity $version"
+          $location = (Get-ItemProperty -Path $key -ErrorAction Stop).'Location x64'
+          $editor = Join-Path $location 'Editor\Unity.exe'
+          if (-not (Test-Path $editor)) { throw "Unity Editor $version not found at $editor" }
+
+          $buildDir = Join-Path $env:GITHUB_WORKSPACE 'Builds\VisualCapture'
+          $log = Join-Path $env:RUNNER_TEMP 'unity-visual-capture-build.log'
+          Remove-Item $buildDir -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item $log -Force -ErrorAction SilentlyContinue
+          $argumentLine = '-batchmode -nographics -projectPath "' + $env:GITHUB_WORKSPACE + '" -buildTarget StandaloneWindows64 -executeMethod PostSchool.Tools.VisualCapture.VisualCaptureBuilder.Build -ps-capture-build "' + $buildDir + '" -quit -logFile "' + $log + '"'
+          Write-Host "Building the capture Player from the committed Boot + Prototype scenes..."
+          $process = Start-Process -FilePath $editor -ArgumentList $argumentLine -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path $log) { Get-Content $log -Tail 200 }
+            throw "Unity Player build failed with exit code $($process.ExitCode)."
+          }
+          if (-not (Test-Path (Join-Path $buildDir 'PostSchool.exe'))) {
+            if (Test-Path $log) { Get-Content $log -Tail 200 }
+            throw 'Unity reported success but PostSchool.exe was not produced.'
+          }
+
+      - name: Capture real Player frames at three resolutions
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'Builds\VisualCapture\PostSchool.exe'
+          $captures = Join-Path $env:GITHUB_WORKSPACE 'VisualCaptures'
+          New-Item -ItemType Directory -Path $captures -Force | Out-Null
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'Builds\VisualCapture\capture_build_info.json') $captures -Force
+
+          foreach ($h in @(1080, 900, 720)) {
+            $w = [math]::Round($h * 16 / 9)
+            $label = "${w}x${h}"
+            $log = Join-Path $captures "player-$label.log"
+            $argumentLine = '-screen-fullscreen 0 -screen-width ' + $w + ' -screen-height ' + $h + ' -ps-capture-width ' + $w + ' -ps-capture-height ' + $h + ' -ps-capture-dir "' + $captures + '" -ps-capture-label ' + $label + ' -logFile "' + $log + '"'
+            Write-Host "Capturing real Player frames at $label ..."
+            $process = Start-Process -FilePath $exe -ArgumentList $argumentLine -PassThru
+            if (-not $process.WaitForExit(300000)) {
+              $process.Kill()
+              throw "The capture Player did not exit within five minutes at $label."
+            }
+            if ($process.ExitCode -ne 0) {
+              if (Test-Path $log) { Get-Content $log -Tail 160 }
+              throw "The capture Player failed at $label with exit code $($process.ExitCode)."
+            }
+          }
+
+      - name: Verify the real Player capture artifacts
+        shell: pwsh
+        run: |
+          py tools/visual_capture_check.py --dir VisualCaptures
+          if ($LASTEXITCODE -ne 0) { throw 'Real Player capture artifacts failed verification.' }
+          "Real Windows Player frames were produced at 1920x1080, 1600x900 and 1280x720. Human visual review is still required." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload real Player captures and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: visual-captures
+          path: |
+            VisualCaptures/*.png
+            VisualCaptures/*.json
+            VisualCaptures/*.log
+            ${{ runner.temp }}/unity-visual-capture-build.log
+          if-no-files-found: warn
+          retention-days: 14

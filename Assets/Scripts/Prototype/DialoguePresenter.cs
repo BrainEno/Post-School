@@ -4,6 +4,7 @@ using System.Text;
 using PostSchool.Character;
 using PostSchool.Dialogue;
 using PostSchool.Ui;
+using PostSchool.Ui.Design;
 using PostSchool.Ui.Menu;
 using UnityEngine;
 using UnityEngine.UI;
@@ -23,7 +24,7 @@ namespace PostSchool.Prototype
         private const string InnerVoiceResourcePath = "Dialogue/inner_voice";
 
         /// <summary>Colour used for inner-voice lines in the stream.</summary>
-        private static readonly Color InnerVoiceColour = new Color(0.71f, 0.55f, 0.35f, 1f);
+        private static readonly Color InnerVoiceColour = VisualIdentity.InnerVoice;
 
         /// <summary>Nodes whose inner voices have already been spoken, so a voice does not repeat.</summary>
         private readonly HashSet<string> _spokenInnerVoiceNodes = new HashSet<string>(StringComparer.Ordinal);
@@ -86,13 +87,15 @@ namespace PostSchool.Prototype
                 "Focused Dialogue Column",
                 new Vector2(0.515f, 0.035f),
                 new Vector2(0.975f, 0.965f),
-                new Color(0.075f, 0.078f, 0.085f, 0.97f));
+                VisualIdentity.DialoguePanel);
             Transform root = _panel.transform;
+            DesignWidgets.AddMotion(_panel.gameObject);
+            DesignWidgets.AddFrame(root, VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.72f), 0.004f);
 
-            _title = PrototypeUiFactory.CreateText(root, "Dialogue Title", new Vector2(0.045f, 0.91f), new Vector2(0.65f, 0.99f), "序章 · 教室", 24, Color.white);
+            _title = PrototypeUiFactory.CreateText(root, "Dialogue Title", new Vector2(0.045f, 0.91f), new Vector2(0.65f, 0.99f), "序章 · 教室", 24, VisualIdentity.Ink);
             PrototypeUiFactory.CreateButton(root, "Smaller Text", new Vector2(0.70f, 0.92f), new Vector2(0.80f, 0.985f), "A−", () => ChangeFontSize(-2), 18);
             PrototypeUiFactory.CreateButton(root, "Larger Text", new Vector2(0.82f, 0.92f), new Vector2(0.92f, 0.985f), "A+", () => ChangeFontSize(2), 18);
-            _status = PrototypeUiFactory.CreateText(root, "Attribute Check Status", new Vector2(0.045f, 0.85f), new Vector2(0.95f, 0.92f), string.Empty, 18, new Color(1f, 0.82f, 0.46f, 1f));
+            _status = PrototypeUiFactory.CreateText(root, "Attribute Check Status", new Vector2(0.045f, 0.85f), new Vector2(0.95f, 0.92f), string.Empty, 18, VisualIdentity.AttributeCheck);
 
             _scroll = CreateScrollView(root);
             _stream = _scroll.content.GetComponent<Text>();
@@ -185,7 +188,7 @@ namespace PostSchool.Prototype
             viewportRect.offsetMin = Vector2.zero;
             viewportRect.offsetMax = Vector2.zero;
             Image viewportImage = viewportObject.GetComponent<Image>();
-            viewportImage.color = new Color(1f, 1f, 1f, 0.025f);
+            viewportImage.color = VisualIdentity.DialogueViewport;
             Mask mask = viewportObject.GetComponent<Mask>();
             mask.showMaskGraphic = false;
 
@@ -203,7 +206,7 @@ namespace PostSchool.Prototype
             Text stream = contentObject.GetComponent<Text>();
             stream.font = UiTypeface.Sans;
             stream.fontSize = 25;
-            stream.color = new Color(0.94f, 0.92f, 0.87f, 1f);
+            stream.color = VisualIdentity.DialogueStream;
             stream.alignment = TextAnchor.UpperLeft;
             stream.horizontalOverflow = HorizontalWrapMode.Wrap;
             stream.verticalOverflow = VerticalWrapMode.Overflow;
@@ -280,7 +283,9 @@ namespace PostSchool.Prototype
                         if (!_innerVoiceNoticeShown && _innerVoice.IsPlaceholder
                             && !string.IsNullOrWhiteSpace(_innerVoice.DraftNotice))
                         {
-                            text.Append("<color=#A8A093>").Append(Escape(_innerVoice.DraftNotice)).Append("</color>").Append((char)10).Append((char)10);
+                            text.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.DraftNotice))
+                                .Append(">").Append(Escape(_innerVoice.DraftNotice)).Append("</color>")
+                                .Append((char)10).Append((char)10);
                             _innerVoiceNoticeShown = true;
                         }
 
@@ -313,7 +318,7 @@ namespace PostSchool.Prototype
                         int current = _characterBuild.GetValue(checkAttribute);
                         bool meets = current >= choice.minimumValue;
                         string mark = meets ? "[+] " : "[-] ";
-                        string colour = meets ? "#D9B079" : "#A8A093";
+                        string colour = "#" + VisualIdentity.Tag(meets ? VisualIdentity.CheckPass : VisualIdentity.CheckFail);
                         label = $"{mark}<color={colour}>{CoreAttributeNames.DisplayName(checkAttribute)} {current}/{choice.minimumValue}</color>  {label}";
                     }
                     _choiceButtons[i].GetComponentInChildren<Text>().text = label;
@@ -409,28 +414,39 @@ namespace PostSchool.Prototype
                 // single static face renders <b> as the regular weight it already has -- emphasis that
                 // looks like a bug from inside the font. tools/font_provenance_check.py refuses <b> in
                 // shipped UI strings for exactly that reason.
-                output.Append("<color=#F3EEE4>").Append(speaker).Append("</color>\n")
+                output.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.Speech))
+                    .Append(">").Append(speaker).Append("</color>\n")
                     .Append(safeText).Append("\n\n");
             }
             else if (entry.Presentation == DialoguePresentations.PlayerChoice)
             {
-                output.Append("<color=#D6C69E>› ").Append(safeText).Append("</color>\n\n");
+                output.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.PlayerChoice))
+                    .Append(">› ").Append(safeText).Append("</color>\n\n");
             }
             else if (entry.Presentation == DialoguePresentations.Recollection)
             {
-                output.Append("<color=#C9BBAA>【主观回忆】").Append(safeText).Append("</color>\n\n");
+                output.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.Recollection))
+                    .Append(">【主观回忆】").Append(safeText).Append("</color>\n\n");
             }
             else if (entry.Presentation == DialoguePresentations.Imagination)
             {
-                output.Append("<color=#D9B079>【主观想象】").Append(safeText).Append("</color>\n\n");
+                output.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.Imagination))
+                    .Append(">【主观想象】").Append(safeText).Append("</color>\n\n");
             }
             else if (entry.Presentation == DialoguePresentations.AttributeCheck)
             {
-                output.Append("<color=#E7C976>【属性检定】").Append(safeText).Append("</color>\n\n");
+                output.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.AttributeCheck))
+                    .Append(">【属性检定】").Append(safeText).Append("</color>\n\n");
             }
             else if (entry.Presentation == DialoguePresentations.SkillCheck)
             {
-                output.Append("<color=#9FC7C2>【技能检定】").Append(safeText).Append("</color>\n\n");
+                output.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.SkillCheck))
+                    .Append(">【技能检定】").Append(safeText).Append("</color>\n\n");
+            }
+            else if (entry.Presentation == DialoguePresentations.Narration)
+            {
+                output.Append("<color=#").Append(VisualIdentity.Tag(VisualIdentity.Narration))
+                    .Append(">").Append(safeText).Append("</color>\n\n");
             }
             else
             {
@@ -444,7 +460,7 @@ namespace PostSchool.Prototype
                 ? line.ParsedAttribute.ToString()
                 : Escape(line.voiceTitle);
             string safeText = Escape(line.text);
-            output.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(InnerVoiceColour)).Append(">\u3010\u5185\u5fc3\u58f0\u97f3 \u00b7 ");
+            output.Append("<color=#").Append(VisualIdentity.Tag(InnerVoiceColour)).Append(">\u3010\u5185\u5fc3\u58f0\u97f3 \u00b7 ");
             output.Append(speaker).Append("\u3011").Append(safeText).Append("</color>\n\n");
         }
 
@@ -454,23 +470,31 @@ namespace PostSchool.Prototype
         /// </summary>
         private string StatusLineFor()
         {
+            string line;
+            bool passed;
             if (_runner.HasLastSkillCheck)
             {
-                return "\u6700\u8fd1\u68c0\u5b9a\uff1a" + PostSchool.Character.SkillCheckResolver.Describe(_runner.LastSkillCheck)
+                line = "\u6700\u8fd1\u68c0\u5b9a\uff1a" + PostSchool.Character.SkillCheckResolver.Describe(_runner.LastSkillCheck)
                     + (_runner.LastSkillCheck.Passed ? string.Empty : "\uff08\u4ecd\u53ef\u7ee7\u7eed\uff09");
+                passed = _runner.LastSkillCheck.Passed;
             }
-
-            if (_runner.HasLastAttributeCheck)
+            else if (_runner.HasLastAttributeCheck)
             {
-                return string.Format(
+                line = string.Format(
                     "\u6700\u8fd1\u68c0\u5b9a\uff1a{0} {1} / {2} \u00b7 {3}",
                     PostSchool.Character.CoreAttributeNames.DisplayName(_runner.LastAttributeCheck.Attribute),
                     _runner.LastAttributeCheck.Value,
                     _runner.LastAttributeCheck.MinimumValue,
                     _runner.LastAttributeCheck.Passed ? "\u8fbe\u5230\u9608\u503c" : "\u672a\u8fbe\u5230\u9608\u503c\uff0c\u4ecd\u53ef\u7ee7\u7eed");
+                passed = _runner.LastAttributeCheck.Passed;
+            }
+            else
+            {
+                return string.Empty;
             }
 
-            return string.Empty;
+            return "<color=#" + VisualIdentity.Tag(passed ? VisualIdentity.CheckPass : VisualIdentity.CheckFail)
+                + ">" + line + "</color>";
         }
 
         /// <summary>

@@ -1,3 +1,4 @@
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -36,6 +37,9 @@ namespace PostSchool.Ui.Menu
             _backdrop = MenuWidgets.Backdrop(_root.transform, "Painted Classroom", backdrop);
             MenuWidgets.Panel(_root.transform, "Ink Wash", Vector2.zero, Vector2.one,
                 MenuPalette.WithAlpha(MenuPalette.Backdrop, 0.54f));
+            DesignWidgets.AddMotion(_root);
+            DesignWidgets.AddFrame(_root.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.22f), 0.0025f);
 
             // A torn-paper vertical strip on the left, with a chalk rule under the title.
             Image strip = MenuWidgets.Panel(_root.transform, "Register Strip",
@@ -43,6 +47,8 @@ namespace PostSchool.Ui.Menu
                 MenuPalette.WithAlpha(MenuPalette.PaperShade, 0.94f));
             MenuWidgets.Rule(strip.transform, "Oxblood Edge", new Vector2(0f, 0f), new Vector2(0.018f, 1f), MenuPalette.Oxblood);
             MenuWidgets.Rule(strip.transform, "Ochre Rule", new Vector2(0.09f, 0.78f), new Vector2(0.92f, 0.787f), MenuPalette.Ochre);
+            DesignWidgets.AddFrame(strip.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.72f), 0.006f);
 
             _title = MenuWidgets.Label(strip.transform, "Game Title",
                 new Vector2(0.09f, 0.80f), new Vector2(0.94f, 0.96f),

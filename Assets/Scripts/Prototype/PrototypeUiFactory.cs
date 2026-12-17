@@ -1,5 +1,6 @@
 using System;
 using PostSchool.Ui;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -66,6 +67,7 @@ namespace PostSchool.Prototype
             text.supportRichText = true;
             text.raycastTarget = false;
             text.text = value;
+            VisualIdentity.DecorateText(text, fontSize, false);
             return text;
         }
 
@@ -87,21 +89,16 @@ namespace PostSchool.Prototype
             rect.offsetMax = Vector2.zero;
 
             Image image = buttonObject.GetComponent<Image>();
-            image.color = new Color(0.24f, 0.22f, 0.19f, 0.96f);
+            image.color = VisualIdentity.ButtonFace;
             Button button = buttonObject.GetComponent<Button>();
-            button.targetGraphic = image;
-            ColorBlock colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f, 0.91f, 0.66f, 1f);
-            colors.pressedColor = new Color(0.86f, 0.72f, 0.45f, 1f);
-            colors.disabledColor = new Color(0.55f, 0.53f, 0.49f, 0.45f);
-            button.colors = colors;
             if (onClick != null)
             {
                 button.onClick.AddListener(() => onClick());
             }
 
-            CreateText(buttonObject.transform, "Label", Vector2.zero, Vector2.one, label, fontSize, new Color(0.96f, 0.93f, 0.87f, 1f), TextAnchor.MiddleCenter);
+            Text text = CreateText(buttonObject.transform, "Label", Vector2.zero, Vector2.one, label,
+                fontSize, VisualIdentity.Ink, TextAnchor.MiddleCenter);
+            DesignWidgets.ApplyButton(button, image, text, VisualIdentity.Ink);
             return button;
         }
 
