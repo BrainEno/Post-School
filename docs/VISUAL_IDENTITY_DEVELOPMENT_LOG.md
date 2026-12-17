@@ -129,6 +129,10 @@ sed -n '1,80p' docs/images/character-sheet-layout-proof.js
 - 分支：`arena/e43559bc-post-school`（来自 `d02d944...`），目标 `origin/main`，新 PR 不复用已合并的 #52，不直推 `main`，不自行合并。
 - CI run / 五项作业结果 / 真实 Player PNG artifact 链接：见下方「第七轮 CI 结果」补记与 PR 正文。
 
-## 第七轮 CI 结果（待推送后补记）
+## 第七轮 CI 结果（2026-12-17 10:40 UTC 实际查询）
 
-（推送后按 `gh pr checks` / `gh run view` 的实际结果补写，不预填、不虚构。）
+- 分支 `arena/e43559bc-post-school` 推到 `ae23a3c`，新 PR [#53](https://github.com/BrainEno/Post-School/pull/53)（base `main`，未自行合并）。
+- CI run [`50029955165`](https://github.com/BrainEno/Post-School/actions/runs/50029955165)：`static-checks` / Project structure and checker verdicts **success，43s**；其中新增 `Check the front end and character sheet stay inside the safe stage` 步骤成功。全部 21 个静态步骤都成功。
+- `editmode-tests` 自 `10:19:46Z` 起 `queued`；`playmode-tests` / `screenshot-verification` / `visual-capture` 因前置作业未完成尚未创建。`main` 上 PR #52 合并触发的旧 run [`50010641598`](https://github.com/BrainEno/Post-School/actions/runs/50010641598) 自 `08:32:09Z` 起同样排队，说明标签 `self-hosted / windows / x64 / post-school-unity` 的 runner 当前未接单。**四项 Unity 作业、真实 Player PNG artifact 与修复后人工视觉验收均未产出。**
+- 因此本轮**没有**「五个 CI 作业全绿」；只有一个 GitHub-hosted 静态作业通过。待业主启动自托管 Windows runner 后需等待 / 重跑 PR #53，再补记四项结果、artifact 链接与人工审阅结论。本机无 Unity 且无 runner 控制权限，不虚构通过。
+- 旧 `main=26da767` 的 PR #52 五作业全绿与 51 张 PNG 是修复前证据，不能替代本轮验收。
