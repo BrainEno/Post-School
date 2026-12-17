@@ -7,18 +7,19 @@
 | 顺序 | 场景 | 作用 |
 |---|---|---|
 | 0 | `Assets/Scenes/PostSchool_Boot.unity` | Player 启动场景。挂一个 `FrontEndShell`，`DontDestroyOnLoad`，先显示加载页，异步载入底图与随包字体，翻看本机记录，再进入主菜单。 |
-| 1 | `Assets/Scenes/PostSchool_Prototype.unity` | 原教室场景，名称不变，仍列入构建设置。PlayMode 测试继续按名称直接加载；没有前置启动请求时保持原来的新游戏启动行为。 |
+| 1 | `Assets/Scenes/PostSchool_Prototype.unity` | 原教室场景，名称不变，仍列入构建设置。**2026-12-14 返工**：`PrototypeSceneBootstrap.Awake` 在没有真实启动请求时把自己禁用并重新加载 Boot 场景，因此在 Editor 里直接打开原型场景按 Play 也先看到主菜单；PlayMode 测试按名称直接加载前先调用 `GameLaunchRequest.BeginNewGame(1)` 模拟玩家按下开始。 |
 
 `ProjectSettings/EditorBuildSettings.asset` 现在按「Boot → Prototype」排列。`FrontEndShell` 在进入教室后仍存活，所以 `Esc` 可以打开游戏内菜单；返回主菜单时重新加载 Boot 场景，重复实例在 `Awake` 自行销毁。
 
 流程：
 
 ```
-Boot 加载页 → 主菜单
-                 ├─ 开始新游戏 → 三个记录位 → 加载页 → 教室（新角色）
-                 ├─ 继续 / 读取记录 → 三个记录位 → 加载页 → 教室（恢复快照）
-                 ├─ 设置 → 即时保存并应用
-                 └─ 退出游戏（Player 中调用 Application.Quit）
+Boot 加载页 → 主菜单（三主项）
+                 ├─ 开始游戏 → 三个记录位（新游戏 / 覆盖二次确认）→ 加载页 → 教室（新角色）
+                 ├─ 加载游戏 → 三个记录位（实时存档摘要，空位禁用）→ 加载页 → 教室（恢复快照）
+                 ├─ 设置 → 七项即时保存并应用
+                 ├─ 继续（次要）→ 最近一条可读记录 → 加载页 → 教室
+                 └─ 退出游戏（次要；Player 中调用 Application.Quit）
 
 教室 Esc → 暂停页
              ├─ 继续游戏
@@ -50,7 +51,17 @@ Boot 加载页 → 主菜单
 - 覆盖非空记录位、或返回主菜单丢弃未保存进度，都需要二次确认。
 - 读档只恢复角色、经验、技能、洞察、客观／回忆标记；不恢复对白节点、滚动历史、角色坐标或镜头。主菜单读档通过重新加载教室实现，保证动作与故事状态一起从头对齐。
 
-`GameLaunchRequest` 是启动页留给 `PrototypeSceneBootstrap` 的一次性消息：`NewGame` 或 `LoadGame` + 记录位编号。Bootstrap 在 `Start` 里消费一次；恢复的存档会跳过「从课桌醒来」的开场片段，并根据已有标记／经验决定是否把 Q 的序章视为已经看过。没有请求时（例如 PlayMode 测试直接按名称加载原型场景）仍走旧路径。
+`GameLaunchRequest` 是启动页留给 `PrototypeSceneBootstrap` 的一次性消息：`NewGame` 或 `LoadGame` + 记录位编号。Bootstrap 在 `Start` 里消费一次；恢复的存档会跳过「从课桌醒来」的开场片段，并根据已有标记／经验决定是否把 Q 的序章视为已经看过。
+
+**2026-12-14 返工后**，`HasPendingRequest` 同时是入口闸：业主在 Editor 直接打开 `PostSchool_Prototype` 按 Play 时完全没有 Boot 场景，旧实现因此首屏就是加点页。现在没有请求就在 `Awake` 重定向到 Boot，先显示三主项菜单；只有玩家真的点了「开始游戏」并选了记录位（或点「加载游戏」）才会带着请求进入教室。
+
+## 三主项菜单、安全舞台与键盘导航（2026-12-14）
+
+`MainMenuView` 原来是五项并列。现在「开始游戏 / 加载游戏 / 设置」是三个大主项，「继续」「退出游戏」降为次要按钮；右侧「课室登记簿」逐条写出三个主项包含的真实子内容（三个记录位、实时存档摘要、七项真实设置消费者），再显示本机最近记录。三个主项都不是假按钮：分别打开 `SaveSlotView(NewGame)`、`SaveSlotView(LoadGame)`、`SettingsView`；`GameObject.Find` 用的 `Main Menu/Menu Column/{New Game,Records,Settings,Continue,Quit}` 名称保持不变，PlayMode 测试与 `VisualCaptureDriver` 继续按真实层级点击。
+
+新增 `MenuKeyboardNavigation`：五个菜单按钮设为 `Navigation.Mode.None`，由该组件独占 ↑↓ / W S 顺序；Enter / Space 交给 EventSystem 的 Submit 动作调用同一个真实 `Button.onClick`（不重复触发）；指针悬停会经 EventSystem 同步选中项。所有按钮仍由 `DesignWidgets.ApplyButton` 提供悬停 / 焦点 / 按下 / 禁用态。
+
+两个画布都改为 `CanvasScaler.ScreenMatchMode.Expand`（参考分辨率仍 1600×900），并由 `UiSafeStage.Install` 把已建好的全部页面移入居中 16:9 安全舞台：超宽 / 竖屏窗口留黑边，不再拉伸归一化锚点。`UiStageScrim` 只在所属画布确有可见页面时启用，避免排序更高且 `DontDestroyOnLoad` 的前端画布在教室里把画面盖黑。静态门 `tools/ui_safe_layout_check.py` 锁住这些接线，EditMode `UiSafeStageTests` 用纯数学验证六种分辨率。
 
 ## 暂停不互相抢 `Time.timeScale`
 

@@ -44,6 +44,13 @@ jobs:
         # deterministic material families without disturbing the committed PNG sheet-binding table.
         run: python3 tools/visual_identity_check.py
 
+      - name: Check the front end and character sheet stay inside the safe stage
+        # The owner's 2.05:1 Game view showed cut-off text, giant tape bars and invisible buttons. This
+        # gate owns the two source defects behind it: new Rect(width,height) where normalised edges were
+        # meant, and the shearing 0.5 CanvasScaler match. It also pins the three-item menu, the real
+        # start-request entry guard and keyboard navigation. It reads source; it is not a screenshot.
+        run: python3 tools/ui_safe_layout_check.py
+
       - name: Check the paper-world sheets the room and the cast wear
         # Assets/Resources/Art/*.png are not downloaded and not hand-drawn in an external editor: they are
         # painted by this script from ClassroomArtPalette, and the audit re-reads the committed bytes. It

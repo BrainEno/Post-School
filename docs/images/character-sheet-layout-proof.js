@@ -159,13 +159,13 @@ function drawScene(width, height, outPath) {
   rotateRect(sheetFrame, -1.0, C.paper);
 
   // tape
-  rotateRect(sub(sheetFrame, 0.30, 0.985, 0.44, 1.032), -2.4, 'rgba(233,223,191,0.72)');
+  rotateRect(sub(sheetFrame, 0.30, 0.985, 0.44, 0.998), -2.4, 'rgba(233,223,191,0.72)');
   rotateRect(sub(sheetFrame, 0.958, 0.55, 0.988, 0.66), 5, 'rgba(233,223,191,0.72)');
 
   // index tabs
   for (let i = 0; i < 5; i++) {
     const top = 0.79 - i * 0.052;
-    const tab = sub(sheetFrame, 0.985, top - 0.044, 1.024, top);
+    const tab = sub(sheetFrame, 0.965, top - 0.044, 0.998, top);
     fill(tab, 'rgba(219,210,185,0.9)');
     const t = px(tab);
     ctx.fillStyle = C.pencil[i];
@@ -186,7 +186,7 @@ function drawScene(width, height, outPath) {
   rotateRect(ticketShadow, 2.2, 'rgba(26,26,24,0.14)');
   const ticket = sub(S, 0.618, 0.794, 0.948, 0.904);
   rotateRect(ticket, 1.4, C.paperLift);
-  rotateRect(sub(ticket, 0.36, 0.76, 0.62, 1.24), -3.5, 'rgba(233,223,191,0.72)');
+  rotateRect(sub(ticket, 0.36, 0.76, 0.62, 0.99), -3.5, 'rgba(233,223,191,0.72)');
   text(sub(ticket, 0.06, 0.70, 0.55, 0.94), spaceOut(data.budgetLabel), 11, 'rgba(26,26,24,0.7)', { name: 'quotaLabel' });
   text(sub(ticket, 0.05, 0.10, 0.40, 0.70), String(remaining), 40, C.ink, { serif: true, bold: true, name: 'quotaValue' });
   text(sub(ticket, 0.40, 0.16, 0.94, 0.50), spaceOut(`/ 7　基础 1 · 上限 5`), 12, 'rgba(26,26,24,0.6)', { serif: true, name: 'quotaScale' });
@@ -290,7 +290,7 @@ function drawScene(width, height, outPath) {
   ctx.stroke();
   ctx.restore();
 
-  rotateRect(sub(card, 0.05, 0.93, 0.19, 1.04), 7, 'rgba(233,223,191,0.72)');
+  rotateRect(sub(card, 0.05, 0.93, 0.19, 0.99), 7, 'rgba(233,223,191,0.72)');
 
   const selKey = ORDER[selected];
   const selEntry = data.attributes.find((a) => a.attribute === selKey);
