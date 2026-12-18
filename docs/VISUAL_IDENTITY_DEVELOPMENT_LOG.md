@@ -82,3 +82,57 @@ Unity：`6000.3.29f1` / URP，固定不升级。
 ## 下一阶段
 
 第六轮 CI 已全绿，真实 PNG artifact 链接已写入本记录与 PR 说明。下一步只剩业主在 [artifact 16980718338](https://github.com/BrainEno/Post-School/actions/runs/49759530901/artifacts/16980718338) 上目视审阅三分辨率 51 张画面，确认或退回视觉方向，并决定是否合并 PR #52。最终中文报告应明确「已自动验证来源/分辨率/清单/阶段完整性，待业主目视验收」；不得把 CI PASS 说成美术验收或发行清权，本轮不自行合并。
+
+---
+
+# 第七轮（2026-12-14）：业主真实 Game View 退回后的首页 / 加点页返工
+
+> 本轮优先级高于上一轮的收尾记录。PR #52 已合并到 `main=26da767`、五个 CI 作业全绿、51 张真实 Player PNG 通过产物门，**但业主随后在真实 Unity Game View 里退回了加点页**：超屏、像一张贴图、按钮看不见、不像可互动界面，并要求进入游戏先有「开始游戏 / 加载游戏 / 设置」三主项菜单，点开始后才进加点页。全绿 CI 与 51 张 PNG 不能当修复后视觉验收；业主的负面截图是人工视觉反馈，也不是修复后验收。
+
+## 真审计 → 立即实施
+
+实际检索命令与命中（均为本轮执行）：
+
+```bash
+git status --short; git branch --show-current; git log --oneline -20
+gh issue list --state open --limit 20; gh pr view 52 --json state,mergeCommit
+rg -n "new Rect\(|ApplyRect" Assets/Scripts/UI/CharacterSheetView.cs Assets/Scripts/UI/SheetWidgets.cs
+rg -n "referenceResolution|matchWidthOrHeight|screenMatchMode" Assets/Scripts/UI/Menu/MenuWidgets.cs Assets/Scripts/Prototype/PrototypeUiFactory.cs
+rg -n "SetVisible\(!_buildComplete\)|TryConsume|CreateCanvas\(" Assets/Scripts/Prototype/PrototypeSceneBootstrap.cs
+rg -n "MainMenuView\(|MenuWidgets.Button\(left" Assets/Scripts/UI/Menu/FrontEndShell.cs Assets/Scripts/UI/Menu/MainMenuView.cs
+rg -n "GameObject.Find|TryClick" Assets/Scripts/VisualCapture/VisualCaptureDriver.cs Assets/Tests/PlayMode/*.cs
+rg -n "太阳|Sunburst|Orbit|Ellipse|Rays" Assets/Scripts --glob '*.cs'
+sed -n '1,80p' docs/images/character-sheet-layout-proof.js
+```
+
+关键命中：`CharacterSheetView.cs` 有 53 处 `new Rect(`；`SheetWidgets.ApplyRect` 读 `Rect.xMax/yMax`；离线打样 JS 用 `frame(x0,y0,x1,y1)` 边对语义；两处 `CanvasScaler` 为 `matchWidthOrHeight = 0.5f`；`PrototypeSceneBootstrap` 直接 `SetVisible(!_buildComplete)`；`MainMenuView` 五项按钮；`VisualCaptureDriver` 与 PlayMode 测试按 `Main Menu/Menu Column/...` 等固定路径点击。结论：**版式坐标语义错误 + 非 16:9 拉伸 + 直接打开原型场景绕过菜单**是三个叠加根因。
+
+## 修改范围与复用决策
+
+- 复用：保留 `CharacterBuild` / `CharacterSheetRules` / `CharacterSheetText` / `GameSaveCatalog` / `GameLaunchRequest` / `FrontEndShell` / `SaveSlotView` / `SettingsView` / `VisualIdentity` / `DesignButtonState` / `UiPanelMotion` / `VisualCaptureDriver` 与全部 `GameObject.Find` 路径；不推倒重写、不引入大型依赖、不升级 Unity / URP、不新增外部资产、不改作者正式对白。
+- 新增：`SheetWidgets.Area`（边对 → Unity Rect 的唯一入口）、`UiSafeStage` / `UiStageScrim`（居中 16:9 舞台与按需启用的遮罩）、`MenuKeyboardNavigation`（三主项键盘导航）、`tools/ui_safe_layout_check.py` + 5 个 checker 回归、`Assets/Tests/EditMode/UiSafeStageTests.cs`（6 分辨率纯数学）、`.github/workflows/unity-ci.yml` 的 `static-checks` 新步骤、4 个 `.meta`、文档与业主提供的修复前截图。
+- 修改：`CharacterSheetView.cs`（53 处坐标、越界夹回、选中行焦点、真实行 `Selectable` 状态、更大加减按钮与硬边框、键盘图例、去掉合成粗体、首行键盘焦点）；`SheetWidgets.cs` / `DesignWidgets.cs`（`ApplyRowHit`、按钮硬边框）；`MainMenuView.cs`（三主项 + 两要项 + 右侧真实子内容登记簿 + 键盘导航）；`FrontEndShell.cs` / `PrototypeSceneBootstrap.cs`（安装安全舞台、入口闸重定向 Boot）；两个 Canvas 工厂（Expand）；`GameLaunchRequest.cs`（`HasPendingRequest`）；5 个直接加载原型的 PlayMode 测试（先武装真实 `BeginNewGame` 请求）；`docs/images/character-sheet-layout-proof.js`（与 C# 夹紧值同步）。
+- 未改：作者文本、存档 schema、Q 的 FK clips / 无 IK、教室几何与材质、三分辨率 17 阶段捕获清单。
+
+## 已实现 / 已自动测试 / 已在 Unity 实际运行 / 人工视觉验收 / 尚未验证
+
+| 类别 | 本轮状态 |
+|---|---|
+| 已实现 | 上述源码、静态门、EditMode 数学测试、PlayMode 测试同步、三主项菜单与真实子内容、入口闸、16:9 安全舞台、加点页交互与键盘状态、文档。 |
+| 已自动测试（本机离线） | `tools/ui_safe_layout_check.py` PASS；`tools/visual_identity_check.py` PASS；`tools/dialogue_panel_check.py` 6/0；`python3 -m unittest discover -s tests/ci -p 'test_*.py' -q` 361 tests OK(skipped=1)；tree-sitter 解析 127 个 C# 文件 0 语法错误；`tools/check_unity_project.py --check` 见下方提交后复跑结果。 |
+| 已在 Unity 实际运行验证 | 以本轮新 PR 的 `editmode-tests` / `playmode-tests` / `visual-capture` 三个 CI 作业结果为准；本机没有 Unity，未在本地 Editor / Player 运行。 |
+| 已进行人工视觉验收 | **仅业主提供的修复前负面反馈**（`docs/images/owner-game-view-before-2026-12-14.png`）。修复后画面**没有**人工目视验收。 |
+| 尚未验证 | 修复后的菜单 / 加点页在真实 Editor Game View（尤其 `Free Aspect` + `Scale 1.5x` + 2560×1248）下的观感；三分辨率 Player PNG 的美观、遮挡、缺字、按钮可读性；原截图里太阳形笔触的确切来源（当前分支源码无对应图元，可能来自业主本地另一版本）；最终发行清权。 |
+
+## CI 与 PR
+
+- 分支：`arena/e43559bc-post-school`（来自 `d02d944...`），目标 `origin/main`，新 PR 不复用已合并的 #52，不直推 `main`，不自行合并。
+- CI run / 五项作业结果 / 真实 Player PNG artifact 链接：见下方「第七轮 CI 结果」补记与 PR 正文。
+
+## 第七轮 CI 结果（2026-12-17 10:43 UTC 实际查询）
+
+- 分支 `arena/e43559bc-post-school` 推到 `7b4f050`，新 PR [#53](https://github.com/BrainEno/Post-School/pull/53)（base `main`，未自行合并）。
+- CI run [`50034070652`](https://github.com/BrainEno/Post-School/actions/runs/50034070652)：`static-checks` / Project structure and checker verdicts **success，1m11s**；其中新增 `Check the front end and character sheet stay inside the safe stage` 步骤成功。全部 21 个静态步骤都成功。
+- `editmode-tests` 自 `10:43:10Z` 起 `queued`；`playmode-tests` / `screenshot-verification` / `visual-capture` 因前置作业未完成尚未创建。`main` 上 PR #52 合并触发的旧 run [`50010641598`](https://github.com/BrainEno/Post-School/actions/runs/50010641598) 自 `08:32:09Z` 起同样排队；本 PR 先前的 run `50029955165` 已被同步推送按 concurrency 规则取消（不是失败）。两者说明标签 `self-hosted / windows / x64 / post-school-unity` 的 runner 当前未接单。**四项 Unity 作业、真实 Player PNG artifact 与修复后人工视觉验收均未产出。**
+- 因此本轮**没有**「五个 CI 作业全绿」；只有一个 GitHub-hosted 静态作业通过。待业主启动自托管 Windows runner 后需等待 / 重跑 PR #53，再补记四项结果、artifact 链接与人工审阅结论。本机无 Unity 且无 runner 控制权限，不虚构通过。
+- 旧 `main=26da767` 的 PR #52 五作业全绿与 51 张 PNG 是修复前证据，不能替代本轮验收。

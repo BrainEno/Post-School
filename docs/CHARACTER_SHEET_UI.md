@@ -1,6 +1,6 @@
 # 五属性加点面板（角色档案页）— Issue #10
 
-> 状态：**代码已写，尚未在 Unity Editor 中编译或运行，也没有截图**。沙箱没有 Unity 6000.3.29f1，因此本文件只描述结构、规则和需要在编辑器里逐项确认的内容，不声称任何视觉验收已通过。
+> 状态（2026-12-14 返工后）：**代码已改、离线静态门与 EditMode 布局数学测试已写；Unity 实机编译／PlayMode／真实 Player 捕获由本轮新 PR 的 CI 验证；业主在修复后的画面上的人工视觉验收仍缺**。下方「首屏即加点页」是 2026-12 初的历史记录，已被本轮返工覆盖，保留仅为说明退回原因。沙箱本机仍没有 Unity 6000.3.29f1。
 
 ## 目的
 
@@ -8,7 +8,43 @@ Issue #10 要求「制作最小可用角色构建 UI」。上一轮的 `Characte
 
 借用的只是极乐迪斯科式的**构造语法**——属性行、右侧读数栏、被圈中的数值、档案口吻——不使用它的资源、字体、文案或具体界面。
 
-## 现行状态：首屏即加点页，暗色配色（2026-12 更新）
+## 2026-12-14：业主真实 Game View 退回与返工
+
+业主在 Unity 6 Editor 的 Game View（`Free Aspect`、`Scale 1.5x`、Stats `Screen 2560x1248`）里看到的是一张超屏、像贴图、按钮几乎看不见的加点页，底部还有 `FixedShotDirector: 4 authored shot(s) armed.`。原图保存在 `docs/images/owner-game-view-before-2026-12-14.png`，**是业主提供的真实 Unity Game View 截图，不是本仓库生成的示意图，也不是离线打样图**。
+
+![业主提供的修复前 Game View](images/owner-game-view-before-2026-12-14.png)
+
+### 根因（实际检索与命中）
+
+```bash
+rg -n "new Rect\(|ApplyRect" Assets/Scripts/UI/CharacterSheetView.cs Assets/Scripts/UI/SheetWidgets.cs
+rg -n "referenceResolution|matchWidthOrHeight|screenMatchMode" Assets/Scripts/UI/Menu/MenuWidgets.cs Assets/Scripts/Prototype/PrototypeUiFactory.cs
+rg -n "SetVisible\(!_buildComplete\)|GameLaunchRequest.TryConsume" Assets/Scripts/Prototype/PrototypeSceneBootstrap.cs
+rg -n "MainMenuView\(|MenuWidgets.Button\(left" Assets/Scripts/UI/Menu/FrontEndShell.cs Assets/Scripts/UI/Menu/MainMenuView.cs
+```
+
+命中结论：
+
+1. **布局坐标语义错误（真正的画面破坏源）**：`CharacterSheetView` 用 `new Rect(minX, minY, maxX, maxY)` 描述归一化锚点，但 Unity `Rect` 的第三/四参数是 **width / height**。`SheetWidgets.ApplyRect` 读 `anchorRect.xMax / yMax`，于是「右边缘 0.945」变成「宽度 0.945」，胶带变成立满屏高的橙色长条、五格铅笔圈变成跨屏椭圆轨道、右栏说明卡被推到屏幕外。离线打样脚本 `docs/images/character-sheet-layout-proof.js` 用的是 `(x0,y0,x1,y1)` 边对语义，所以它画出来是**正确的**，却掩盖了 C# 里的错误：这正是「全绿 CI + 51 张真实 Player PNG」仍不等于人工视觉验收的原因。
+2. **非 16:9 画面被拉伸**：两个 `CanvasScaler` 都是 `ScaleWithScreenSize / 1600×900 / match 0.5`，在 2.05:1 的 Game View 上按几何平均缩放，归一化锚点被横向拉散；Editor 1.5x 显示又放大裁切。
+3. **启动流程绕过菜单**：`PrototypeSceneBootstrap.Start` 直接 `_characterSheet.SetVisible(!_buildComplete)`；在 Editor 里直接打开 `PostSchool_Prototype` 按 Play 时根本没有 `PostSchool_Boot` / `FrontEndShell`，因此「进入游戏先看到加点页」。
+4. **主菜单是五项**，与业主要求的「开始游戏 / 加载游戏 / 设置」三主项不符。
+
+### 本轮修复
+
+- 新增 `SheetWidgets.Area(minX, minY, maxX, maxY)`，把 `CharacterSheetView.cs` 的 53 处 `new Rect(` 全部改为边对语义；修正两处本来写错的纸片坐标；把胶带、索引标签、票据胶带的越界端夹回 `0..1`。`tools/ui_safe_layout_check.py` 静态禁止 `new Rect(` 回归、禁止任何字面量边超出 `0..1` 或出现反矩形。
+- 两个 `CanvasScaler` 改为 `ScreenMatchMode.Expand`（保留 1600×900 参考分辨率）；新增 `UiSafeStage` / `UiStageScrim`，把前端与教室画布的**所有页面**统一移入一个居中的 16:9 安全舞台，超宽留黑边而不是拉伸。`UiStageScrim` 只在该画布确有可见页面时启用，避免排序更高的前端画布把教室画面盖黑。`UiSafeStage.AnchorsFor` 有 EditMode 测试覆盖 1920×1080 / 1600×900 / 1280×720 / 2560×1248 / 3440×1440 / 1080×1920。
+- `GameLaunchRequest.HasPendingRequest` 成为入口闸：`PrototypeSceneBootstrap.Awake` 在没有真实「开始游戏 / 加载游戏」请求时把自己禁用并 `SceneManager.LoadScene(FrontEndShell.BootSceneName)`，所以任何入口都先到三主项菜单。直接加载 Prototype 的 PlayMode 测试改为先 `GameLaunchRequest.BeginNewGame(1)`，模拟玩家真的按了开始。
+- 加点页交互补强：整行命中区改为真正的 `Selectable`（`DesignWidgets.ApplyRowHit` 提供悬停 / 键盘焦点 / 按下 / 禁用态与焦点标记）；选中行加赭黄底色；加减按钮加大到 `0.045` 宽、字号 26 并加硬边框；新增键盘图例；`Initialize` 结束时选中第一行并同步 EventSystem 焦点；去掉单字重字体上的 `FontStyle.Bold`。
+- `MainMenuView` 收敛为「开始游戏 / 加载游戏 / 设置」三个大主项（真实打开记录位 / 读取页 / 设置页），「继续」「退出游戏」降为次要按钮；右侧登记簿逐条列出三个主项包含的真实内容并显示真实存档摘要；新增 `MenuKeyboardNavigation`（↑↓ / W S 控制焦点顺序，Enter / Space 由 EventSystem Submit 调用真实 `Button.onClick`，不重复触发）。
+
+### 验证边界（诚实）
+
+- 已实现：以上源码改动、静态门、EditMode 数学测试、PlayMode 测试同步。
+- 已自动测试：离线静态门与 checker 自测；Unity EditMode / PlayMode / 三分辨率真实 Player 捕获以本轮新 PR 的 CI 结果为准。
+- **尚未验证**：本机没有 Unity，未在本地复现业主的 Editor 画面；修复后的画面**没有**经过业主或任何人的目视验收。CI 的 `visual_capture_check.py` 只验 PNG 来源、尺寸、清单、阶段完整性，不判断美观、遮挡、缺字或按钮可读性。原截图里的太阳形笔触无法从当前分支源码定位（可能来自业主本地另一版本），但导致「超屏 / 巨型橙条 / 椭圆轨道 / 右栏裁切」的坐标语义错误已定位并修复。
+
+## 现行状态：首屏即加点页，暗色配色（2026-12 历史记录，已被上节返工覆盖）
 
 两条此后落地的改动，覆盖上文的历史描述（上文保留原样作为当时的记录）：
 

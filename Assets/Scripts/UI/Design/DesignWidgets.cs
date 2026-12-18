@@ -45,6 +45,41 @@ namespace PostSchool.Ui.Design
             state.Configure(button, label, focusMark, normalInk);
         }
 
+        /// <summary>
+        /// Makes a transparent whole-row hit area behave like a real row control. The face stays fully
+        /// transparent at rest, shows a restrained ochre wash on pointer hover and keyboard selection,
+        /// and gets the same focus mark and disabled-state handling as every other button.
+        /// </summary>
+        public static void ApplyRowHit(Button button, Image face)
+        {
+            if (button == null || face == null) return;
+            face.raycastTarget = true;
+            button.targetGraphic = face;
+            button.transition = Selectable.Transition.ColorTint;
+
+            ColorBlock colors = new ColorBlock();
+            colors.normalColor = VisualIdentity.WithAlpha(VisualIdentity.Ink, 0f);
+            colors.highlightedColor = VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.13f);
+            colors.pressedColor = VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.24f);
+            colors.selectedColor = VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.18f);
+            colors.disabledColor = VisualIdentity.WithAlpha(VisualIdentity.Ink, 0f);
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = VisualIdentity.Motion.HoverSeconds;
+            button.colors = colors;
+
+            // CharacterSheetView owns Tab / 1-5 row selection. Automatic uGUI navigation would move
+            // the EventSystem selection a second time, so the row is focusable but does not take part
+            // in automatic navigation.
+            Navigation navigation = button.navigation;
+            navigation.mode = Navigation.Mode.None;
+            button.navigation = navigation;
+
+            Image focusMark = EnsureFocusMark(button.transform);
+            DesignButtonState state = button.GetComponent<DesignButtonState>();
+            if (state == null) state = button.gameObject.AddComponent<DesignButtonState>();
+            state.Configure(button, null, focusMark, VisualIdentity.Ink);
+        }
+
         /// <summary>A thin, hard-edged frame; four Image rules, no imported sprite or outline shader.</summary>
         public static void AddFrame(Transform parent, Color edge, float thickness = 0.006f)
         {

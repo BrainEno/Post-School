@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using PostSchool.Prototype;
 using PostSchool.Ui;
+using PostSchool.Ui.Design;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -10,9 +11,10 @@ namespace PostSchool.Ui.Menu
 {
     /// <summary>
     /// Persistent front-end owner. It starts in <c>PostSchool_Boot</c>, shows a real loading page while
-    /// preloading the painted title ground, opens the main menu, and stays alive into the classroom so
-    /// Esc can open the pause/save/load/settings page. The classroom scene remains loadable by name
-    /// on its own, so the existing PlayMode suite is unaffected.
+    /// preloading the painted title ground, opens the three-item main menu, and stays alive into the
+    /// classroom so Esc can open the pause/save/load/settings page. Every entry into the game now
+    /// goes through this menu: <see cref="PrototypeSceneBootstrap"/> redirects a direct Prototype-scene
+    /// Play to the Boot scene unless a real start/load request is pending.
     /// </summary>
     public sealed class FrontEndShell : MonoBehaviour
     {
@@ -148,6 +150,11 @@ namespace PostSchool.Ui.Menu
             _slots.Confirmed += OnSlotConfirmed;
             _slots.Cancelled += OnSlotCancelled;
             _menu.Refresh(GameSaveCatalog.DescribeAll(), GameLaunchRequest.ActiveSlotIndex);
+
+            // All five pages now live inside one 16:9 safe stage. Without it a wide or tall Game view
+            // stretches their normalised anchors, which is what pushed the right-hand card and the
+            // sheet's reading column outside the visible frame.
+            UiSafeStage.Install(_canvas, MenuPalette.Backdrop);
         }
 
         private void EnsureFrontEndCamera()

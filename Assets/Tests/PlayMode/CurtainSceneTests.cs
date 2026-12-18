@@ -3,6 +3,7 @@ using System.Collections;
 using NUnit.Framework;
 using PostSchool.Character;
 using PostSchool.Prototype;
+using PostSchool.Ui.Menu;
 using PostSchool.World;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -66,6 +67,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Begin_opens_panel_and_resets_outcome()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -123,6 +126,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Scene_reports_state_through_public_properties()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 

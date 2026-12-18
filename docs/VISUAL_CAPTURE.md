@@ -102,3 +102,9 @@ py tools/visual_capture_check.py --dir VisualCaptures
 ```
 
 `Builds/` 与 `VisualCaptures/` 是本地/CI 产物，不应提交进 Git；仓库 `.gitignore` 已排除构建目录。捕获驱动只在显式命令行参数下启用，普通玩家启动不会写文件、不会自动退出。
+
+## 2026-12-14 返工后的边界补充
+
+业主在真实 Unity 6 Game View（`Free Aspect`、`Scale 1.5x`、`Screen 2560x1248`）里看到加点页超屏、按钮不可见，原图存于 `docs/images/owner-game-view-before-2026-12-14.png`。本轮确认 `visual_capture_check.py` 只验证 PNG 来源 / 尺寸 / 清单 / 阶段完整性，**完全不读像素内容**，所以 51 张 PNG 与五作业全绿不能证明页面可读、不遮挡、按钮可见。
+
+本轮之后，三分辨率捕获仍走同一个 `VisualCaptureDriver` 与同样的 17 个阶段，但画面里的前端与教室 UI 都位于 `UiSafeStage` 的 16:9 安全舞台内；`main_menu` 阶段现在是三主项菜单，`character_sheet` 阶段是边对语义修正后的加点页。CI 产出的新 PNG artifact 只能作为「修复后真实 Player 画面」供人工审阅，**不能自动判定为视觉验收通过**。请业主把 `docs/images/owner-game-view-before-2026-12-14.png` 与本轮 CI artifact 里的 `main_menu` / `character_sheet` 帧并排比较。

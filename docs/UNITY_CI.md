@@ -137,3 +137,14 @@ The fifth run captured all 17 stages at all three resolutions (51 PNGs, 59 artif
 The sixth run (`49759530901`) passed all five jobs. `visual-capture` reported `visual capture gate: PASS; 51 real Player PNG frames at 1920x1080, 1600x900, 1280x720. Human visual review is still required.` and uploaded 59 files / 10,446,860 bytes as artifact `16980718338`. This is an automated provenance/completeness gate, not an aesthetic approval; the owner still has to review the frames and decide whether to merge PR #52.
 
 This is **not** a Game View screenshot, a Scene View render, a concept image, or the fixed-shot arithmetic job. If the self-hosted runner has no interactive graphics session, the Player launch or capture will fail and the job will upload its log; that failure must be reported as such. The gate cannot judge composition, legibility, material quality or whether the owner likes the result — those remain human review items.
+
+## 2026-12-14 返工：前端 / 加点页安全舞台静态门
+
+`static-checks` 新增一步 `python3 tools/ui_safe_layout_check.py`，回归测试在 `tests/ci/test_ui_safe_layout_check.py`（5 个用例）。它读的是已提交的 C# 源码，**不渲染、不判断美观**：
+
+- 禁止 `CharacterSheetView.cs` 再出现 `new Rect(`（Unity 的 `Rect` 是 `x,y,width,height`，本项目的版式是归一化边对），要求所有版式经 `SheetWidgets.Area(minX,minY,maxX,maxY)`；逐个检查 41 处字面量边都在 `0..1` 内且不是反矩形。
+- 两个 `CanvasScaler` 必须设置 `ScreenMatchMode.Expand` 并保留 1600×900 参考分辨率；`UiSafeStage.Install` 必须在 `FrontEndShell` 与 `PrototypeSceneBootstrap` 都被调用；用 Python 镜像的 `AnchorsFor` 复核 1920×1080 / 1600×900 / 1280×720 / 2560×1248 / 3440×1440 / 1080×1920 六种分辨率下舞台仍为 16:9 且完全在画布内。
+- `PrototypeSceneBootstrap.Awake` 的入口闸（`GameLaunchRequest.HasPendingRequest` → `SceneManager.LoadScene(PostSchool_Boot)`）与 `MainMenuView` 的三主项 / 五按钮 / 键盘导航接线不得丢失。
+- 新增 4 个 C# 脚本必须有带 `guid:` 的 `.meta`，供 `check_unity_project.py` 的资产配对检查。
+
+这一步是 PR #52 全绿之后业主真实 Game View 退回的直接结果：此前五个作业全绿、51 张真实 Player PNG 与 `visual_capture_check.py` PASS 都没有检查「版式坐标是否被 Unity 当成宽高」或「非 16:9 是否被拉伸」，因此全绿 CI 不能当人工视觉验收。

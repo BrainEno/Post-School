@@ -129,3 +129,11 @@ material and ship nothing.
 | `Assets/Resources/Shaders/RuntimeLit.mat` + `.meta`、目录 `.meta`；`WorldSurfaceLibrary` 改为 `Resources.Load<Material>(...).shader` | 本仓库手写 Unity Material YAML，引用 Unity 自带的 URP/Lit shader（GUID `933532a4fcc9baf4fa0491de14d08ed7`） | 不适用；无下载、无第三方 shader、无 AI 生成 | 项目自有序列化资产；URP/Lit 仍受 Unity / URP 包条款约束 | 自有实现 | 项目源码内 | 无需署名 | 空白色 URP/Lit 材质仅作 Player 运行时 shader 的序列化锚点；不渲染、不含贴图，不替代调色板或运行时材质；`tests/ci/test_runtime_shader_reference.py` 守引用与消费顺序 | 待业主在 Player 中目视审阅 | 构建/运行所需技术资产；NOT CLEARED as final art |
 | `Assets/Scripts/VisualCapture/VisualCaptureDriver.cs`、`Assets/Editor/VisualCapture/VisualCaptureBuilder.cs`、`tools/visual_capture_check.py`、`tests/ci/test_visual_capture_check.py`、`docs/VISUAL_CAPTURE.md` | 本仓库原创代码与文档 | 不适用 | 项目自有代码 | 自有实现 | 项目源码内 | 无需署名 | 仅在 Windows Player 收到 `-ps-capture-dir` 时启用；驱动真实 UGUI / 对白 / 暂停，用 `ScreenCapture.CaptureScreenshot` 写出 PNG 与来源清单；不产生离线复算图 | 待业主目视审阅上传的 PNG | CI 证据；NOT CLEARED as visual approval |
 | `VisualCaptures/*.png`、`capture_manifest_*.json`、`capture_build_info.json`（CI artifact，不入库） | 由上述 Windows Standalone Player 在自托管 runner 上运行时生成 | 不适用；无下载、无 AI 图像生成、无外部图库 | 项目自有运行时渲染帧 | 自有实现 | CI artifact / 本地目录 | 无需署名 | 每个分辨率捕获主菜单、设置、记录位、角色档案、开场连续帧、Q 对白、检定、教室、暂停；`.gitignore` 排除 `/VisualCaptures/` | 第六轮 CI 已通过 `visual_capture_check.py`：三分辨率 51 张 PNG、来源/尺寸/清单/阶段完整；仍待业主目视审阅，工具不验证美观 | 真实 Player 画面证据；已过自动产物门，但非宣传素材，未清权为发行美术 |
+
+## 业主提供的真实 Game View 退回截图（2026-12-14）
+
+| Asset / path | Creator / source | Source URL / origin | License / terms | Commercial use | Redistribution | Attribution | Modifications | Approval | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| `docs/images/owner-game-view-before-2026-12-14.png`（3838×2019 PNG） | 业主在 Unity 6 Editor 的 Game View 中截取并上传到本会话 | 本会话用户上传 `/tmp/arena-coding-uploads/image-1.png`，无外部下载 | 业主提供的项目内画面证据；不属于第三方素材 | 仅作本仓库返工前后对照与验收记录 | 仅在本仓库文档内 | 标注为业主提供 | 从上传目录原样复制到 `docs/images/`，未裁切、未调色、未添加文字 | 业主已主动提供作为退回依据 | 真实 Game View 负面反馈；**不是修复后验收**，不作宣传素材 |
+
+本轮没有新增外部模型、贴图、字体、音频或第三方 UI 资源；新增的只有项目自有的 C# 脚本、静态门、测试与文档。

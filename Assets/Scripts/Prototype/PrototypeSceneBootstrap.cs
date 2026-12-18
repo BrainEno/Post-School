@@ -13,6 +13,7 @@ using PostSchool.Ui.Menu;
 using PostSchool.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace PostSchool.Prototype
@@ -216,6 +217,20 @@ namespace PostSchool.Prototype
         /// <summary>The current interaction prompt text, exposed for PlayMode tests.</summary>
         public string InteractionPromptText => _interactionPrompt != null ? _interactionPrompt.text : string.Empty;
 
+        /// <summary>
+        /// Entry gate. The classroom is never the first screen: the owner opened this scene directly in
+        /// the Editor and saw the allocation sheet with no menu at all. Unless the front end left a
+        /// real start/load message, hand control back to the Boot scene so the three-item main menu
+        /// is shown first. Disabling the component stops Start() from building the classroom during
+        /// the one frame before the scene switch completes.
+        /// </summary>
+        private void Awake()
+        {
+            if (GameLaunchRequest.HasPendingRequest) return;
+            enabled = false;
+            SceneManager.LoadScene(FrontEndShell.BootSceneName);
+        }
+
         private void Start()
         {
             _surfaces = new WorldSurfaceLibrary();
@@ -361,6 +376,10 @@ namespace PostSchool.Prototype
             GamePreferences.Changed += ApplyGamePreferences;
             _preferencesSubscribed = true;
             ApplyGamePreferences();
+
+            // One 16:9 stage for the paper sheet, dossier, dialogue and prompts. Installing it after
+            // all views exist keeps their names and hierarchy paths unchanged for tests and capture.
+            UiSafeStage.Install(canvas, VisualIdentity.Backdrop);
         }
 
         private void Update()

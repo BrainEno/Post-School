@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using PostSchool.Character;
 using PostSchool.Prototype;
+using PostSchool.Ui.Menu;
 using PostSchool.Ui;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -201,6 +202,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Sheet_closes_when_build_is_complete()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 
@@ -240,6 +243,8 @@ namespace PostSchool.Tests.PlayMode
         [UnityTest]
         public IEnumerator Sheet_can_reallocate_a_single_point()
         {
+            // The classroom is reached through a real start request now, never as a first screen.
+            GameLaunchRequest.BeginNewGame(1);
             yield return SceneManager.LoadSceneAsync(PrototypeScene);
             yield return null;
 

@@ -26,7 +26,11 @@ namespace PostSchool.Ui.Menu
             CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
+            // Expand keeps one logical unit the same size on both axes. UiSafeStage then letterboxes
+            // the excess instead of stretching the page. The 0.5 match is a no-op under Expand; it is
+            // kept as the documented reference value for the offline layout gates.
             scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             return canvas;
         }
 
