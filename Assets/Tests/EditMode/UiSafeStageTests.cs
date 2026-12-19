@@ -72,6 +72,76 @@ namespace PostSchool.Tests.EditMode
         }
 
         [Test]
+        public void ScrimEdgesNeverCoverTheStageInterior()
+        {
+            // Regression: the scrim used to be one full-screen opaque image behind the stage. In
+            // ScreenSpaceOverlay that blacks out every transparent part of a page, which made the
+            // classroom dialogue play over a pure-black screen.
+            foreach (Vector2 resolution in Resolutions)
+            {
+                Vector4 anchors = UiSafeStage.AnchorsFor(resolution.x, resolution.y);
+                Rect stage = new Rect(anchors.x, anchors.y, anchors.z - anchors.x, anchors.w - anchors.y);
+                foreach (Rect edge in UiStageScrim.EdgeBounds(anchors))
+                {
+                    Assert.AreEqual(0f, IntersectionArea(edge, stage), 0.000001f,
+                        resolution.ToString() + ": scrim edge " + edge + " must not cover the stage " + stage);
+                }
+            }
+        }
+
+        [Test]
+        public void ScrimEdgesCoverEverythingOutsideTheStageExactlyOnce()
+        {
+            foreach (Vector2 resolution in Resolutions)
+            {
+                Vector4 anchors = UiSafeStage.AnchorsFor(resolution.x, resolution.y);
+                float stageArea = (anchors.z - anchors.x) * (anchors.w - anchors.y);
+                float edgeArea = 0f;
+                Rect[] edges = UiStageScrim.EdgeBounds(anchors);
+                foreach (Rect edge in edges) edgeArea += edge.width * edge.height;
+
+                Assert.AreEqual(1f - stageArea, edgeArea, 0.000001f,
+                    resolution.ToString() + ": the letterbox edges must tile the outside of the stage with no gaps or overlaps");
+                for (int i = 0; i < edges.Length; i++)
+                {
+                    for (int j = i + 1; j < edges.Length; j++)
+                    {
+                        Assert.AreEqual(0f, IntersectionArea(edges[i], edges[j]), 0.000001f,
+                            resolution.ToString() + ": scrim edges must not overlap each other");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void WideWindowsGetSideScrimsAndTallWindowsGetTopBottomScrims()
+        {
+            Rect[] wide = UiStageScrim.EdgeBounds(UiSafeStage.AnchorsFor(2560f, 1248f));
+            Assert.Greater(wide[0].width, 0.05f, "wide windows need a left scrim strip");
+            Assert.Greater(wide[1].width, 0.05f, "wide windows need a right scrim strip");
+            Assert.AreEqual(0f, wide[2].height, 0.000001f, "wide windows have no bottom scrim strip");
+            Assert.AreEqual(0f, wide[3].height, 0.000001f, "wide windows have no top scrim strip");
+
+            Rect[] tall = UiStageScrim.EdgeBounds(UiSafeStage.AnchorsFor(1080f, 1920f));
+            Assert.AreEqual(0f, tall[0].width, 0.000001f, "tall windows have no left scrim strip");
+            Assert.AreEqual(0f, tall[1].width, 0.000001f, "tall windows have no right scrim strip");
+            Assert.Greater(tall[2].height, 0.3f, "tall windows need a bottom scrim strip");
+            Assert.Greater(tall[3].height, 0.3f, "tall windows need a top scrim strip");
+
+            foreach (Rect edge in UiStageScrim.EdgeBounds(UiSafeStage.AnchorsFor(1920f, 1080f)))
+            {
+                Assert.AreEqual(0f, edge.width * edge.height, 0.000001f, "a 16:9 window needs no scrim at all");
+            }
+        }
+
+        private static float IntersectionArea(Rect a, Rect b)
+        {
+            float width = Mathf.Max(0f, Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin));
+            float height = Mathf.Max(0f, Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin));
+            return width * height;
+        }
+
+        [Test]
         public void TallWindowsLetterboxRatherThanStretch()
         {
             Vector4 anchors = UiSafeStage.AnchorsFor(1080f, 1920f);
