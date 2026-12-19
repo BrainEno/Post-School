@@ -579,6 +579,48 @@ namespace PostSchool.VisualCapture
                 diag.Append(" lossyScale=").Append(renderer.transform.lossyScale)
                     .Append(" meshObjPos=").Append(renderer.transform.position)
                     .Append(" rootBonePos=").Append(renderer.rootBone != null ? renderer.rootBone.position.ToString() : "none");
+
+                // Skinning inputs: a bones array shorter than the mesh's bindposes, or a weight
+                // index past the bones array, deforms the mesh while every bone still projects
+                // exactly where the rect says it is.
+                Mesh sharedMesh = renderer.sharedMesh;
+                int bindposeCount = sharedMesh != null && sharedMesh.bindposes != null ? sharedMesh.bindposes.Length : -1;
+                int boneArrayLength = renderer.bones != null ? renderer.bones.Length : -1;
+                int maxWeightIndex = -1;
+                if (sharedMesh != null)
+                {
+                    BoneWeight[] weightsNow = sharedMesh.boneWeights;
+                    if (weightsNow != null)
+                    {
+                        for (int wi = 0; wi < weightsNow.Length; wi++)
+                        {
+                            BoneWeight bw = weightsNow[wi];
+                            int top = Mathf.Max(Mathf.Max(bw.boneIndex0, bw.boneIndex1),
+                                Mathf.Max(bw.boneIndex2, bw.boneIndex3));
+                            if (top > maxWeightIndex) maxWeightIndex = top;
+                        }
+                    }
+                }
+                diag.Append(" mesh=").Append(sharedMesh != null ? sharedMesh.name : "none")
+                    .Append(" verts=").Append(sharedMesh != null ? sharedMesh.vertexCount : -1)
+                    .Append(" bindposes=").Append(bindposeCount)
+                    .Append(" boneArray=").Append(boneArrayLength)
+                    .Append(" maxWeightIdx=").Append(maxWeightIndex);
+
+                // Luma profile across the frame at torso height, figure against no-figure: the
+                // exact x ranges that go dark when the renderer is off.
+                diag.Append(" profA=");
+                for (int pi = 0; pi <= 10; pi++)
+                {
+                    float px = 0.05f + pi * 0.05f;
+                    diag.Append(LumaAt(withFigure, px, 0.40f).ToString("0")).Append(',');
+                }
+                diag.Append(" profB=");
+                for (int pi = 0; pi <= 10; pi++)
+                {
+                    float px = 0.05f + pi * 0.05f;
+                    diag.Append(LumaAt(withoutFigure, px, 0.40f).ToString("0")).Append(',');
+                }
                 diag.Append(" band1A=").Append(LumaAt(withFigure, 0.14f, 0.50f).ToString("0.0"))
                     .Append(" band1B=").Append(LumaAt(withoutFigure, 0.14f, 0.50f).ToString("0.0"))
                     .Append(" voidA=").Append(LumaAt(withFigure, 0.28f, 0.50f).ToString("0.0"))
