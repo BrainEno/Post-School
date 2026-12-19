@@ -551,6 +551,7 @@ namespace PostSchool.VisualCapture
             DiffFigurePixels(withFigure, withoutFigure, figureRegion,
                 out float figureShare, out float figureLuma, out int figurePixels, out int regionPixels,
                 out string changedBox);
+            float backgroundLuma = MeanLuma(withoutFigure, figureRegion);
             if (stage == "classroom_exploration" && withFigure != null)
             {
                 yield return RunLightProbe(withFigure, figureRegion, diag);
@@ -577,7 +578,8 @@ namespace PostSchool.VisualCapture
                 .Append(" figureLuma=").Append(figureLuma.ToString("0.0"))
                 .Append(" figurePx=").Append(figurePixels)
                 .Append(" regionPx=").Append(regionPixels)
-                .Append(" figBox=").Append(changedBox);
+                .Append(" figBox=").Append(changedBox)
+                .Append(" bgLuma=").Append(backgroundLuma.ToString("0.0"));
 
             // --- 5. the character must be big enough to read (or, for the portrait, the head must
             // hit the layout's 340 px @ 1080 promise, i.e. 340/1080 of the frame height).
@@ -842,7 +844,7 @@ namespace PostSchool.VisualCapture
                     Color32 cb = b[index];
                     int delta = Mathf.Abs(ca.r - cb.r) + Mathf.Abs(ca.g - cb.g) + Mathf.Abs(ca.b - cb.b);
                     regionPixels++;
-                    if (delta <= 16) continue;
+                    if (delta <= 8) continue;
                     figurePixels++;
                     lumaSum += (ca.r * 30 + ca.g * 59 + ca.b * 11) / 100;
                     if (x < changedX0) changedX0 = x;
