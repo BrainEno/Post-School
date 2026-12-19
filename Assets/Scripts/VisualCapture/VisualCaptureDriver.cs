@@ -466,7 +466,7 @@ namespace PostSchool.VisualCapture
                 diag.Append(" subject='").Append(subjectRootName).Append("' MISSING");
                 _diagnostics.Add(diag.ToString());
                 Debug.Log("Visual capture frame check " + diag);
-                return;
+                yield break;
             }
 
             if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
