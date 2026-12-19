@@ -569,7 +569,7 @@ namespace PostSchool.VisualCapture
                 // the skinning is being fed a transform nothing offline check sees.
                 foreach (string boneName in new[] { "Head", "Hips", "Foot_L", "Hand_L", "Hand_R" })
                 {
-                    Transform bone = FindBone(renderer.transform, boneName);
+                    Transform bone = FindBone(renderer, boneName);
                     if (bone == null) continue;
                     Vector3 vp = camera.WorldToViewportPoint(bone.position);
                     diag.Append(' ').Append(boneName).Append("vp=(")
