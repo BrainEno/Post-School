@@ -7,6 +7,11 @@ that every expected stage is present, that the PNG IHDR dimensions match the man
 manifest itself declares ScreenCapture as its source. JSON is read as utf-8-sig, so a BOM written by
 Windows does not masquerade as an unreadable manifest. A human still has to look at the frames.
 
+It also enforces the driver's three-frame acceptance checks (开场醒来后 / 与Q对话期 / 自由行走初始位):
+the manifest must contain them, they must all have passed, and their numbers are quoted in the failure
+line. A capture run whose frames are UI panels floating on pure black fails here even when every PNG
+is structurally perfect — that is the whole point of the check.
+
 Run: python3 tools/visual_capture_check.py --dir VisualCaptures
 """
 
@@ -34,6 +39,10 @@ EXPECTED_STAGES = [
 ]
 OPENING_FRAMES = 6
 MIN_PNG_BYTES = 2048
+
+# The three frames the owner's acceptance is written against: 开场醒来后 (last opening frame),
+# 与Q对话期 (q_dialogue) and 自由行走初始位 (classroom_exploration).
+REQUIRED_CHECK_STAGES = ("q_dialogue", "classroom_exploration")  # plus any opening_*
 
 
 def png_size(path: Path) -> tuple[int, int] | None:
@@ -108,6 +117,28 @@ def check(root: Path) -> list[str]:
             if not frame.get("scene"):
                 problems.append(f"{label}: {name} has no scene name")
 
+        checks = manifest.get("checks") or []
+        if not checks:
+            problems.append(
+                f"{label}: manifest has no frame checks; the three-frame pixel/bounds assertions did not run"
+            )
+        else:
+            check_stages = {c.get("stage") for c in checks if isinstance(c, dict)}
+            if not any(str(s).startswith("opening_") for s in check_stages):
+                problems.append(f"{label}: no frame check on an opening (开场醒来后) frame")
+            for required in REQUIRED_CHECK_STAGES:
+                if required not in check_stages:
+                    problems.append(f"{label}: no frame check on stage '{required}'")
+            for check in checks:
+                if not isinstance(check, dict):
+                    problems.append(f"{label}: a frame check is not an object")
+                    continue
+                if not check.get("passed"):
+                    problems.append(
+                        f"{label}: frame check FAILED [{check.get('stage')}] {check.get('name')}: "
+                        f"{check.get('actual')} (limit {check.get('limit')})"
+                    )
+
     return problems
 
 
@@ -124,7 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     total = len(EXPECTED_RESOLUTIONS) * (len(EXPECTED_STAGES) + OPENING_FRAMES)
     print(f"visual capture gate: PASS; {total} real Player PNG frames at "
           + ", ".join(f"{w}x{h}" for w, h in EXPECTED_RESOLUTIONS)
-          + ". Human visual review is still required.")
+          + ", plus the three-frame pixel/bounds assertions on every resolution."
+          + " Human visual review is still required.")
     return 0
 
 

@@ -54,6 +54,29 @@ def write_valid_tree(root: Path) -> None:
                 "unityVersion": "6000.3.29f1",
                 "capturedAtUtc": "2026-12-14T00:00:00Z",
             })
+        # The three-frame pixel/bounds assertions the owner's D6 acceptance is written against:
+        # one opening frame, the Q portrait and the free-roam start, all passing.
+        checks = [
+            {
+                "stage": "opening_05", "name": "non-UI sample is not大面积纯黑",
+                "actual": "3.1% near-black / 91.2% lit of 1842 px", "limit": "near-black < 40%",
+                "passed": True,
+            },
+            {
+                "stage": "opening_05", "name": "character bounds centre inside frame",
+                "actual": "centre=(0.50,0.44) rect=(0.43,0.16)-(0.57,0.72)",
+                "limit": "centre in (0.05,0.95)^2", "passed": True,
+            },
+            {
+                "stage": "q_dialogue", "name": "Q head size in frame (340px@1080 = 0.315)",
+                "actual": "0.318 of frame height at head (-1.90,1.61,-0.10)",
+                "limit": "0.18 - 0.45", "passed": True,
+            },
+            {
+                "stage": "classroom_exploration", "name": "character coverage of frame",
+                "actual": "2.4% of the screen", "limit": ">= 1%", "passed": True,
+            },
+        ]
         (root / f"capture_manifest_{label}.json").write_text(json.dumps({
             "source": "Windows Standalone Player / ScreenCapture.CaptureScreenshot",
             "unityVersion": "6000.3.29f1",
@@ -61,6 +84,11 @@ def write_valid_tree(root: Path) -> None:
             "width": width,
             "height": height,
             "frames": frames,
+            "checks": checks,
+            "diagnostics": [
+                "stage=q_dialogue cam=(-0.53,1.66,-0.12) euler=(0.0,271.4,0.0) fov=34.0 "
+                "rayCenter='Skinned Q' rayLeft='West Wainscot'",
+            ],
         }), encoding="utf-8")
 
 
@@ -106,6 +134,47 @@ class VisualCaptureCheckTests(unittest.TestCase):
             result = run_gate(root)
             self.assertEqual(1, result.returncode)
             self.assertIn("capture_build_info.json is missing", result.stdout)
+
+    def test_missing_frame_checks_fail(self):
+        # A manifest without the three-frame assertions is the D6 regression: UI-only black
+        # frames used to pass this gate because nothing measured the picture.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_valid_tree(root)
+            for width, height in RESOLUTIONS:
+                label = f"{width}x{height}"
+                path = root / f"capture_manifest_{label}.json"
+                manifest = json.loads(path.read_text(encoding="utf-8"))
+                manifest.pop("checks", None)
+                path.write_text(json.dumps(manifest), encoding="utf-8")
+            result = run_gate(root)
+            self.assertEqual(1, result.returncode)
+            self.assertIn("manifest has no frame checks", result.stdout)
+
+    def test_failed_frame_check_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_valid_tree(root)
+            path = root / "capture_manifest_1920x1080.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["checks"][2]["passed"] = False
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            result = run_gate(root)
+            self.assertEqual(1, result.returncode)
+            self.assertIn("frame check FAILED [q_dialogue] Q head size in frame", result.stdout)
+            self.assertIn("0.318", result.stdout)
+
+    def test_missing_check_stage_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_valid_tree(root)
+            path = root / "capture_manifest_1600x900.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["checks"] = [c for c in manifest["checks"] if c["stage"] != "classroom_exploration"]
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            result = run_gate(root)
+            self.assertEqual(1, result.returncode)
+            self.assertIn("no frame check on stage 'classroom_exploration'", result.stdout)
 
     def test_bom_encoded_manifest_passes(self):
         with tempfile.TemporaryDirectory() as directory:
