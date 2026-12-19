@@ -615,6 +615,31 @@ namespace PostSchool.VisualCapture
                         .Append(eul.x.ToString("0")).Append(',').Append(eul.y.ToString("0"))
                         .Append(',').Append(eul.z.ToString("0")).Append(')');
                 }
+                // Is the renderer's own bindpose convention right? At a near-rest pose the skin
+                // matrix bone.localToWorld x bindpose must be the identity; the CPU-side checks
+                // use a separate inverse and cannot see a wrong GPU bindpose.
+                Transform headBoneNow = FindBone(renderer, "Head");
+                if (headBoneNow != null && sharedMesh != null && sharedMesh.bindposes != null)
+                {
+                    int headIndex = -1;
+                    Transform[] boneArrayNow = renderer.bones;
+                    for (int bi = 0; bi < boneArrayNow.Length; bi++)
+                    {
+                        if (boneArrayNow[bi] == headBoneNow) { headIndex = bi; break; }
+                    }
+
+                    if (headIndex >= 0 && headIndex < sharedMesh.bindposes.Length)
+                    {
+                        Matrix4x4 skinNow = headBoneNow.localToWorldMatrix * sharedMesh.bindposes[headIndex];
+                        float worst = 0f;
+                        for (int mi = 0; mi < 16; mi++)
+                        {
+                            float expected = mi % 5 == 0 ? 1f : 0f;
+                            worst = Mathf.Max(worst, Mathf.Abs(skinNow[mi] - expected));
+                        }
+                        diag.Append(" headSkinDelta=").Append(worst.ToString("0.0000"));
+                    }
+                }
                 diag.Append(" mesh=").Append(sharedMesh != null ? sharedMesh.name : "none")
                     .Append(" verts=").Append(sharedMesh != null ? sharedMesh.vertexCount : -1)
                     .Append(" bindposes=").Append(bindposeCount)
