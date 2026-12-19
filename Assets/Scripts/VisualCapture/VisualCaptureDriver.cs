@@ -476,6 +476,22 @@ namespace PostSchool.VisualCapture
 
             diag.Append(" subject='").Append(subjectRootName).Append("' bounds=").Append(renderer.bounds);
 
+            // Whose light is even in the room: the capture run measured figures at luma 14-24 while
+            // walls read 74+, and two added fills moved the number by one. The inventory says
+            // whether the rig created them, whether they are on, and what the sun is set to.
+            diag.Append(" lights=");
+            foreach (Light light in Object.FindObjectsOfType<Light>())
+            {
+                diag.Append('[').Append(light.name).Append(' ').Append(light.type)
+                    .Append(" i=").Append(light.intensity)
+                    .Append(light.enabled ? string.Empty : " OFF")
+                    .Append(light.gameObject.activeInHierarchy ? string.Empty : " INACTIVE")
+                    .Append(']');
+            }
+            diag.Append(" sun=").Append(RenderSettings.sun != null
+                ? RenderSettings.sun.name + " i=" + RenderSettings.sun.intensity
+                : "none");
+
             // --- 2. the character must land inside the frame. The portrait is built around the HEAD
             // (a correct close-up crops the legs, so a full-body rectangle centre would fall below
             // the frame by design); body frames measure the rectangle centre. The portrait's x is
