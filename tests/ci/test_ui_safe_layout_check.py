@@ -25,12 +25,18 @@ COPIED = [
     "Assets/Scripts/UI/Design/UiStageScrim.cs",
     "Assets/Scripts/UI/Design/MenuKeyboardNavigation.cs",
     "Assets/Tests/EditMode/UiSafeStageTests.cs",
+    "Assets/Scripts/UI/AttributeSigil.cs",
+    "Assets/Scripts/UI/ClassroomHudRules.cs",
+    "Assets/Scripts/UI/ClassroomHudView.cs",
 ]
 META = [
     "Assets/Scripts/UI/Design/UiSafeStage.cs.meta",
     "Assets/Scripts/UI/Design/UiStageScrim.cs.meta",
     "Assets/Scripts/UI/Design/MenuKeyboardNavigation.cs.meta",
     "Assets/Tests/EditMode/UiSafeStageTests.cs.meta",
+    "Assets/Scripts/UI/AttributeSigil.cs.meta",
+    "Assets/Scripts/UI/ClassroomHudRules.cs.meta",
+    "Assets/Scripts/UI/ClassroomHudView.cs.meta",
 ]
 
 
@@ -77,7 +83,7 @@ class UiSafeLayoutCheckTests(unittest.TestCase):
             )
             result = run_tool_with_root(root)
             self.assertEqual(1, result.returncode)
-            self.assertIn("sheet uses edge-pair areas", result.stdout)
+            self.assertIn("edge-pair areas", result.stdout)
 
     def test_out_of_bounds_area_fails(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -61,6 +61,8 @@ namespace PostSchool.Prototype
         private Text _stream;
         private Text _title;
         private Text _status;
+        private Text _speaker;
+        private Text _layer;
         private ScrollRect _scroll;
         private Button _advanceButton;
         private Text _advanceLabel;
@@ -90,6 +92,16 @@ namespace PostSchool.Prototype
                 VisualIdentity.DialoguePanel);
             Transform root = _panel.transform;
             DesignWidgets.AddMotion(_panel.gameObject);
+
+            // A pasted tape corner: the column reads as a sheet pinned over the room rather than as a
+            // floating panel. It is created before the title, so the title prints over it.
+            SheetGraphic tape = SheetWidgets.CreateSheet(root, "Column Tape", SheetGraphic.Kind.Tape,
+                SheetWidgets.Area(0.012f, 0.955f, 0.150f, 0.995f));
+            tape.PaperColor = VisualIdentity.WithAlpha(VisualIdentity.Tape, 0.5f);
+            tape.InkColor = VisualIdentity.Ink;
+            tape.Seed = 8;
+            SheetWidgets.Tilt(tape.rectTransform, -6f);
+
             DesignWidgets.AddFrame(root, VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.72f), 0.004f);
 
             _title = PrototypeUiFactory.CreateText(root, "Dialogue Title", new Vector2(0.045f, 0.91f), new Vector2(0.65f, 0.99f), "序章 · 教室", 24, VisualIdentity.Ink);
@@ -120,6 +132,21 @@ namespace PostSchool.Prototype
 
             _advanceButton = PrototypeUiFactory.CreateButton(root, "Dialogue Continue", new Vector2(0.60f, 0.055f), new Vector2(0.955f, 0.12f), "继续", AdvanceOrClose, 20);
             _advanceLabel = _advanceButton.GetComponentInChildren<Text>();
+
+            // The caption under the stream: who is speaking, and at which narrative layer. It sits in
+            // the band between the viewport and the choice rows, so it never overlaps either (the
+            // offline dialogue gate measures that containment).
+            DesignWidgets.Strip(root, "Caption Rule",
+                new Vector2(0.045f, 0.3115f), new Vector2(0.955f, 0.3128f),
+                VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.75f), 0f);
+            _speaker = PrototypeUiFactory.CreateText(root, "Dialogue Speaker",
+                new Vector2(0.045f, 0.248f), new Vector2(0.62f, 0.310f), string.Empty, 20,
+                VisualIdentity.Speech, TextAnchor.MiddleLeft);
+            _speaker.font = UiTypeface.Serif;
+            _layer = PrototypeUiFactory.CreateText(root, "Dialogue Layer",
+                new Vector2(0.64f, 0.248f), new Vector2(0.955f, 0.310f), string.Empty, 12,
+                VisualIdentity.MutedInk, TextAnchor.MiddleRight);
+
             MeasureLinePitch();
             SetVisible(false);
         }
@@ -301,6 +328,7 @@ namespace PostSchool.Prototype
 
             _stream.text = StreamHead + text + StreamTail;
             _status.text = StatusLineFor();
+            RefreshCaption();
 
             bool isChoice = _runner.Current.kind == DialogueKinds.Choice;
             DialogueChoice[] choices = isChoice ? _runner.Current.choices : Array.Empty<DialogueChoice>();
@@ -511,6 +539,65 @@ namespace PostSchool.Prototype
             return text + "\u3014" + skillName + " " + check.Difficulty + "\u3015";
         }
 
+        /// <summary>
+        /// The caption under the stream: who is speaking and at which narrative layer. This is
+        /// presentation only — the authored line, its speaker id and its presentation are read
+        /// verbatim from the script, and nothing here rewrites them.
+        /// </summary>
+        private void RefreshCaption()
+        {
+            if (_speaker == null || _layer == null || _runner == null || _runner.Current == null) return;
+
+            DialogueNode current = _runner.Current;
+            if (current.kind == DialogueKinds.End)
+            {
+                _speaker.text = string.Empty;
+                _layer.text = string.Empty;
+                return;
+            }
+
+            bool choosing = current.kind == DialogueKinds.Choice;
+            _speaker.text = choosing
+                ? "你的选择"
+                : (string.IsNullOrWhiteSpace(current.speaker) ? "旁白" : DisplaySpeaker(current.speaker));
+
+            string layer = choosing ? string.Empty : LayerFor(current.presentation);
+            _layer.text = layer;
+            _layer.color = LayerColour(current.presentation);
+        }
+
+        /// <summary>The narrative-layer label for a presentation. Unknown layers stay silent.</summary>
+        private static string LayerFor(string presentation)
+        {
+            switch (presentation)
+            {
+                case DialoguePresentations.Speech: return "对白";
+                case DialoguePresentations.Narration: return "叙述";
+                case DialoguePresentations.Recollection: return "主观回忆";
+                case DialoguePresentations.Imagination: return "主观想象";
+                case DialoguePresentations.PlayerChoice: return "选择";
+                case DialoguePresentations.AttributeCheck: return "属性检定";
+                case DialoguePresentations.SkillCheck: return "技能检定";
+                default: return string.Empty;
+            }
+        }
+
+        /// <summary>The same role colours the stream uses, so the caption and the copy agree.</summary>
+        private static Color LayerColour(string presentation)
+        {
+            switch (presentation)
+            {
+                case DialoguePresentations.Speech: return VisualIdentity.Speech;
+                case DialoguePresentations.Narration: return VisualIdentity.Narration;
+                case DialoguePresentations.Recollection: return VisualIdentity.Recollection;
+                case DialoguePresentations.Imagination: return VisualIdentity.Imagination;
+                case DialoguePresentations.PlayerChoice: return VisualIdentity.PlayerChoice;
+                case DialoguePresentations.AttributeCheck: return VisualIdentity.AttributeCheck;
+                case DialoguePresentations.SkillCheck: return VisualIdentity.SkillCheck;
+                default: return VisualIdentity.MutedInk;
+            }
+        }
+
         private static string DisplaySpeaker(string speaker)
         {
             switch (speaker)
@@ -519,6 +606,7 @@ namespace PostSchool.Prototype
                 case "protagonist": return "主角";
                 case "n": return "N";
                 case "b": return "B";
+                case "teacher_b": return "B";
                 case "student": return "同学";
                 default: return speaker;
             }
