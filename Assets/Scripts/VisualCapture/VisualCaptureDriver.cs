@@ -491,6 +491,10 @@ namespace PostSchool.VisualCapture
             diag.Append(" sun=").Append(RenderSettings.sun != null
                 ? RenderSettings.sun.name + " i=" + RenderSettings.sun.intensity
                 : "none");
+            diag.Append(" mat=").Append(renderer.sharedMaterial != null
+                ? renderer.sharedMaterial.name + "/" + renderer.sharedMaterial.shader.name
+                    + " base=" + renderer.sharedMaterial.GetColor("_BaseColor")
+                : "none");
 
             // --- 2. the character must land inside the frame. The portrait is built around the HEAD
             // (a correct close-up crops the legs, so a full-body rectangle centre would fall below
@@ -547,6 +551,11 @@ namespace PostSchool.VisualCapture
             DiffFigurePixels(withFigure, withoutFigure, figureRegion,
                 out float figureShare, out float figureLuma, out int figurePixels, out int regionPixels,
                 out string changedBox);
+            if (stage == "classroom_exploration" && withFigure != null)
+            {
+                yield return RunLightProbe(withFigure, figureRegion, diag);
+            }
+
             if (withFigure != null) UnityEngine.Object.Destroy(withFigure);
             if (withoutFigure != null) UnityEngine.Object.Destroy(withoutFigure);
 
@@ -603,6 +612,123 @@ namespace PostSchool.VisualCapture
 
             _diagnostics.Add(diag.ToString());
             Debug.Log("Visual capture frame check " + diag);
+        }
+
+        /// <summary>
+        /// Reads the same wall, floor and figure patches under three lighting states - as captured,
+        /// ambient black, all lights at zero - and appends the nine numbers. State changes are
+        /// restored before the coroutine returns; this runs on the last checked frame, so nothing
+        /// downstream sees the experiment.
+        /// </summary>
+        private static IEnumerator RunLightProbe(Texture2D baseline, Rect figureRegion, System.Text.StringBuilder diag)
+        {
+            const float wallX = 0.15f, wallY = 0.55f;
+            const float floorX = 0.50f, floorY = 0.12f;
+            float wall0 = LumaAt(baseline, wallX, wallY);
+            float floor0 = LumaAt(baseline, floorX, floorY);
+            float figure0 = MeanLuma(baseline, figureRegion);
+
+            UnityEngine.Rendering.AmbientMode previousMode = RenderSettings.ambientMode;
+            Color previousSky = RenderSettings.ambientSkyColor;
+            Color previousEquator = RenderSettings.ambientEquatorColor;
+            Color previousGround = RenderSettings.ambientGroundColor;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = Color.black;
+            yield return new WaitForEndOfFrame();
+            Texture2D noAmbient = ScreenCapture.CaptureScreenshotAsTexture();
+            float wall1 = noAmbient != null ? LumaAt(noAmbient, wallX, wallY) : -1f;
+            float floor1 = noAmbient != null ? LumaAt(noAmbient, floorX, floorY) : -1f;
+            float figure1 = noAmbient != null ? MeanLuma(noAmbient, figureRegion) : -1f;
+            if (noAmbient != null) UnityEngine.Object.Destroy(noAmbient);
+
+            RenderSettings.ambientMode = previousMode;
+            RenderSettings.ambientSkyColor = previousSky;
+            RenderSettings.ambientEquatorColor = previousEquator;
+            RenderSettings.ambientGroundColor = previousGround;
+
+            UnityEngine.Light[] lights = UnityEngine.Object.FindObjectsOfType<UnityEngine.Light>();
+            var previousIntensity = new float[lights.Length];
+            var previousEnabled = new bool[lights.Length];
+            for (int i = 0; i < lights.Length; i++)
+            {
+                previousIntensity[i] = lights[i].intensity;
+                previousEnabled[i] = lights[i].enabled;
+                lights[i].intensity = 0f;
+                lights[i].enabled = false;
+            }
+
+            yield return new WaitForEndOfFrame();
+            Texture2D noLights = ScreenCapture.CaptureScreenshotAsTexture();
+            float wall2 = noLights != null ? LumaAt(noLights, wallX, wallY) : -1f;
+            float floor2 = noLights != null ? LumaAt(noLights, floorX, floorY) : -1f;
+            float figure2 = noLights != null ? MeanLuma(noLights, figureRegion) : -1f;
+            if (noLights != null) UnityEngine.Object.Destroy(noLights);
+
+            for (int i = 0; i < lights.Length; i++)
+            {
+                lights[i].intensity = previousIntensity[i];
+                lights[i].enabled = previousEnabled[i];
+            }
+
+            diag.Append(" probe wall=").Append(wall0.ToString("0.0"))
+                .Append('/').Append(wall1.ToString("0.0"))
+                .Append('/').Append(wall2.ToString("0.0"))
+                .Append(" floor=").Append(floor0.ToString("0.0"))
+                .Append('/').Append(floor1.ToString("0.0"))
+                .Append('/').Append(floor2.ToString("0.0"))
+                .Append(" figure=").Append(figure0.ToString("0.0"))
+                .Append('/').Append(figure1.ToString("0.0"))
+                .Append('/').Append(figure2.ToString("0.0"))
+                .Append(" (base/noAmbient/noLights)");
+        }
+
+        private static float LumaAt(Texture2D frame, float viewportX, float viewportY)
+        {
+            if (frame == null) return -1f;
+            int x = Mathf.Clamp(Mathf.RoundToInt(viewportX * frame.width), 0, frame.width - 1);
+            int y = Mathf.Clamp(Mathf.RoundToInt(viewportY * frame.height), 0, frame.height - 1);
+            Color32[] pixels = frame.GetPixels32();
+            int total = 0;
+            int count = 0;
+            for (int dy = -2; dy <= 2; dy++)
+            {
+                int py = Mathf.Clamp(y + dy, 0, frame.height - 1) * frame.width;
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    Color32 c = pixels[py + Mathf.Clamp(x + dx, 0, frame.width - 1)];
+                    total += (c.r * 30 + c.g * 59 + c.b * 11) / 100;
+                    count++;
+                }
+            }
+
+            return count > 0 ? (float)total / count : -1f;
+        }
+
+        private static float MeanLuma(Texture2D frame, Rect region)
+        {
+            if (frame == null) return -1f;
+            int width = frame.width;
+            int height = frame.height;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt(region.xMin * width), 0, width - 1);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt(region.xMax * width), 0, width);
+            int y0 = Mathf.Clamp(Mathf.FloorToInt(region.yMin * height), 0, height - 1);
+            int y1 = Mathf.Clamp(Mathf.CeilToInt(region.yMax * height), 0, height);
+            Color32[] pixels = frame.GetPixels32();
+            long total = 0;
+            int count = 0;
+            int stride = Mathf.Max(1, Mathf.Min(width, height) / 240);
+            for (int y = y0; y < y1; y += stride)
+            {
+                int row = y * width;
+                for (int x = x0; x < x1; x += stride)
+                {
+                    Color32 c = pixels[row + x];
+                    total += (c.r * 30 + c.g * 59 + c.b * 11) / 100;
+                    count++;
+                }
+            }
+
+            return count > 0 ? (float)total / count : -1f;
         }
 
         /// <summary>
