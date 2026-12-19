@@ -29,6 +29,7 @@ from csharp_text import code_without_comments  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SHEET = ROOT / "Assets/Scripts/UI/CharacterSheetView.cs"
+HUD = ROOT / "Assets/Scripts/UI/ClassroomHudView.cs"
 WIDGETS = ROOT / "Assets/Scripts/UI/SheetWidgets.cs"
 MENU_WIDGETS = ROOT / "Assets/Scripts/UI/Menu/MenuWidgets.cs"
 MENU_VIEW = ROOT / "Assets/Scripts/UI/Menu/MainMenuView.cs"
@@ -44,6 +45,9 @@ NEW_SOURCES = [
     ROOT / "Assets/Scripts/UI/Design/UiStageScrim.cs",
     ROOT / "Assets/Scripts/UI/Design/MenuKeyboardNavigation.cs",
     ROOT / "Assets/Tests/EditMode/UiSafeStageTests.cs",
+    ROOT / "Assets/Scripts/UI/AttributeSigil.cs",
+    ROOT / "Assets/Scripts/UI/ClassroomHudRules.cs",
+    ROOT / "Assets/Scripts/UI/ClassroomHudView.cs",
 ]
 
 NUMBER = re.compile(r"^-?\d+(?:\.\d+)?f?$")
@@ -100,20 +104,28 @@ def main() -> int:
     # 1. The Rect semantic bug must never come back.
     problems: list[str] = []
     sheet_code = code_without_comments(source(SHEET))
-    if "new Rect(" in sheet_code:
-        problems.append("CharacterSheetView.cs still calls new Rect(); use SheetWidgets.Area(minX, minY, maxX, maxY)")
+    hud_code = code_without_comments(source(HUD))
+    for label, code in (("CharacterSheetView.cs", sheet_code), ("ClassroomHudView.cs", hud_code)):
+        if "new Rect(" in code:
+            problems.append(f"{label} still calls new Rect(); use SheetWidgets.Area(minX, minY, maxX, maxY)")
     if "public static Rect Area(float minX, float minY, float maxX, float maxY)" not in source(WIDGETS):
         problems.append("SheetWidgets.Area(minX, minY, maxX, maxY) is missing")
-    area_count = len(AREA.findall(sheet_code))
+    area_count = len(AREA.findall(sheet_code)) + len(AREA.findall(hud_code))
     if area_count < 40:
         problems.append(f"only {area_count} SheetWidgets.Area calls; the sheet layout appears to have been replaced")
-    report("sheet uses edge-pair areas, never Unity width/height rects", problems,
+    report("sheet and status rail use edge-pair areas, never Unity width/height rects", problems,
            f"{area_count} area calls")
     all_problems += problems
 
-    # 2. Every literal edge stays on the paper, with positive width and height.
+    # 2. Every literal edge stays on the paper, with positive width and height. The status rail and
+    # the scene ticket are built from the same Area contract as the sheet, so they are scanned too.
     problems, checked = literal_area_bounds(source(SHEET))
-    report("sheet areas stay inside the 0..1 page", problems, f"{checked} literal areas checked")
+    rail_problems, rail_checked = literal_area_bounds(source(HUD))
+    ticket_problems, ticket_checked = literal_area_bounds(source(PROTO_BOOTSTRAP))
+    problems += rail_problems + ticket_problems
+    checked += rail_checked + ticket_checked
+    report("sheet, rail and scene-ticket areas stay inside the 0..1 page", problems,
+           f"{checked} literal areas checked")
     all_problems += problems
 
     if "FontStyle.Bold" in sheet_code:

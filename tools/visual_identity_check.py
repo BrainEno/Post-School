@@ -25,6 +25,9 @@ UI_FILES = [
     ROOT / "Assets/Scripts/Prototype/CurtainScene.cs",
     ROOT / "Assets/Scripts/UI/SheetWidgets.cs",
     ROOT / "Assets/Scripts/UI/CharacterDossierView.cs",
+    ROOT / "Assets/Scripts/UI/AttributeSigil.cs",
+    ROOT / "Assets/Scripts/UI/ClassroomHudRules.cs",
+    ROOT / "Assets/Scripts/UI/ClassroomHudView.cs",
     *sorted((ROOT / "Assets/Scripts/UI/Menu").glob("*.cs")),
 ]
 FAMILY_FILE = ROOT / "Assets/Scripts/UI/Design/VisualIdentity.cs"

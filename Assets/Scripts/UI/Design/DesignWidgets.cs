@@ -90,6 +90,25 @@ namespace PostSchool.Ui.Design
             AddRule(parent, "Design Frame Right", new Vector2(1f - thickness, 0f), Vector2.one, edge);
         }
 
+        /// <summary>
+        /// A hard-edged frame whose border is a fixed number of canvas units on every side.
+        /// <see cref="AddFrame"/> sizes its rules as a fraction of the parent, so on a wide, short
+        /// control (a dialogue choice row) the side rules come out ten times thicker than the top
+        /// one. Controls that are not near-square use this instead.
+        /// </summary>
+        public static void AddPixelFrame(Transform parent, Color edge, float thickness)
+        {
+            if (parent == null) return;
+            AddPixelRule(parent, "Design Pixel Frame Top",
+                new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -thickness), Vector2.zero, edge);
+            AddPixelRule(parent, "Design Pixel Frame Bottom",
+                Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, thickness), edge);
+            AddPixelRule(parent, "Design Pixel Frame Left",
+                new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(thickness, 0f), edge);
+            AddPixelRule(parent, "Design Pixel Frame Right",
+                new Vector2(1f, 0f), Vector2.one, new Vector2(-thickness, 0f), Vector2.zero, edge);
+        }
+
         /// <summary>A tilted collage strip, used as a composition mark rather than as a decorative texture.</summary>
         public static Image Strip(Transform parent, string name, Vector2 min, Vector2 max, Color color, float tiltDegrees)
         {
@@ -107,6 +126,22 @@ namespace PostSchool.Ui.Design
             rect.anchorMax = max;
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
+            Image image = gameObject.GetComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        private static Image AddPixelRule(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,
+            Vector2 offsetMin, Vector2 offsetMax, Color color)
+        {
+            GameObject gameObject = new GameObject(name, typeof(RectTransform), typeof(Image));
+            gameObject.transform.SetParent(parent, false);
+            RectTransform rect = gameObject.GetComponent<RectTransform>();
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.offsetMin = offsetMin;
+            rect.offsetMax = offsetMax;
             Image image = gameObject.GetComponent<Image>();
             image.color = color;
             image.raycastTarget = false;

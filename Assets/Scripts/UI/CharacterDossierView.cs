@@ -42,6 +42,7 @@ namespace PostSchool.Ui
             public Button Button;
             public Image Background;
             public Text Label;
+            public AttributeSigil Sigil;
         }
 
         private sealed class SkillRowView
@@ -143,6 +144,24 @@ namespace PostSchool.Ui
             _draft?.Revert();
             _overlay.gameObject.SetActive(false);
             _onVisibilityChanged?.Invoke(false);
+        }
+
+        /// <summary>
+        /// Opens the dossier with one attribute already selected. This is the status rail's row
+        /// action: the rail is a table of contents, the dossier is the page it points at. Falls back
+        /// to a plain <see cref="Open"/> when the attribute is unknown or the scene refuses the page.
+        /// </summary>
+        public void OpenAttribute(CoreAttribute attribute)
+        {
+            int index = Array.IndexOf(DisplayOrder, attribute);
+            if (index < 0)
+            {
+                Open();
+                return;
+            }
+
+            Open();
+            if (IsVisible) SelectAttribute(index);
         }
 
         /// <summary>Re-reads the model after an external change such as a loaded save. The draft is discarded.</summary>
@@ -350,6 +369,17 @@ namespace PostSchool.Ui
                 bool selected = i == _attributeIndex;
                 tab.Background.color = selected ? SelectedTabColor : CharacterSheetPalette.PaperShade;
                 tab.Label.color = selected ? CharacterSheetPalette.Paper : CharacterSheetPalette.Ink;
+
+                if (tab.Sigil != null)
+                {
+                    tab.Sigil.Fill = ClassroomHudRules.LevelFraction(_build.GetValue(attribute));
+                    tab.Sigil.FillColor = CharacterSheetPalette.WithAlpha(VisualIdentity.Accent(attribute), 0.9f);
+                    // The selected tab flips its type to dark ink; the glyph flips with it, the same
+                    // way the label does, so the mark stays legible on the ochre wash.
+                    tab.Sigil.OutlineColor = selected
+                        ? CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Paper, 0.95f)
+                        : CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.9f);
+                }
             }
 
             CoreAttribute current = DisplayOrder[_attributeIndex];
@@ -492,6 +522,14 @@ namespace PostSchool.Ui
                     Background = (Image)button.targetGraphic,
                     Label = button.GetComponentInChildren<Text>(),
                 };
+
+                // The shared vessel glyph: same mark as the status rail and the allocation sheet.
+                tab.Sigil = AttributeSigil.Create(button.transform, "Attribute Sigil " + (i + 1));
+                SheetWidgets.ApplyRect(tab.Sigil.rectTransform,
+                    SheetWidgets.Area(0.015f, 0.24f, 0.075f, 0.76f));
+                tab.Sigil.Vessel = AttributeSigil.VesselFor(DisplayOrder[i]);
+                tab.Sigil.StrokeWidth = 1.8f;
+                tab.Sigil.Seed = 23 + i * 5;
                 _tabs[i] = tab;
             }
         }

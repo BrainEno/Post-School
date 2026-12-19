@@ -104,6 +104,10 @@ namespace PostSchool.Prototype
             Text text = CreateText(buttonObject.transform, "Label", Vector2.zero, Vector2.one, label,
                 fontSize, VisualIdentity.Ink, TextAnchor.MiddleCenter);
             DesignWidgets.ApplyButton(button, image, text, VisualIdentity.Ink);
+            // Hard edge, uniform thickness: a control on a dark panel has to read as printed, not as
+            // a soft rectangle. Pixel frame because dialogue choices are wide and short.
+            DesignWidgets.AddPixelFrame(buttonObject.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.42f), 2f);
             return button;
         }
 

@@ -58,6 +58,9 @@ namespace PostSchool.Prototype
         /// <summary>The growth dossier (C). Opens only after the creation sheet has been confirmed.</summary>
         private CharacterDossierView _dossier;
 
+        /// <summary>The right-edge status rail. Visible only while the classroom itself owns the screen.</summary>
+        private ClassroomHudView _hud;
+
         /// <summary>Numbers and ids for skills, checks, and the experience curve. Loaded once at start.</summary>
         private CharacterRules _rules;
 
@@ -211,6 +214,7 @@ namespace PostSchool.Prototype
             if (_interactionPrompt != null)
             {
                 _interactionPrompt.text = _worldPaused ? string.Empty : (_buildComplete ? "对话可用" : "属性分配");
+                SyncPromptPlate();
             }
         }
 
@@ -301,6 +305,20 @@ namespace PostSchool.Prototype
 
             _dossier = canvas.gameObject.AddComponent<CharacterDossierView>();
             _dossier.Initialize(canvas.transform, _characterBuild, _progression, sheetText, CanOpenDossier, OnDossierVisibilityChanged);
+
+            // The status rail reads the same build/progression/insight the sheet and dossier do and
+            // yields whenever a scene-owned screen (IsFrontEndBlocked) takes over. Its row action
+            // opens the dossier on that attribute, so the rail is a table of contents, not a second
+            // character sheet.
+            _hud = canvas.gameObject.AddComponent<ClassroomHudView>();
+            _hud.Initialize(canvas.transform, _characterBuild, _progression, _insight,
+                () => _buildComplete,
+                () => IsFrontEndBlocked,
+                () => _activeSlot,
+                attribute =>
+                {
+                    if (_dossier != null) _dossier.OpenAttribute(attribute);
+                });
             _dialoguePresenter = canvas.gameObject.AddComponent<DialoguePresenter>();
             _openingRunner = new DialogueRunner(script, _storyState, _characterBuild, null, _progression);
             _teacherRunner = new DialogueRunner(teacherScript, _storyState, _characterBuild, null, _progression);
@@ -357,7 +375,7 @@ namespace PostSchool.Prototype
             // the opening dialogue) waits in CompleteCharacterBuild until the player confirms. A
             // returning build keeps its old boot: the sheet stays hidden and the opening plays.
             _characterSheet.SetVisible(!_buildComplete);
-            _interactionPrompt.text = string.Empty;
+            SetPrompt(string.Empty);
             if (_buildComplete)
             {
                 if (restoredFromSlot)
@@ -402,22 +420,18 @@ namespace PostSchool.Prototype
                 return;
             }
 
-            if (_openingSequenceActive)
+            // A scene-owned screen takes the whole prompt with it: a stale "press E" line under the
+            // dialogue column or the paper sheet reads as a bug, not as a hint. The prompt is
+            // rewritten from scratch the frame the classroom owns the view again.
+            if (_openingSequenceActive
+                || (_curtainScene != null && _curtainScene.IsOpen)
+                || _dialoguePresenter.IsActive
+                || (_characterSheet != null && _characterSheet.IsVisible)
+                || (_dossier != null && _dossier.IsVisible))
             {
-                _interactionPrompt.text = string.Empty;
+                SetPrompt(string.Empty);
                 return;
             }
-
-            // The curtain scene owns the screen while it is open.
-            if (_curtainScene != null && _curtainScene.IsOpen) return;
-
-            if (_dialoguePresenter.IsActive) return;
-
-            // The paper sheet owns the screen while it is open: no prompt churn, no save shortcuts.
-            if (_characterSheet != null && _characterSheet.IsVisible) return;
-
-            // The dossier owns the screen too; its own Update handles C, Esc and the allocation keys.
-            if (_dossier != null && _dossier.IsVisible) return;
 
             HandleSaveLoadShortcuts();
             if (_saveLoadFeedbackActive && Time.unscaledTime >= _temporaryPromptUntil)
@@ -428,19 +442,20 @@ namespace PostSchool.Prototype
 
             if (Time.unscaledTime < _temporaryPromptUntil)
             {
+                SyncPromptPlate();
                 return;
             }
 
             if (!_buildComplete)
             {
-                _interactionPrompt.text = "先完成五项属性的点数分配。\nF5 保存 · F9 读取";
+                SetPrompt("先完成五项属性的点数分配。\nF5 保存 · F9 读取");
                 return;
             }
 
             Inspectable target = _playerInteractor != null ? _playerInteractor.Target : null;
-            _interactionPrompt.text = target != null
+            SetPrompt(target != null
                 ? $"按 E 互动：{target.DisplayName}\nF5 保存 · F9 读取 · C 角色档案"
-                : "WASD / 方向键移动 · 靠近人物或物件后按 E 互动\nF5 保存 · F9 读取 · C 角色档案";
+                : "WASD / 方向键移动 · 靠近人物或物件后按 E 互动\nF5 保存 · F9 读取 · C 角色档案");
         }
 
         private void OnDisable()
@@ -1556,7 +1571,7 @@ namespace PostSchool.Prototype
             }
 
             text += LevelUpNotice(levelBefore);
-            _interactionPrompt.text = text;
+            SetPrompt(text);
             _temporaryPromptUntil = Time.unscaledTime + duration;
         }
 
@@ -1724,7 +1739,7 @@ namespace PostSchool.Prototype
 
         private void ShowTemporaryPrompt(string message)
         {
-            _interactionPrompt.text = message;
+            SetPrompt(message);
             if (_characterSheet != null) _characterSheet.SetFeedback(message);
             _saveLoadFeedbackActive = true;
             _temporaryPromptUntil = Time.unscaledTime + 3.5f;
@@ -1825,18 +1840,43 @@ namespace PostSchool.Prototype
             ApplyGamePreferences();
         }
 
+        /// <summary>The printed scene note in the lower-left corner, or null before the canvas exists.</summary>
+        private Image _promptPlate;
+
         private void CreateInteractionPrompt(Transform canvas)
         {
-            // Taller than the old 0.13 strip: an examined object can now carry a check line, a reveal and a
-            // level-up notice, and those must not run out of the box.
-            Image promptBackground = PrototypeUiFactory.CreatePanel(canvas, "Interaction Prompt Background",
-                new Vector2(0.025f, 0.025f), new Vector2(0.49f, 0.2f),
-                VisualIdentity.WithAlpha(VisualIdentity.Backdrop, 0.88f));
-            DesignWidgets.AddFrame(promptBackground.transform,
-                VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.65f), 0.012f);
-            _interactionPrompt = PrototypeUiFactory.CreateText(canvas, "Interaction Prompt",
-                new Vector2(0.04f, 0.03f), new Vector2(0.475f, 0.19f), "先完成五项属性的点数分配。",
-                18, VisualIdentity.Ink, TextAnchor.MiddleLeft);
+            // A pasted note, not a debug box: shaded paper, one oxblood column edge, a printed
+            // overline, ink type. It stays clear of the status rail on the right and hides itself
+            // whenever there is no line to read.
+            _promptPlate = SheetWidgets.CreateOverlay(canvas, "Interaction Prompt Background",
+                VisualIdentity.WithAlpha(VisualIdentity.PaperShade, 0.93f),
+                SheetWidgets.Area(0.018f, 0.030f, 0.400f, 0.170f));
+            DesignWidgets.AddPixelFrame(_promptPlate.transform,
+                VisualIdentity.WithAlpha(VisualIdentity.Rule, 0.85f), 2f);
+            SheetWidgets.CreateOverlay(_promptPlate.transform, "Prompt Edge",
+                VisualIdentity.WithAlpha(VisualIdentity.Oxblood, 0.9f),
+                SheetWidgets.Area(0f, 0f, 0.016f, 1f));
+            SheetWidgets.CreateLabel(_promptPlate.transform, "Prompt Overline",
+                SheetWidgets.Area(0.045f, 0.775f, 0.96f, 0.955f), "现场提示", 12,
+                VisualIdentity.WithAlpha(VisualIdentity.Ochre, 0.92f));
+            _interactionPrompt = SheetWidgets.CreateText(_promptPlate.transform, "Interaction Prompt",
+                SheetWidgets.Area(0.045f, 0.140f, 0.96f, 0.740f), "先完成五项属性的点数分配。",
+                20, VisualIdentity.Ink, TextAnchor.MiddleLeft);
+        }
+
+        /// <summary>Writes the prompt and shows or hides its printed plate with it.</summary>
+        private void SetPrompt(string message)
+        {
+            if (_interactionPrompt == null) return;
+            _interactionPrompt.text = message ?? string.Empty;
+            SyncPromptPlate();
+        }
+
+        private void SyncPromptPlate()
+        {
+            if (_promptPlate == null || _interactionPrompt == null) return;
+            bool show = !string.IsNullOrEmpty(_interactionPrompt.text);
+            if (_promptPlate.gameObject.activeSelf != show) _promptPlate.gameObject.SetActive(show);
         }
 
         private void AddNameMarker(Transform parent, string marker)

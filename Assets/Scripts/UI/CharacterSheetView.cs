@@ -40,6 +40,7 @@ namespace PostSchool.Ui
             public Image AccentBar;
             public Image Focus;
             public Button Hit;
+            public AttributeSigil Sigil;
             public SheetGraphic ValueSeal;
             public Text Index;
             public Text Name;
@@ -320,11 +321,23 @@ namespace PostSchool.Ui
                 SheetWidgets.Area(rowRect.xMin + 0.0035f, rowRect.yMin + 0.008f, rowRect.xMin + 0.0095f, rowRect.yMax - 0.008f));
 
             row.Index = SheetWidgets.CreateLabel(sheet, "Row Index " + attribute,
-                SheetWidgets.Area(rowRect.xMin + 0.016f, rowRect.yMin, rowRect.xMin + 0.052f, rowRect.yMax),
+                SheetWidgets.Area(rowRect.xMin + 0.013f, rowRect.yMin, rowRect.xMin + 0.042f, rowRect.yMax),
                 (index + 1).ToString("00"), 12, CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.42f));
 
+            // The same vessel glyph the status rail and the dossier wear, so one mark means one
+            // attribute on every screen. Its ink level is the value; its pencil colour is its identity.
+            row.Sigil = AttributeSigil.Create(sheet, "Attribute Sigil " + attribute);
+            SheetWidgets.ApplyRect(row.Sigil.rectTransform,
+                SheetWidgets.Area(rowRect.xMin + 0.046f, rowRect.yMin + 0.014f,
+                    rowRect.xMin + 0.080f, rowRect.yMax - 0.014f));
+            row.Sigil.Vessel = AttributeSigil.VesselFor(attribute);
+            row.Sigil.OutlineColor = CharacterSheetPalette.WithAlpha(CharacterSheetPalette.Ink, 0.85f);
+            row.Sigil.FillColor = CharacterSheetPalette.WithAlpha(accent, 0.8f);
+            row.Sigil.StrokeWidth = 2f;
+            row.Sigil.Seed = 91 + index * 11;
+
             row.Name = SheetWidgets.CreateText(sheet, "Row Name " + attribute,
-                SheetWidgets.Area(rowRect.xMin + 0.056f, rowRect.yMin, rowRect.xMin + 0.150f, rowRect.yMax),
+                SheetWidgets.Area(rowRect.xMin + 0.084f, rowRect.yMin, rowRect.xMin + 0.150f, rowRect.yMax),
                 CoreAttributeNames.DisplayName(attribute), 28, CharacterSheetPalette.Ink, TextAnchor.MiddleLeft, serif: true);
 
             row.ValueSeal = SheetWidgets.CreateSheet(sheet, "Value Seal " + attribute,
@@ -612,6 +625,14 @@ namespace PostSchool.Ui
 
             row.Value.text = value.ToString();
             row.Level.text = SheetWidgets.SpaceOut(CharacterSheetRules.DescribeLevel(value));
+
+            if (row.Sigil != null)
+            {
+                row.Sigil.Fill = ClassroomHudRules.LevelFraction(value);
+                row.Sigil.FillColor = CharacterSheetPalette.WithAlpha(accent, selected ? 0.95f : 0.75f);
+                row.Sigil.OutlineColor = CharacterSheetPalette.WithAlpha(
+                    CharacterSheetPalette.Ink, selected ? 0.95f : 0.8f);
+            }
 
             row.Background.color = selected
                 ? CharacterSheetPalette.WithAlpha(CharacterSheetPalette.PaperLift, 0.92f)
