@@ -645,6 +645,10 @@ namespace PostSchool.VisualCapture
                     .Append(" topB=").Append(LumaAt(withoutFigure, 0.14f, 0.15f).ToString("0.0"));
                 _diagnostics.Add(diag.ToString() + " figArt rows(top->bottom): "
                     + FullFrameDiffArt(withFigure, withoutFigure));
+                _diagnostics.Add(diag.ToString() + " lumaArt WITH figure rows(top->bottom): "
+                    + LumaArt(withFigure));
+                _diagnostics.Add(diag.ToString() + " lumaArt WITHOUT figure rows(top->bottom): "
+                    + LumaArt(withoutFigure));
             }
 
             if (withFigure != null) UnityEngine.Object.Destroy(withFigure);
@@ -869,6 +873,44 @@ namespace PostSchool.VisualCapture
                 }
 
                 if (r < rows - 1) art.Append('|');
+            }
+
+            return art.ToString();
+        }
+
+        /// <summary>
+        /// The frame itself as ASCII: ' '=dark, '.'=':','-','+','o','O','@'=bright, seven levels.
+        /// Two of these, with and without the figure, show where the body actually is.
+        /// </summary>
+        private static string LumaArt(Texture2D frame)
+        {
+            if (frame == null) return "unavailable";
+            const int cols = 60;
+            const int rows = 24;
+            int width = frame.width;
+            int height = frame.height;
+            Color32[] pixels = frame.GetPixels32();
+            var art = new StringBuilder(rows * (cols + 3));
+            // Texture rows are bottom-up; row 0 of the art is the TOP of the picture.
+            for (int artRow = 0; artRow < rows; artRow++)
+            {
+                int y = Mathf.Clamp((rows - 1 - artRow) * height / rows, 0, height - 1);
+                int rowStart = y * width;
+                for (int col = 0; col < cols; col++)
+                {
+                    int x = Mathf.Clamp(col * width / cols, 0, width - 1);
+                    Color32 c = pixels[rowStart + x];
+                    int luma = (c.r * 30 + c.g * 59 + c.b * 11) / 100;
+                    art.Append(luma < 20 ? ' '
+                        : luma < 45 ? '.'
+                        : luma < 70 ? ':'
+                        : luma < 100 ? '-'
+                        : luma < 130 ? '+'
+                        : luma < 170 ? 'o'
+                        : 'O');
+                }
+
+                if (artRow < rows - 1) art.Append('|');
             }
 
             return art.ToString();
