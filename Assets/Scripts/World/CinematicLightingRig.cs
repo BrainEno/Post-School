@@ -34,10 +34,16 @@ namespace PostSchool.World
             key.transform.rotation = Quaternion.LookRotation(-VisualIdentity.SunDirection, Vector3.up);
             RenderSettings.sun = key;
 
+            // The three-state probe put the ambient-only room at luma 22 and the figures at 21-24
+            // with every fill on: the trilight was carrying a dusk that left nothing for a figure
+            // standing three metres from the nearest lamp. Raised across the board (sky x1.15,
+            // equator x1.05, ground x1.22 - the ground stays lowest so faces keep their form),
+            // this is the source that reaches Q at the far aisle without throwing a pool of light
+            // across the floor the way any point fill large enough to find him would.
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = ClassroomArtPalette.DuskSkyHigh * 0.68f;
-            RenderSettings.ambientEquatorColor = ClassroomArtPalette.DuskHaze * 0.62f;
-            RenderSettings.ambientGroundColor = ClassroomArtPalette.BuildingNear * 0.72f;
+            RenderSettings.ambientSkyColor = ClassroomArtPalette.DuskSkyHigh * 1.15f;
+            RenderSettings.ambientEquatorColor = ClassroomArtPalette.DuskHaze * 1.05f;
+            RenderSettings.ambientGroundColor = ClassroomArtPalette.BuildingNear * 1.22f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = VisualIdentity.WithAlpha(ClassroomArtPalette.DuskHaze, 1f);
@@ -73,7 +79,7 @@ namespace PostSchool.World
             // fronts the camera actually sees, and it misses the curtain, which faces north - the
             // one accepted frame that must not move.
             Light cameraFill = AddLight(rig, "Camera-side Figure Fill", LightType.Directional,
-                Vector3.zero, new Color(1f, 0.9f, 0.8f), 1.6f, 0f);
+                Vector3.zero, new Color(1f, 0.9f, 0.8f), 2.2f, 0f);
             cameraFill.transform.rotation = Quaternion.LookRotation(
                 new Vector3(-0.46f, -0.16f, 0.87f).normalized, Vector3.up);
             cameraFill.shadows = LightShadows.None;
@@ -90,7 +96,7 @@ namespace PostSchool.World
             // intensity where the window fill, half a metre from the wall it lights, delivers its
             // full value. Eighteen is the same light recalibrated for the distance it has to cross.
             Light doorway = AddLight(rig, "Doorway Figure Fill", LightType.Point,
-                new Vector3(0f, 2.6f, room.MinZ - 1.7f), new Color(1f, 0.88f, 0.76f), 18f, 13f);
+                new Vector3(0f, 2.6f, room.MinZ - 1.7f), new Color(1f, 0.88f, 0.76f), 24f, 13f);
             doorway.shadows = LightShadows.None;
             doorway.renderMode = LightRenderMode.ForcePixel;
         }

@@ -556,6 +556,12 @@ namespace PostSchool.VisualCapture
                 yield return RunLightProbe(withFigure, figureRegion, diag);
             }
 
+            if (stage == "q_dialogue" && withoutFigure != null && withFigure != null)
+            {
+                FullFrameDiff(withFigure, withoutFigure, out int allCount, out string allBox);
+                diag.Append(" figAll=").Append(allCount).Append('@').Append(allBox);
+            }
+
             if (withFigure != null) UnityEngine.Object.Destroy(withFigure);
             if (withoutFigure != null) UnityEngine.Object.Destroy(withoutFigure);
 
@@ -680,6 +686,48 @@ namespace PostSchool.VisualCapture
                 .Append('/').Append(figure1.ToString("0.0"))
                 .Append('/').Append(figure2.ToString("0.0"))
                 .Append(" (base/noAmbient/noLights)");
+        }
+
+        /// <summary>
+        /// Every pixel in the whole frame that the renderer toggle changed, with its bounding box:
+        /// if a figure's mesh paints somewhere other than its bone rectangle, this finds it.
+        /// </summary>
+        private static void FullFrameDiff(Texture2D withFigure, Texture2D withoutFigure,
+            out int changedCount, out string box)
+        {
+            changedCount = 0;
+            box = "none";
+            if (withFigure == null || withoutFigure == null) return;
+            if (withFigure.width != withoutFigure.width || withFigure.height != withoutFigure.height) return;
+
+            int width = withFigure.width;
+            int height = withFigure.height;
+            Color32[] a = withFigure.GetPixels32();
+            Color32[] b = withoutFigure.GetPixels32();
+            int stride = Mathf.Max(1, Mathf.Min(width, height) / 240);
+            int x0 = int.MaxValue, x1 = int.MinValue, y0 = int.MaxValue, y1 = int.MinValue;
+            for (int y = 0; y < height; y += stride)
+            {
+                int row = y * width;
+                for (int x = 0; x < width; x += stride)
+                {
+                    int index = row + x;
+                    Color32 ca = a[index];
+                    Color32 cb = b[index];
+                    int delta = Mathf.Abs(ca.r - cb.r) + Mathf.Abs(ca.g - cb.g) + Mathf.Abs(ca.b - cb.b);
+                    if (delta <= 16) continue;
+                    changedCount++;
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+
+            if (changedCount > 0)
+            {
+                box = $"({(float)x0 / width:0.00},{(float)y0 / height:0.00})-({(float)x1 / width:0.00},{(float)y1 / height:0.00})";
+            }
         }
 
         private static float LumaAt(Texture2D frame, float viewportX, float viewportY)
