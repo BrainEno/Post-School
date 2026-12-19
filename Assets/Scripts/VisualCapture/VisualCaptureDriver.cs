@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using PostSchool.Character;
 using PostSchool.Core;
 using PostSchool.Dialogue;
 using PostSchool.Prototype;
@@ -600,6 +601,19 @@ namespace PostSchool.VisualCapture
                             if (top > maxWeightIndex) maxWeightIndex = top;
                         }
                     }
+                }
+                HumanoidAnimator animatorNow = renderer.GetComponentInParent<HumanoidAnimator>();
+                diag.Append(" clip=").Append(animatorNow != null && animatorNow.CurrentClip != null
+                    ? animatorNow.CurrentClip.Name + (animatorNow.IsPlaying ? ":playing" : ":paused")
+                    : "none");
+                foreach (string poseBone in new[] { "Hips", "Spine", "Chest", "Neck", "Head" })
+                {
+                    Transform pb = FindBone(renderer, poseBone);
+                    if (pb == null) continue;
+                    Vector3 eul = pb.localRotation.eulerAngles;
+                    diag.Append(' ').Append(poseBone).Append("local=(")
+                        .Append(eul.x.ToString("0")).Append(',').Append(eul.y.ToString("0"))
+                        .Append(',').Append(eul.z.ToString("0")).Append(')');
                 }
                 diag.Append(" mesh=").Append(sharedMesh != null ? sharedMesh.name : "none")
                     .Append(" verts=").Append(sharedMesh != null ? sharedMesh.vertexCount : -1)
