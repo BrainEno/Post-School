@@ -63,6 +63,20 @@ namespace PostSchool.World
                 new Vector3(room.MinX + 2.4f, 2.25f, room.MinZ + 2.2f),
                 ClassroomArtPalette.AccentBlue, 0.42f, 5.5f);
             rim.shadows = LightShadows.None;
+
+            // The key comes through the window, so every figure the camera meets is seen from its
+            // unlit side: the capture run measured the protagonist's back at mean luma 14 and Q's
+            // front at 23 - black paper cut-outs in a room whose walls read at 77% lit. The two
+            // point fills cannot save them: the window fill reaches the wake spot at 8 m for 2.5%
+            // of its range and the rim for 6%. This is the camera-side fill, and it is directional
+            // so it does not fall off with distance: travelling west-north it lands on the backs and
+            // fronts the camera actually sees, and it misses the curtain, which faces north - the
+            // one accepted frame that must not move.
+            Light cameraFill = AddLight(rig, "Camera-side Figure Fill", LightType.Directional,
+                Vector3.zero, new Color(1f, 0.9f, 0.8f), 0.5f, 0f);
+            cameraFill.transform.rotation = Quaternion.LookRotation(
+                new Vector3(-0.46f, -0.16f, 0.87f).normalized, Vector3.up);
+            cameraFill.shadows = LightShadows.None;
         }
 
         private static Light FindOrCreateKeyLight(Transform rig)
