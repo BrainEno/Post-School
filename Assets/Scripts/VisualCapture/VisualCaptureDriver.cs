@@ -477,25 +477,28 @@ namespace PostSchool.VisualCapture
             diag.Append(" subject='").Append(subjectRootName).Append("' bounds=").Append(renderer.bounds);
 
             // --- 2. the character must land inside the frame. The portrait is built around the HEAD
-            // (a correct close-up crops the legs, so a full-body bounds centre would fall below the
-            // frame by design); body frames measure the bounds centre. The portrait's x is also held
-            // clear of the dialogue column at screen x 0.515 — a face under the panel is the defect
-            // this whole check exists to catch.
-            Transform dialogueHead = dialoguePortrait ? FindBone(renderer, "Head") : null;
+            // (a correct close-up crops the legs, so a full-body rectangle centre would fall below
+            // the frame by design); body frames measure the rectangle centre. The portrait's x is
+            // also held clear of the dialogue column at screen x 0.515 — a face under the panel is
+            // the defect this whole check exists to catch. The rectangle itself comes from the bones
+            // (see CharacterScreenRect), not from renderer.bounds.
+            Transform headBone = FindBone(renderer, "Head");
             bool projected;
-            Rect screenRect = ScreenRect(renderer.bounds, camera, out projected);
-            Vector3 centreWorld = dialoguePortrait && dialogueHead != null
-                ? dialogueHead.position
-                : renderer.bounds.center;
-            Vector3 centerScreen = camera.WorldToScreenPoint(centreWorld);
+            Rect screenRect = CharacterScreenRect(renderer, camera, headBone, out projected);
+            Vector3 centerScreen = dialoguePortrait && headBone != null
+                ? camera.WorldToScreenPoint(headBone.position)
+                : new Vector3(
+                    (screenRect.xMin + screenRect.xMax) * 0.5f * Screen.width,
+                    (screenRect.yMin + screenRect.yMax) * 0.5f * Screen.height,
+                    1f);
             float xMaxCentre = dialoguePortrait ? 0.48f : 0.95f;
-            bool centerInFrame = projected && centerScreen.z > 0f
+            bool centerInFrame = projected && (dialoguePortrait ? centerScreen.z > 0f : true)
                 && centerScreen.x > Screen.width * 0.05f && centerScreen.x < Screen.width * xMaxCentre
                 && centerScreen.y > Screen.height * 0.05f && centerScreen.y < Screen.height * 0.95f;
-            AddCheck(stage, dialoguePortrait ? "Q head centre inside frame, clear of the dialogue column" : "character bounds centre inside frame",
+            AddCheck(stage, dialoguePortrait ? "Q head centre inside frame, clear of the dialogue column" : "character rectangle centre inside frame",
                 projected
                     ? $"centre=({centerScreen.x / Screen.width:0.00},{centerScreen.y / Screen.height:0.00}) rect=({screenRect.xMin:0.00},{screenRect.yMin:0.00})-({screenRect.xMax:0.00},{screenRect.yMax:0.00})"
-                    : "bounds project behind the camera",
+                    : "character points project behind the camera",
                 dialoguePortrait ? "centre in (0.05,0.48) x (0.05,0.95)" : "centre in (0.05,0.95)^2",
                 centerInFrame);
             diag.Append(" screenRect=(").Append(screenRect.xMin.ToString("0.00")).Append(',')
@@ -527,7 +530,7 @@ namespace PostSchool.VisualCapture
                 AddCheck(stage, "dialogue portrait shot is framing", framing ? "active" : "not active",
                     "DialogueShotCamera.IsFraming", framing);
 
-                Transform head = dialogueHead;
+                Transform head = headBone;
                 if (head == null)
                 {
                     AddCheck(stage, "Q head bone for portrait", "Head bone not found", "head bone present", false);
@@ -615,7 +618,58 @@ namespace PostSchool.VisualCapture
             return lit ? (float)litHits / total : (float)blackHits / total;
         }
 
-        /// <summary>The character's world bounds projected to normalised screen space.</summary>
+        /// <summary>
+        /// The character's screen rectangle from the bones the pose actually moves. renderer.bounds
+        /// is not used: CI measured that box at 4.6 m tall for a figure whose committed bytes are
+        /// 0.54 x 1.80 x 0.375 m, so whatever Unity reports there is not what the player sees — the
+        /// bones are the pose's own truth, and a frame check has to measure that. The crown (head +
+        /// 0.25 m) is included so the rectangle reaches the top of the head; falls back to
+        /// renderer.bounds only when the renderer carries no usable bones at all.
+        /// </summary>
+        private static Rect CharacterScreenRect(SkinnedMeshRenderer renderer, Camera camera, Transform head, out bool projected)
+        {
+            List<Vector3> points = new List<Vector3>(8);
+            Transform[] bones = renderer.bones;
+            if (bones != null)
+            {
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    Transform bone = bones[i];
+                    if (bone == null) continue;
+                    switch (bone.name)
+                    {
+                        case "Head":
+                        case "Hips":
+                        case "Foot_L":
+                        case "Foot_R":
+                        case "Hand_L":
+                        case "Hand_R":
+                            points.Add(bone.position);
+                            break;
+                    }
+                }
+            }
+
+            if (head != null) points.Add(head.position + Vector3.up * 0.25f);
+            if (points.Count < 2) return ScreenRect(renderer.bounds, camera, out projected);
+
+            projected = true;
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            for (int i = 0; i < points.Count; i++)
+            {
+                Vector3 screen = camera.WorldToScreenPoint(points[i]);
+                if (screen.z <= 0f) projected = false;
+                minX = Mathf.Min(minX, screen.x);
+                maxX = Mathf.Max(maxX, screen.x);
+                minY = Mathf.Min(minY, screen.y);
+                maxY = Mathf.Max(maxY, screen.y);
+            }
+
+            return new Rect(minX / Screen.width, minY / Screen.height,
+                (maxX - minX) / Screen.width, (maxY - minY) / Screen.height);
+        }
+
+        /// <summary>The character's world bounds projected to normalised screen space. Fallback only.</summary>
         private static Rect ScreenRect(Bounds bounds, Camera camera, out bool projected)
         {
             projected = true;

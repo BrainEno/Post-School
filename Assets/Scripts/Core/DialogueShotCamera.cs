@@ -109,7 +109,9 @@ namespace PostSchool.Core
             float halfWidth = distance * Mathf.Tan(shot.fov * 0.5f * Mathf.Deg2Rad) * Mathf.Max(0.1f, _camera.aspect);
             float worldShift = (0.5f - shot.portraitScreenX) * 2f * halfWidth;
             float yaw = Mathf.Atan2(worldShift, distance) * Mathf.Rad2Deg;
-            _camera.transform.rotation = look * Quaternion.Euler(0f, -yaw, 0f);
+            // Sign confirmed against the CI frame checks: the first run's -yaw put the head at 0.71
+            // (further under the panel), +yaw lands it at portraitScreenX as the maths intends.
+            _camera.transform.rotation = look * Quaternion.Euler(0f, yaw, 0f);
 
             if (_follow != null) _follow.enabled = false;
             _framing = true;
