@@ -17,21 +17,21 @@ namespace PostSchool.Tests.EditMode
         [Test]
         public void Each_attribute_has_its_own_vessel_shape()
         {
-            var seen = new HashSet<AttributeSigil.Vessel>();
+            var seen = new HashSet<AttributeSigil.VesselKind>();
             foreach (CoreAttribute attribute in System.Enum.GetValues(typeof(CoreAttribute)))
             {
                 Assert.IsTrue(seen.Add(AttributeSigil.VesselFor(attribute)),
                     $"{attribute} must not share a vessel with another attribute");
             }
 
-            Assert.AreEqual(System.Enum.GetNames(typeof(AttributeSigil.Vessel)).Length, seen.Count,
+            Assert.AreEqual(System.Enum.GetNames(typeof(AttributeSigil.VesselKind)).Length, seen.Count,
                 "every vessel in the enum is claimed by exactly one attribute");
         }
 
         [Test]
         public void Vessel_profiles_are_the_shapes_they_claim_to_be()
         {
-            foreach (AttributeSigil.Vessel vessel in System.Enum.GetValues(typeof(AttributeSigil.Vessel)))
+            foreach (AttributeSigil.VesselKind vessel in System.Enum.GetValues(typeof(AttributeSigil.VesselKind)))
             {
                 for (float y = -1f; y <= 1.0001f; y += 0.1f)
                 {
@@ -46,23 +46,23 @@ namespace PostSchool.Tests.EditMode
             // The poles are the shape's signature, so they are asserted one by one instead of with
             // one rule that every silhouette would fail: a square never tapers, a triangle tapers
             // only at its apex, a hexagon keeps flat ends.
-            Assert.AreEqual(1f, AttributeSigil.HalfWidth(AttributeSigil.Vessel.Square, 1f),
+            Assert.AreEqual(1f, AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Square, 1f),
                 "a square is full width to the very top");
-            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.Vessel.Circle, 1f), 0.05f,
+            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Circle, 1f), 0.05f,
                 "a circle closes at the top pole");
-            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.Vessel.Circle, -1f), 0.05f,
+            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Circle, -1f), 0.05f,
                 "a circle closes at the bottom pole");
-            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.Vessel.Triangle, 1f), 0.05f,
+            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Triangle, 1f), 0.05f,
                 "a triangle tapers to its apex");
-            Assert.AreEqual(1f, AttributeSigil.HalfWidth(AttributeSigil.Vessel.Triangle, -1f),
+            Assert.AreEqual(1f, AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Triangle, -1f),
                 "a triangle's base is full width");
-            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.Vessel.Diamond, 1f), 0.05f,
+            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Diamond, 1f), 0.05f,
                 "a diamond closes at the top");
-            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.Vessel.Diamond, -1f), 0.05f,
+            Assert.Less(AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Diamond, -1f), 0.05f,
                 "a diamond closes at the bottom");
-            Assert.AreEqual(0.6f, AttributeSigil.HalfWidth(AttributeSigil.Vessel.Hexagon, 1f), 1e-4f,
+            Assert.AreEqual(0.6f, AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Hexagon, 1f), 1e-4f,
                 "a hexagon keeps a flat top edge");
-            Assert.AreEqual(0.6f, AttributeSigil.HalfWidth(AttributeSigil.Vessel.Hexagon, -1f), 1e-4f,
+            Assert.AreEqual(0.6f, AttributeSigil.HalfWidth(AttributeSigil.VesselKind.Hexagon, -1f), 1e-4f,
                 "a hexagon keeps a flat bottom edge");
         }
 

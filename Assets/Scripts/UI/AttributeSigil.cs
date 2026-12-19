@@ -19,7 +19,7 @@ namespace PostSchool.Ui
     public sealed class AttributeSigil : Graphic
     {
         /// <summary>The five silhouettes. Each is a different half-width function over y in [-1, 1].</summary>
-        public enum Vessel
+        public enum VesselKind
         {
             /// <summary>体魄: mass, a solid block.</summary>
             Square,
@@ -37,14 +37,14 @@ namespace PostSchool.Ui
             Hexagon,
         }
 
-        [SerializeField] private Vessel _vessel = Vessel.Square;
+        [SerializeField] private VesselKind _vessel = VesselKind.Square;
         [SerializeField] private Color _outline = Color.white;
         [SerializeField] private Color _fill = Color.black;
         [SerializeField] private float _fillLevel;
         [SerializeField] private float _strokeWidth = 2f;
         [SerializeField] private int _seed = 1;
 
-        public Vessel Vessel
+        public VesselKind Vessel
         {
             get => _vessel;
             set
@@ -108,15 +108,15 @@ namespace PostSchool.Ui
         }
 
         /// <summary>Which silhouette speaks for an attribute. Stable: it is part of the visual identity.</summary>
-        public static Vessel VesselFor(CoreAttribute attribute)
+        public static VesselKind VesselFor(CoreAttribute attribute)
         {
             switch (attribute)
             {
-                case CoreAttribute.Physique: return Vessel.Square;
-                case CoreAttribute.Psyche: return Vessel.Circle;
-                case CoreAttribute.Intellect: return Vessel.Triangle;
-                case CoreAttribute.Perception: return Vessel.Diamond;
-                case CoreAttribute.Imagination: return Vessel.Hexagon;
+                case CoreAttribute.Physique: return VesselKind.Square;
+                case CoreAttribute.Psyche: return VesselKind.Circle;
+                case CoreAttribute.Intellect: return VesselKind.Triangle;
+                case CoreAttribute.Perception: return VesselKind.Diamond;
+                case CoreAttribute.Imagination: return VesselKind.Hexagon;
                 default: throw new System.ArgumentOutOfRangeException(nameof(attribute), attribute, "Unknown core attribute.");
             }
         }
@@ -126,16 +126,16 @@ namespace PostSchool.Ui
         /// the shapes can be tested without a scene: a vessel whose outline leaves the -1..1 band would
         /// draw outside its own rect on screen.
         /// </summary>
-        public static float HalfWidth(Vessel vessel, float y)
+        public static float HalfWidth(VesselKind vessel, float y)
         {
             float t = Mathf.Clamp(y, -1f, 1f);
             switch (vessel)
             {
-                case Vessel.Square: return 1f;
-                case Vessel.Circle: return Mathf.Sqrt(Mathf.Max(0f, 1f - t * t));
-                case Vessel.Triangle: return (1f - t) * 0.5f;
-                case Vessel.Diamond: return 1f - Mathf.Abs(t);
-                case Vessel.Hexagon:
+                case VesselKind.Square: return 1f;
+                case VesselKind.Circle: return Mathf.Sqrt(Mathf.Max(0f, 1f - t * t));
+                case VesselKind.Triangle: return (1f - t) * 0.5f;
+                case VesselKind.Diamond: return 1f - Mathf.Abs(t);
+                case VesselKind.Hexagon:
                     return Mathf.Abs(t) <= 0.5f ? 1f : 1f - 0.8f * (Mathf.Abs(t) - 0.5f);
                 default: throw new System.ArgumentOutOfRangeException(nameof(vessel), vessel, "Unknown vessel.");
             }
