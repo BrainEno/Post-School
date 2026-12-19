@@ -27,8 +27,8 @@ namespace PostSchool.Tests.EditMode
         public void Unspent_line_reports_the_budget_then_the_cleared_state()
         {
             Assert.AreEqual("未分配 3 点", ClassroomHudRules.UnspentLine(3));
-            Assert.AreEqual("未分配 0 点", ClassroomHudRules.UnspentLine(0),
-                "an exhausted budget still states the number it has");
+            Assert.AreEqual("点数已分配完", ClassroomHudRules.UnspentLine(0),
+                "an exhausted budget states the cleared condition, not a zero count");
             Assert.AreEqual("点数已分配完", ClassroomHudRules.UnspentLine(-1),
                 "a negative budget means the draft was already confirmed");
         }
