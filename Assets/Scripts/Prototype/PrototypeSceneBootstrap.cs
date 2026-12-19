@@ -1120,6 +1120,20 @@ namespace PostSchool.Prototype
             if (followCamera == null) followCamera = prototypeCamera.gameObject.AddComponent<FollowCamera>();
             followCamera.SetTarget(player.transform);
 
+            // The camera route's room constraint: with the authored 4.2 m follow offset, the wake
+            // position (z = -0.75) would hang the camera at z = -4.95 — outside the curtain line.
+            // Handing the finished interior bounds over keeps the follow camera (the free-roam main
+            // route) inside the room for every frame the player is in it, and releases it for the
+            // curtain fall, where the player leaves the room on purpose.
+            if (_layout != null && _layout.room != null)
+            {
+                RoomDimensions room = _layout.room;
+                Bounds interior = new Bounds(
+                    new Vector3(0f, room.height * 0.5f, room.centerZ),
+                    new Vector3(room.width, room.height, room.depth));
+                followCamera.ConfigureRoomBounds(interior);
+            }
+
             // The portrait camera lives on the same object and owns it only while a panel is open, so
             // the follow camera keeps being the thing that decides where the player is looking.
             _shotCamera = prototypeCamera.GetComponent<DialogueShotCamera>();
@@ -1796,10 +1810,32 @@ namespace PostSchool.Prototype
             // Framing is part of the pause, not a separate beat: the panel and the shot appear on the
             // same frame, so the player never reads the room's usual distance and then the close-up.
             // A failure to frame leaves the wide shot, which is the old behaviour rather than a bug.
+            //
+            // The portrait frames whoever the active scene is about: Q for the prologue, B for the
+            // imagining (she is on stage the moment BeginDialogue showed her), N for her first class.
+            // Framing Q during the imagination was the "B's shot shows no B" defect — the shot is
+            // defined by the head it looks at, so the scene has to name the right head.
             if (_shotCamera != null)
             {
-                _shotCamera.Begin(_qFigure, _protagonist != null ? _protagonist.Root : null,
+                _shotCamera.Begin(SpeakerForScene(_activeScene),
+                    _protagonist != null ? _protagonist.Root : null,
                     _layout != null ? _layout.dialogueShot : null);
+            }
+        }
+
+        /// <summary>The figure the dialogue portrait looks at for one scene. Null: no portrait, wide shot.</summary>
+        private SkinnedFigure SpeakerForScene(QuizScene scene)
+        {
+            switch (scene)
+            {
+                case QuizScene.ImaginedBiologyTeacher:
+                    return _imaginedTeacherB;
+                case QuizScene.TeacherFirstClass:
+                    return _teacherFigure;
+                case QuizScene.ClassroomOpening:
+                    return _qFigure;
+                default:
+                    return null;
             }
         }
 

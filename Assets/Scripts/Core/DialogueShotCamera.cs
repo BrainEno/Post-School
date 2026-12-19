@@ -48,13 +48,29 @@ namespace PostSchool.Core
         public bool Begin(SkinnedFigure speaker, Transform viewer, DialogueShot shot)
         {
             if (_framing) return true;
-            if (shot == null) return false;
+            if (shot == null)
+            {
+                Debug.LogWarning("DialogueShotCamera: no dialogue shot in the layout; the portrait falls back to the wide shot.");
+                return false;
+            }
 
             EnsureCamera();
-            if (_camera == null || speaker == null) return false;
+            if (_camera == null || speaker == null)
+            {
+                Debug.LogWarning($"DialogueShotCamera: cannot frame the portrait (camera={_camera != null}, speaker={speaker != null}).");
+                return false;
+            }
 
-            Transform head = speaker.Bone(HumanoidBones.Head);
-            if (head == null) return false;
+            // IndexOf first: Bone(name) throws on an unknown name, and a portrait that cannot find a
+            // head has to fall back to the wide shot, not take the scene down.
+            Transform head = speaker.Skeleton.IndexOf(HumanoidBones.Head) >= 0
+                ? speaker.Bone(HumanoidBones.Head)
+                : null;
+            if (head == null)
+            {
+                Debug.LogWarning($"DialogueShotCamera: {speaker.Root.name} has no Head bone; the portrait falls back to the wide shot.");
+                return false;
+            }
 
             // Aim a little above the bone: the bone sits at the jaw hinge, and framing it centres the
             // head on the neck rather than on the eyes.
