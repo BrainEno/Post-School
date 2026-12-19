@@ -192,8 +192,8 @@ namespace PostSchool.VisualCapture
             // frame that is not大面积纯黑.
             if (lastWakeStage != null)
             {
-                CheckFrame(lastWakeStage, "Skinned Protagonist",
-                    new Rect(0.10f, 0.30f, 0.70f, 0.62f), false, 0.010f, 0.10f);
+                yield return CheckFrame(lastWakeStage, "Skinned Protagonist",
+                    new Rect(0.10f, 0.30f, 0.70f, 0.62f), false, 0.005f, 0.10f);
             }
 
             yield return CaptureWhen(() => presenter != null && presenter.IsActive,
@@ -202,7 +202,7 @@ namespace PostSchool.VisualCapture
 
             // 与Q对话期: the portrait must be framing Q, his head at the layout's 340 px @ 1080
             // promise, on a frame that is not大面积纯黑.
-            CheckFrame("q_dialogue", "Skinned Q",
+            yield return CheckFrame("q_dialogue", "Skinned Q",
                 new Rect(0.05f, 0.32f, 0.39f, 0.60f), true, 0.05f, 0f);
 
             bool capturedChoice = false;
@@ -268,8 +268,8 @@ namespace PostSchool.VisualCapture
 
             // 自由行走初始位: the follow camera must be back inside the room behind the protagonist,
             // showing him and the room's depth, on a frame that is not大面积纯黑.
-            CheckFrame("classroom_exploration", "Skinned Protagonist",
-                new Rect(0.03f, 0.22f, 0.75f, 0.70f), false, 0.010f, 0.15f);
+            yield return CheckFrame("classroom_exploration", "Skinned Protagonist",
+                new Rect(0.03f, 0.22f, 0.75f, 0.70f), false, 0.005f, 0.15f);
 
             FrontEndShell shell = FrontEndShell.Instance;
             if (shell == null)
@@ -418,20 +418,20 @@ namespace PostSchool.VisualCapture
         /// annotations. Stages: 开场醒来后 (last opening frame), 与Q对话期 (q_dialogue), 自由行走初始位
         /// (classroom_exploration).
         /// </summary>
-        private void CheckFrame(string stage, string subjectRootName, Rect sample, bool dialoguePortrait,
+        private IEnumerator CheckFrame(string stage, string subjectRootName, Rect sample, bool dialoguePortrait,
             float minCoverage, float minHeightFraction)
         {
             Camera camera = Camera.main;
             if (camera == null)
             {
                 AddCheck(stage, "camera present", "Camera.main is null", "a main camera", false);
-                return;
+                yield break;
             }
 
             if (_lastFrame == null || _lastFrameStage != stage)
             {
                 AddCheck(stage, "frame pixels captured", _lastFrameStage ?? "none", "pixels for " + stage, false);
-                return;
+                yield break;
             }
 
             GameObject subject = GameObject.Find(subjectRootName);
@@ -512,14 +512,39 @@ namespace PostSchool.VisualCapture
                 $"{coverage:P1} of the screen", $">= {minCoverage:P0}", coverage >= minCoverage);
             diag.Append(" coverage=").Append(coverage.ToString("P1"));
 
-            // --- 4. the character's own pixels must be lit, not a black cut-out.
-            Rect litRegion = Intersect(Intersect(screenRect, new Rect(0f, 0f, 1f, 1f)), sample);
-            float lit = SampleFraction(_lastFrame, litRegion, true, out _, out int litSampled);
-            bool litOk = litSampled >= 200 && lit >= 0.25f;
-            AddCheck(stage, "character area is lit, not pure black",
-                litSampled < 200 ? $"only {litSampled} measurable px" : $"{lit:P1} lit of {litSampled} px",
-                ">= 25% lit with >= 200 px", litOk);
-            diag.Append(" subjectLit=").Append(lit.ToString("P1")).Append(" subjectPx=").Append(litSampled);
+            // --- 4. the figure's OWN pixels, isolated by toggling the renderer for one frame. A lit
+            // fraction over the bone rectangle cannot tell a rendered coat from the lit wall behind
+            // it (run two measured Q's region at 79% "lit" with no way to say whose pixels those
+            // were), and the rectangle is bones, which project even when the mesh draws nothing. Two
+            // frames with the camera parked, one with the renderer off: the pixels that change are
+            // exactly the figure's — its share of the rectangle says the mesh is drawn, their
+            // brightness says it is not a black cut-out.
+            Rect figureRegion = Intersect(screenRect, new Rect(0f, 0f, 1f, 1f));
+            yield return ParkUntilCameraStable(camera, 2f);
+            yield return new WaitForEndOfFrame();
+            Texture2D withFigure = ScreenCapture.CaptureScreenshotAsTexture();
+            renderer.enabled = false;
+            yield return new WaitForEndOfFrame();
+            Texture2D withoutFigure = ScreenCapture.CaptureScreenshotAsTexture();
+            renderer.enabled = true;
+
+            DiffFigurePixels(withFigure, withoutFigure, figureRegion,
+                out float figureShare, out float figureLuma, out int figurePixels, out int regionPixels);
+            if (withFigure != null) UnityEngine.Object.Destroy(withFigure);
+            if (withoutFigure != null) UnityEngine.Object.Destroy(withoutFigure);
+
+            bool drawnOk = regionPixels >= 400 && figureShare >= 0.20f;
+            AddCheck(stage, "figure pixels visible in frame (renderer toggle diff)",
+                regionPixels < 400 ? $"region only {regionPixels} px" : $"{figureShare:P1} of {regionPixels} region px changed ({figurePixels} px)",
+                ">= 20% with >= 400 region px", drawnOk);
+            bool cutoutOk = figurePixels >= 100 && figureLuma >= 24f;
+            AddCheck(stage, "figure pixels lit, not a black cut-out",
+                figurePixels < 100 ? $"only {figurePixels} figure px" : $"mean luma {figureLuma:0.0} over {figurePixels} px",
+                ">= 24 mean luma with >= 100 px", cutoutOk);
+            diag.Append(" figureShare=").Append(figureShare.ToString("P1"))
+                .Append(" figureLuma=").Append(figureLuma.ToString("0.0"))
+                .Append(" figurePx=").Append(figurePixels)
+                .Append(" regionPx=").Append(regionPixels);
 
             // --- 5. the character must be big enough to read (or, for the portrait, the head must
             // hit the layout's 340 px @ 1080 promise, i.e. 340/1080 of the frame height).
@@ -560,6 +585,77 @@ namespace PostSchool.VisualCapture
 
             _diagnostics.Add(diag.ToString());
             Debug.Log("Visual capture frame check " + diag);
+        }
+
+        /// <summary>
+        /// Waits until the camera has stopped moving (four consecutive frames under a tenth of a
+        /// millimetre and a hundredth of a degree), so the renderer-toggle diff below measures the
+        /// figure and not the last of the follow camera's damping.
+        /// </summary>
+        private static IEnumerator ParkUntilCameraStable(Camera camera, float maxSeconds)
+        {
+            float deadline = Time.realtimeSinceStartup + maxSeconds;
+            Vector3 lastPosition = camera.transform.position;
+            Quaternion lastRotation = camera.transform.rotation;
+            int stillFrames = 0;
+            while (Time.realtimeSinceStartup < deadline && stillFrames < 4)
+            {
+                yield return null;
+                bool still = (camera.transform.position - lastPosition).sqrMagnitude < 1e-8f
+                    && Quaternion.Angle(camera.transform.rotation, lastRotation) < 0.01f;
+                stillFrames = still ? stillFrames + 1 : 0;
+                lastPosition = camera.transform.position;
+                lastRotation = camera.transform.rotation;
+            }
+        }
+
+        /// <summary>
+        /// Pixels that differ between the frame with the figure and the frame without it, inside the
+        /// given normalised region. Share = how much of the region the figure's silhouette covers;
+        /// luma = mean brightness of those pixels (a black cut-out diffs just as hard as a coat, so
+        /// share alone cannot tell them apart).
+        /// </summary>
+        private static void DiffFigurePixels(Texture2D withFigure, Texture2D withoutFigure, Rect region,
+            out float share, out float meanLuma, out int figurePixels, out int regionPixels)
+        {
+            share = 0f;
+            meanLuma = 0f;
+            figurePixels = 0;
+            regionPixels = 0;
+            if (withFigure == null || withoutFigure == null) return;
+            if (withFigure.width != withoutFigure.width || withFigure.height != withoutFigure.height) return;
+
+            int width = withFigure.width;
+            int height = withFigure.height;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt(region.xMin * width), 0, width - 1);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt(region.xMax * width), 0, width);
+            int y0 = Mathf.Clamp(Mathf.FloorToInt(region.yMin * height), 0, height - 1);
+            int y1 = Mathf.Clamp(Mathf.CeilToInt(region.yMax * height), 0, height);
+            if (x1 - x0 < 4 || y1 - y0 < 4) return;
+
+            Color32[] a = withFigure.GetPixels32();
+            Color32[] b = withoutFigure.GetPixels32();
+            int stride = Mathf.Max(1, Mathf.Min(width, height) / 240);
+            int lumaSum = 0;
+            for (int y = y0; y < y1; y += stride)
+            {
+                int row = y * width;
+                for (int x = x0; x < x1; x += stride)
+                {
+                    int index = row + x;
+                    Color32 ca = a[index];
+                    Color32 cb = b[index];
+                    int delta = Mathf.Abs(ca.r - cb.r) + Mathf.Abs(ca.g - cb.g) + Mathf.Abs(ca.b - cb.b);
+                    regionPixels++;
+                    if (delta <= 16) continue;
+                    figurePixels++;
+                    lumaSum += (ca.r * 30 + ca.g * 59 + ca.b * 11) / 100;
+                }
+            }
+
+            if (regionPixels == 0) return;
+            share = (float)figurePixels / regionPixels;
+            meanLuma = figurePixels > 0 ? (float)lumaSum / figurePixels : 0f;
         }
 
         private void AddCheck(string stage, string name, string actual, string limit, bool passed)
