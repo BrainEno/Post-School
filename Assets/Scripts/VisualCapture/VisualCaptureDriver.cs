@@ -480,7 +480,7 @@ namespace PostSchool.VisualCapture
             // walls read 74+, and two added fills moved the number by one. The inventory says
             // whether the rig created them, whether they are on, and what the sun is set to.
             diag.Append(" lights=");
-            foreach (Light light in Object.FindObjectsOfType<Light>())
+            foreach (Light light in UnityEngine.Object.FindObjectsOfType<Light>())
             {
                 diag.Append('[').Append(light.name).Append(' ').Append(light.type)
                     .Append(" i=").Append(light.intensity)
