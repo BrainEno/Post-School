@@ -561,6 +561,8 @@ namespace PostSchool.VisualCapture
             {
                 FullFrameDiff(withFigure, withoutFigure, out int allCount, out string allBox);
                 diag.Append(" figAll=").Append(allCount).Append('@').Append(allBox);
+                _diagnostics.Add(diag.ToString() + " figArt rows(top->bottom): "
+                    + FullFrameDiffArt(withFigure, withoutFigure));
             }
 
             if (withFigure != null) UnityEngine.Object.Destroy(withFigure);
@@ -730,6 +732,64 @@ namespace PostSchool.VisualCapture
             {
                 box = $"({(float)x0 / width:0.00},{(float)y0 / height:0.00})-({(float)x1 / width:0.00},{(float)y1 / height:0.00})";
             }
+        }
+
+        /// <summary>
+        /// The full-frame toggle diff as ASCII art, 60 columns across: the shape of what the
+        /// renderer's absence changes - silhouette, shadow, or a sliver - without needing the
+        /// PNG artifact, which this pipeline cannot download.
+        /// </summary>
+        private static string FullFrameDiffArt(Texture2D withFigure, Texture2D withoutFigure)
+        {
+            if (withFigure == null || withoutFigure == null) return "unavailable";
+            if (withFigure.width != withoutFigure.width || withFigure.height != withoutFigure.height) return "size-mismatch";
+
+            const int cols = 60;
+            const int rows = 24;
+            int width = withFigure.width;
+            int height = withFigure.height;
+            Color32[] a = withFigure.GetPixels32();
+            Color32[] b = withoutFigure.GetPixels32();
+            int[,] counts = new int[rows, cols];
+            int stride = Mathf.Max(1, Mathf.Min(width, height) / 240);
+            for (int y = 0; y < height; y += stride)
+            {
+                int row = y * width;
+                int cellY = Mathf.Clamp(y * rows / height, 0, rows - 1);
+                for (int x = 0; x < width; x += stride)
+                {
+                    Color32 ca = a[row + x];
+                    Color32 cb = b[row + x];
+                    int delta = Mathf.Abs(ca.r - cb.r) + Mathf.Abs(ca.g - cb.g) + Mathf.Abs(ca.b - cb.b);
+                    if (delta <= 8) continue;
+                    int cellX = Mathf.Clamp(x * cols / width, 0, cols - 1);
+                    counts[cellY, cellX]++;
+                }
+            }
+
+            int max = 1;
+            for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+                if (counts[r, c] > max) max = counts[r, c];
+
+            var art = new StringBuilder(rows * (cols + 3));
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    float density = (float)counts[r, c] / max;
+                    art.Append(density <= 0f ? ' '
+                        : density < 0.08f ? '.'
+                        : density < 0.25f ? ':'
+                        : density < 0.5f ? '*'
+                        : density < 0.8f ? '#'
+                        : '@');
+                }
+
+                if (r < rows - 1) art.Append('|');
+            }
+
+            return art.ToString();
         }
 
         private static float LumaAt(Texture2D frame, float viewportX, float viewportY)
