@@ -254,6 +254,14 @@ namespace PostSchool.World
         /// <summary>Raise above the head bone, so the shot looks slightly down into the face.</summary>
         public float raise = 0.06f;
 
+        /// <summary>
+        /// Where the head lands horizontally in the frame, as a fraction of the width (0 = left edge,
+        /// 1 = right edge). The dialogue column owns screen x 0.515-0.975, so a head centred at 0.50
+        /// has its right cheek under the panel: the shot composes the face at this x instead, and the
+        /// camera yaws after aiming to put it there. Data, not a magic number in the camera.
+        /// </summary>
+        public float portraitScreenX = 0.30f;
+
         /// <summary>How much of the world the frame shows, vertically, in metres.</summary>
         public float FrameMetres
         {
@@ -291,6 +299,14 @@ namespace PostSchool.World
             if (lateral < 0f || Mathf.Abs(raise) > 1f)
             {
                 error = $"lateral {lateral:0.###} m and raise {raise:0.###} m must keep the camera on the same floor as the figures.";
+                return false;
+            }
+
+            // The face has to clear the dialogue column (screen x 0.515) with the head's own width to
+            // spare, and has to stay a face rather than slide off the left edge.
+            if (portraitScreenX < 0.10f || portraitScreenX > 0.45f)
+            {
+                error = $"portraitScreenX {portraitScreenX:0.00} must compose the head between 0.10 and 0.45 of the frame width — clear of the dialogue column at 0.515.";
                 return false;
             }
 

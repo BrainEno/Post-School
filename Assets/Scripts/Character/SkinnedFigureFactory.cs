@@ -1556,6 +1556,15 @@ namespace PostSchool.Character
                 renderer.sharedMesh.boneWeights = ToUnityWeights(weights);
             }
 
+            // The rest-pose vertices are the honest AABB for every frustum test anyone will run
+            // against this renderer — Unity's own culling with updateWhenOffscreen off, and the
+            // three-frame capture assertions that project the character into the picture. Left at
+            // whatever the mesh carried, the first CI run of those assertions measured Q's bounds at
+            // 4.6 m tall: a box no pose ever occupies, and a centre that projects off the frame.
+            Bounds restBounds = new Bounds(bindVertices[0], Vector3.zero);
+            for (int i = 1; i < bindVertices.Length; i++) restBounds.Encapsulate(bindVertices[i]);
+            renderer.localBounds = restBounds;
+
             // One weight array either way: authored meshes carry theirs from the runtime asset (plus
             // the ink), and the figure's tests read figure.Weights as the mesh's own — same length,
             // same sum.

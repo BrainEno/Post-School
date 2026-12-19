@@ -97,7 +97,19 @@ namespace PostSchool.Core
             _savedFov = _camera.fieldOfView;
             _camera.fieldOfView = shot.fov;
             _camera.transform.position = position;
-            _camera.transform.rotation = Quaternion.LookRotation(aim - position);
+
+            // Aim, then compose: LookRotation puts the head dead centre (0.50), and the dialogue
+            // column owns screen x 0.515-0.975, so the right cheek would sit under the panel. Yaw
+            // the camera right about its own up axis by the angle that lands the head at
+            // shot.portraitScreenX — same distance, same head size, clear of the panel. The maths is
+            // the small-angle identity on the frame width at this distance: shift = (0.5 - x) * 2w.
+            Quaternion look = Quaternion.LookRotation(aim - position);
+            Vector3 toHead = aim - position;
+            float distance = Mathf.Max(0.05f, toHead.magnitude);
+            float halfWidth = distance * Mathf.Tan(shot.fov * 0.5f * Mathf.Deg2Rad) * Mathf.Max(0.1f, _camera.aspect);
+            float worldShift = (0.5f - shot.portraitScreenX) * 2f * halfWidth;
+            float yaw = Mathf.Atan2(worldShift, distance) * Mathf.Rad2Deg;
+            _camera.transform.rotation = look * Quaternion.Euler(0f, -yaw, 0f);
 
             if (_follow != null) _follow.enabled = false;
             _framing = true;

@@ -476,18 +476,28 @@ namespace PostSchool.VisualCapture
 
             diag.Append(" subject='").Append(subjectRootName).Append("' bounds=").Append(renderer.bounds);
 
-            // --- 2. the character's bounds must land inside the frame.
+            // --- 2. the character must land inside the frame. The portrait is built around the HEAD
+            // (a correct close-up crops the legs, so a full-body bounds centre would fall below the
+            // frame by design); body frames measure the bounds centre. The portrait's x is also held
+            // clear of the dialogue column at screen x 0.515 — a face under the panel is the defect
+            // this whole check exists to catch.
+            Transform dialogueHead = dialoguePortrait ? FindBone(renderer, "Head") : null;
             bool projected;
             Rect screenRect = ScreenRect(renderer.bounds, camera, out projected);
-            Vector3 centerScreen = camera.WorldToScreenPoint(renderer.bounds.center);
+            Vector3 centreWorld = dialoguePortrait && dialogueHead != null
+                ? dialogueHead.position
+                : renderer.bounds.center;
+            Vector3 centerScreen = camera.WorldToScreenPoint(centreWorld);
+            float xMaxCentre = dialoguePortrait ? 0.48f : 0.95f;
             bool centerInFrame = projected && centerScreen.z > 0f
-                && centerScreen.x > Screen.width * 0.05f && centerScreen.x < Screen.width * 0.95f
+                && centerScreen.x > Screen.width * 0.05f && centerScreen.x < Screen.width * xMaxCentre
                 && centerScreen.y > Screen.height * 0.05f && centerScreen.y < Screen.height * 0.95f;
-            AddCheck(stage, "character bounds centre inside frame",
+            AddCheck(stage, dialoguePortrait ? "Q head centre inside frame, clear of the dialogue column" : "character bounds centre inside frame",
                 projected
                     ? $"centre=({centerScreen.x / Screen.width:0.00},{centerScreen.y / Screen.height:0.00}) rect=({screenRect.xMin:0.00},{screenRect.yMin:0.00})-({screenRect.xMax:0.00},{screenRect.yMax:0.00})"
                     : "bounds project behind the camera",
-                "centre in (0.05,0.95)^2", centerInFrame);
+                dialoguePortrait ? "centre in (0.05,0.48) x (0.05,0.95)" : "centre in (0.05,0.95)^2",
+                centerInFrame);
             diag.Append(" screenRect=(").Append(screenRect.xMin.ToString("0.00")).Append(',')
                 .Append(screenRect.yMin.ToString("0.00")).Append(")-(")
                 .Append(screenRect.xMax.ToString("0.00")).Append(',')
@@ -517,7 +527,7 @@ namespace PostSchool.VisualCapture
                 AddCheck(stage, "dialogue portrait shot is framing", framing ? "active" : "not active",
                     "DialogueShotCamera.IsFraming", framing);
 
-                Transform head = FindBone(renderer, "Head");
+                Transform head = dialogueHead;
                 if (head == null)
                 {
                     AddCheck(stage, "Q head bone for portrait", "Head bone not found", "head bone present", false);
