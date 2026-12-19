@@ -77,6 +77,18 @@ namespace PostSchool.World
             cameraFill.transform.rotation = Quaternion.LookRotation(
                 new Vector3(-0.46f, -0.16f, 0.87f).normalized, Vector3.up);
             cameraFill.shadows = LightShadows.None;
+            cameraFill.renderMode = LightRenderMode.ForcePixel;
+
+            // And a point source behind the south wall, where it cannot touch the north-facing
+            // curtain or any accepted fixed-shot frame's subject: through-walls is fine for a
+            // non-shadowing light, and it is the one position that faces every figure the camera
+            // meets - the protagonist's back at the wake desk and Q's front across the aisle.
+            // The capture run is the judge: it measured those two sides at luma 14 and 23 before
+            // this light existed, and its thresholds have not moved.
+            Light doorway = AddLight(rig, "Doorway Figure Fill", LightType.Point,
+                new Vector3(0f, 2.6f, room.MinZ - 1.7f), new Color(1f, 0.88f, 0.76f), 2.6f, 11f);
+            doorway.shadows = LightShadows.None;
+            doorway.renderMode = LightRenderMode.ForcePixel;
         }
 
         private static Light FindOrCreateKeyLight(Transform rig)

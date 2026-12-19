@@ -529,7 +529,8 @@ namespace PostSchool.VisualCapture
             renderer.enabled = true;
 
             DiffFigurePixels(withFigure, withoutFigure, figureRegion,
-                out float figureShare, out float figureLuma, out int figurePixels, out int regionPixels);
+                out float figureShare, out float figureLuma, out int figurePixels, out int regionPixels,
+                out string changedBox);
             if (withFigure != null) UnityEngine.Object.Destroy(withFigure);
             if (withoutFigure != null) UnityEngine.Object.Destroy(withoutFigure);
 
@@ -544,7 +545,8 @@ namespace PostSchool.VisualCapture
             diag.Append(" figureShare=").Append(figureShare.ToString("P1"))
                 .Append(" figureLuma=").Append(figureLuma.ToString("0.0"))
                 .Append(" figurePx=").Append(figurePixels)
-                .Append(" regionPx=").Append(regionPixels);
+                .Append(" regionPx=").Append(regionPixels)
+                .Append(" figBox=").Append(changedBox);
 
             // --- 5. the character must be big enough to read (or, for the portrait, the head must
             // hit the layout's 340 px @ 1080 promise, i.e. 340/1080 of the frame height).
@@ -616,12 +618,13 @@ namespace PostSchool.VisualCapture
         /// share alone cannot tell them apart).
         /// </summary>
         private static void DiffFigurePixels(Texture2D withFigure, Texture2D withoutFigure, Rect region,
-            out float share, out float meanLuma, out int figurePixels, out int regionPixels)
+            out float share, out float meanLuma, out int figurePixels, out int regionPixels, out string changedBox)
         {
             share = 0f;
             meanLuma = 0f;
             figurePixels = 0;
             regionPixels = 0;
+            changedBox = "none";
             if (withFigure == null || withoutFigure == null) return;
             if (withFigure.width != withoutFigure.width || withFigure.height != withoutFigure.height) return;
 
@@ -637,6 +640,8 @@ namespace PostSchool.VisualCapture
             Color32[] b = withoutFigure.GetPixels32();
             int stride = Mathf.Max(1, Mathf.Min(width, height) / 240);
             int lumaSum = 0;
+            int changedX0 = int.MaxValue, changedX1 = int.MinValue;
+            int changedY0 = int.MaxValue, changedY1 = int.MinValue;
             for (int y = y0; y < y1; y += stride)
             {
                 int row = y * width;
@@ -650,12 +655,20 @@ namespace PostSchool.VisualCapture
                     if (delta <= 16) continue;
                     figurePixels++;
                     lumaSum += (ca.r * 30 + ca.g * 59 + ca.b * 11) / 100;
+                    if (x < changedX0) changedX0 = x;
+                    if (x > changedX1) changedX1 = x;
+                    if (y < changedY0) changedY0 = y;
+                    if (y > changedY1) changedY1 = y;
                 }
             }
 
             if (regionPixels == 0) return;
             share = (float)figurePixels / regionPixels;
             meanLuma = figurePixels > 0 ? (float)lumaSum / figurePixels : 0f;
+            if (figurePixels > 0)
+            {
+                changedBox = $"({(float)changedX0 / width:0.00},{(float)changedY0 / height:0.00})-({(float)changedX1 / width:0.00},{(float)changedY1 / height:0.00})";
+            }
         }
 
         private void AddCheck(string stage, string name, string actual, string limit, bool passed)
