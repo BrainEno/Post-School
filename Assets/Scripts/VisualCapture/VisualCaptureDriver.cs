@@ -563,6 +563,22 @@ namespace PostSchool.VisualCapture
                 diag.Append(" figAll=").Append(allCount).Append('@').Append(allBox);
                 // Luma at the two diff bands and the void between them, with the figure and
                 // without: the art shows what changes, these three pairs say what it is.
+                // Where the skeleton actually lands on screen, and what scale the mesh is under:
+                // the art says the torso paints nothing while two full-height slabs beside it go
+                // dark against a bright wall - either the bones are not where the rect thinks or
+                // the skinning is being fed a transform nothing offline check sees.
+                foreach (string boneName in new[] { "Head", "Hips", "Foot_L", "Hand_L", "Hand_R" })
+                {
+                    Transform bone = FindBone(renderer.transform, boneName);
+                    if (bone == null) continue;
+                    Vector3 vp = camera.WorldToViewportPoint(bone.position);
+                    diag.Append(' ').Append(boneName).Append("vp=(")
+                        .Append(vp.x.ToString("0.00")).Append(',').Append(vp.y.ToString("0.00"))
+                        .Append(')');
+                }
+                diag.Append(" lossyScale=").Append(renderer.transform.lossyScale)
+                    .Append(" meshObjPos=").Append(renderer.transform.position)
+                    .Append(" rootBonePos=").Append(renderer.rootBone != null ? renderer.rootBone.position.ToString() : "none");
                 diag.Append(" band1A=").Append(LumaAt(withFigure, 0.14f, 0.50f).ToString("0.0"))
                     .Append(" band1B=").Append(LumaAt(withoutFigure, 0.14f, 0.50f).ToString("0.0"))
                     .Append(" voidA=").Append(LumaAt(withFigure, 0.28f, 0.50f).ToString("0.0"))
