@@ -65,7 +65,9 @@ namespace PostSchool.World
     /// <summary>
     /// Builds the 24-seat classroom from <see cref="ClassroomLayout"/>: four walls with two window and
     /// two door openings, a blackboard wall, a podium, a seating grid, the protagonist's isolated front
-    /// desk, ceiling fixtures, and a small number of deliberate impossibilities.
+    /// desk, and ceiling fixtures. Every desk and chair stands on the floor: the two deliberate
+    /// "impossibilities" (a levitating desk, a sunken chair) were removed when the owner's visual
+    /// acceptance required all furniture grounded — see docs/VISUAL_FIDELITY_PLAN.md.
     ///
     /// Pure geometry composition. Nothing here owns gameplay, dialogue, or the protagonist; the caller
     /// wires interaction to the returned root's named children.
@@ -891,30 +893,6 @@ namespace PostSchool.World
                     new Vector3(position.x, 0f, position.y + layout.seating.chairOffsetZ),
                     Quaternion.identity, layout, surfaces, true);
                 seat++;
-            }
-
-            ApplyImpossibilities(grid, layout);
-        }
-
-        /// <summary>
-        /// Two impossibilities placed where the player will walk into them: one desk hangs off the floor,
-        /// one chair is sunk into it. Both are inside the 24, never extra seats.
-        /// </summary>
-        private static void ApplyImpossibilities(Transform grid, ClassroomLayout layout)
-        {
-            const int levitatingSeat = 6;
-            const int sinkingSeat = 17;
-
-            if (levitatingSeat < layout.seating.expectedSeatCount)
-            {
-                Transform desk = grid.Find(SeatObjectName(levitatingSeat, "Desk"));
-                if (desk != null) desk.localPosition += new Vector3(0f, 0.24f, 0f);
-            }
-
-            if (sinkingSeat < layout.seating.expectedSeatCount)
-            {
-                Transform chair = grid.Find(SeatObjectName(sinkingSeat, "Chair"));
-                if (chair != null) chair.localPosition -= new Vector3(0f, 0.2f, 0f);
             }
         }
 

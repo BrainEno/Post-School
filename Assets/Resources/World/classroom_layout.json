@@ -182,7 +182,8 @@
     "headPixels": 340.0,
     "frameHeight": 1080.0,
     "lateral": 0.42,
-    "raise": 0.06
+    "raise": 0.06,
+    "portraitScreenX": 0.30
   },
   "laundry": {
     "lineZ": -14.4,

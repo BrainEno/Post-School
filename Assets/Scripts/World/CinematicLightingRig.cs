@@ -63,6 +63,36 @@ namespace PostSchool.World
                 new Vector3(room.MinX + 2.4f, 2.25f, room.MinZ + 2.2f),
                 ClassroomArtPalette.AccentBlue, 0.42f, 5.5f);
             rim.shadows = LightShadows.None;
+
+            // The key comes through the window, so every figure the camera meets is seen from its
+            // unlit side: the capture run measured the protagonist's back at mean luma 14 and Q's
+            // front at 23 - black paper cut-outs in a room whose walls read at 77% lit. The two
+            // point fills cannot save them: the window fill reaches the wake spot at 8 m for 2.5%
+            // of its range and the rim for 6%. This is the camera-side fill, and it is directional
+            // so it does not fall off with distance: travelling west-north it lands on the backs and
+            // fronts the camera actually sees, and it misses the curtain, which faces north - the
+            // one accepted frame that must not move.
+            Light cameraFill = AddLight(rig, "Camera-side Figure Fill", LightType.Directional,
+                Vector3.zero, new Color(1f, 0.9f, 0.8f), 1.6f, 0f);
+            cameraFill.transform.rotation = Quaternion.LookRotation(
+                new Vector3(-0.46f, -0.16f, 0.87f).normalized, Vector3.up);
+            cameraFill.shadows = LightShadows.None;
+            cameraFill.renderMode = LightRenderMode.ForcePixel;
+
+            // And a point source behind the south wall, where it cannot touch the north-facing
+            // curtain or any accepted fixed-shot frame's subject: through-walls is fine for a
+            // non-shadowing light, and it is the one position that faces every figure the camera
+            // meets - the protagonist's back at the wake desk and Q's front across the aisle.
+            // The capture run is the judge: it measured those two sides at luma 14 and 23 before
+            // this light existed, and its thresholds have not moved. Its three-state probe then
+            // showed why the first attempt at 2.6 did nothing - URP point lights fall off with the
+            // inverse square, so at the wake desk's 5.5 m the old setting delivered 0.09 of its
+            // intensity where the window fill, half a metre from the wall it lights, delivers its
+            // full value. Eighteen is the same light recalibrated for the distance it has to cross.
+            Light doorway = AddLight(rig, "Doorway Figure Fill", LightType.Point,
+                new Vector3(0f, 2.6f, room.MinZ - 1.7f), new Color(1f, 0.88f, 0.76f), 18f, 13f);
+            doorway.shadows = LightShadows.None;
+            doorway.renderMode = LightRenderMode.ForcePixel;
         }
 
         private static Light FindOrCreateKeyLight(Transform rig)

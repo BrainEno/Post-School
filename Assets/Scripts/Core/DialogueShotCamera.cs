@@ -48,13 +48,29 @@ namespace PostSchool.Core
         public bool Begin(SkinnedFigure speaker, Transform viewer, DialogueShot shot)
         {
             if (_framing) return true;
-            if (shot == null) return false;
+            if (shot == null)
+            {
+                Debug.LogWarning("DialogueShotCamera: no dialogue shot in the layout; the portrait falls back to the wide shot.");
+                return false;
+            }
 
             EnsureCamera();
-            if (_camera == null || speaker == null) return false;
+            if (_camera == null || speaker == null)
+            {
+                Debug.LogWarning($"DialogueShotCamera: cannot frame the portrait (camera={_camera != null}, speaker={speaker != null}).");
+                return false;
+            }
 
-            Transform head = speaker.Bone(HumanoidBones.Head);
-            if (head == null) return false;
+            // IndexOf first: Bone(name) throws on an unknown name, and a portrait that cannot find a
+            // head has to fall back to the wide shot, not take the scene down.
+            Transform head = speaker.Skeleton.IndexOf(HumanoidBones.Head) >= 0
+                ? speaker.Bone(HumanoidBones.Head)
+                : null;
+            if (head == null)
+            {
+                Debug.LogWarning($"DialogueShotCamera: {speaker.Root.name} has no Head bone; the portrait falls back to the wide shot.");
+                return false;
+            }
 
             // Aim a little above the bone: the bone sits at the jaw hinge, and framing it centres the
             // head on the neck rather than on the eyes.
@@ -81,7 +97,21 @@ namespace PostSchool.Core
             _savedFov = _camera.fieldOfView;
             _camera.fieldOfView = shot.fov;
             _camera.transform.position = position;
-            _camera.transform.rotation = Quaternion.LookRotation(aim - position);
+
+            // Aim, then compose: LookRotation puts the head dead centre (0.50), and the dialogue
+            // column owns screen x 0.515-0.975, so the right cheek would sit under the panel. Yaw
+            // the camera right about its own up axis by the angle that lands the head at
+            // shot.portraitScreenX — same distance, same head size, clear of the panel. The maths is
+            // the small-angle identity on the frame width at this distance: shift = (0.5 - x) * 2w.
+            Quaternion look = Quaternion.LookRotation(aim - position);
+            Vector3 toHead = aim - position;
+            float distance = Mathf.Max(0.05f, toHead.magnitude);
+            float halfWidth = distance * Mathf.Tan(shot.fov * 0.5f * Mathf.Deg2Rad) * Mathf.Max(0.1f, _camera.aspect);
+            float worldShift = (0.5f - shot.portraitScreenX) * 2f * halfWidth;
+            float yaw = Mathf.Atan2(worldShift, distance) * Mathf.Rad2Deg;
+            // Sign confirmed against the CI frame checks: the first run's -yaw put the head at 0.71
+            // (further under the panel), +yaw lands it at portraitScreenX as the maths intends.
+            _camera.transform.rotation = look * Quaternion.Euler(0f, yaw, 0f);
 
             if (_follow != null) _follow.enabled = false;
             _framing = true;

@@ -510,6 +510,8 @@ jobs:
           }
 
       - name: Capture real Player frames at three resolutions
+        id: capture
+        continue-on-error: true
         shell: pwsh
         run: |
           $exe = Join-Path $env:GITHUB_WORKSPACE 'Builds\VisualCapture\PostSchool.exe'
@@ -526,20 +528,56 @@ jobs:
             $process = Start-Process -FilePath $exe -ArgumentList $argumentLine -PassThru
             if (-not $process.WaitForExit(300000)) {
               $process.Kill()
-              throw "The capture Player did not exit within five minutes at $label."
+              Write-Host "::error title=Capture Player timeout::The capture Player did not exit within five minutes at $label."
+              break
             }
             if ($process.ExitCode -ne 0) {
               if (Test-Path $log) { Get-Content $log -Tail 160 }
-              throw "The capture Player failed at $label with exit code $($process.ExitCode)."
+              Write-Host "::error title=Capture Player failed::label $label exited with code $($process.ExitCode); the frame-check annotations below carry the numbers."
+              break
             }
           }
+
+      - name: Surface frame-check numbers as annotations
+        if: always()
+        shell: pwsh
+        run: |
+          # The player's failure messages live in its log and in its manifest; annotations are the
+          # channel this repository can actually read back. One label gets the full detail (failed
+          # checks + per-stage diagnostics), the others get a summary line, which keeps the run under
+          # GitHub's annotation cap.
+          $detailShown = $false
+          $failedTotal = 0
+          foreach ($label in @('1920x1080','1600x900','1280x720')) {
+            $path = Join-Path 'VisualCaptures' "capture_manifest_$label.json"
+            if (-not (Test-Path $path)) { continue }
+            $m = Get-Content $path -Raw | ConvertFrom-Json
+            $failed = @()
+            if ($m.checks) { $failed = @($m.checks | Where-Object { -not $_.passed }) }
+            if ($failed.Count -eq 0) { continue }
+            $failedTotal += $failed.Count
+            if (-not $detailShown) {
+              $detailShown = $true
+              foreach ($c in $failed) {
+                Write-Host "::error title=Frame check failed::[$label/$($c.stage)] $($c.name): $($c.actual) - limit $($c.limit)"
+              }
+              if ($m.diagnostics) {
+                foreach ($d in $m.diagnostics) { Write-Host "::error title=Frame diagnostic::[$label] $d" }
+              }
+            } else {
+              $first = $failed[0]
+              Write-Host "::error title=Frame checks failed::$label : $($failed.Count) check(s) failed; first: [$($first.stage)] $($first.name): $($first.actual)"
+            }
+          }
+          if ($failedTotal -gt 0) { Write-Host "$failedTotal frame check(s) failed across the capture runs." }
 
       - name: Verify the real Player capture artifacts
         shell: pwsh
         run: |
           py tools/visual_capture_check.py --dir VisualCaptures
           if ($LASTEXITCODE -ne 0) { throw 'Real Player capture artifacts failed verification.' }
-          "Real Windows Player frames were produced at 1920x1080, 1600x900 and 1280x720. Human visual review is still required." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ('${{ steps.capture.outcome }}' -eq 'failure') { throw 'The capture Player failed; see the frame-check annotations above.' }
+          "Real Windows Player frames were produced at 1920x1080, 1600x900 and 1280x720, and the three-frame pixel/bounds assertions passed on every resolution. Human visual review is still required." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Upload real Player captures and logs
         if: always()
