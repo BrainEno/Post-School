@@ -561,6 +561,16 @@ namespace PostSchool.VisualCapture
             {
                 FullFrameDiff(withFigure, withoutFigure, out int allCount, out string allBox);
                 diag.Append(" figAll=").Append(allCount).Append('@').Append(allBox);
+                // Luma at the two diff bands and the void between them, with the figure and
+                // without: the art shows what changes, these three pairs say what it is.
+                diag.Append(" band1A=").Append(LumaAt(withFigure, 0.14f, 0.50f).ToString("0.0"))
+                    .Append(" band1B=").Append(LumaAt(withoutFigure, 0.14f, 0.50f).ToString("0.0"))
+                    .Append(" voidA=").Append(LumaAt(withFigure, 0.28f, 0.50f).ToString("0.0"))
+                    .Append(" voidB=").Append(LumaAt(withoutFigure, 0.28f, 0.50f).ToString("0.0"))
+                    .Append(" band2A=").Append(LumaAt(withFigure, 0.45f, 0.50f).ToString("0.0"))
+                    .Append(" band2B=").Append(LumaAt(withoutFigure, 0.45f, 0.50f).ToString("0.0"))
+                    .Append(" topA=").Append(LumaAt(withFigure, 0.14f, 0.15f).ToString("0.0"))
+                    .Append(" topB=").Append(LumaAt(withoutFigure, 0.14f, 0.15f).ToString("0.0"));
                 _diagnostics.Add(diag.ToString() + " figArt rows(top->bottom): "
                     + FullFrameDiffArt(withFigure, withoutFigure));
             }
