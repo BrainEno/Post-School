@@ -184,13 +184,10 @@ namespace PostSchool.Character
             source.updateWhenOffscreen = true;
 
             skeleton.CaptureBindPose(source.transform);
-            // Unity's Mesh.bindposes are the INVERSE of the bone matrices relative
-            // to the mesh object (vertex' = bone * bindpose * vertex). FBX import
-            // produces them that way; ProceduralSkeleton.BindPoses returns the
-            // non-inverted poses, so invert each here.
-            Matrix4x4[] poses = skeleton.BindPoses(source.transform);
-            for (int i = 0; i < poses.Length; i++) poses[i] = poses[i].inverse;
-            mesh.bindposes = poses;
+            // BindPoses returns what Mesh.bindposes needs (the inverse of the bone matrix
+            // relative to the mesh object); this call site used to invert a second time because
+            // the method used to hand back the non-inverted poses.
+            mesh.bindposes = skeleton.BindPoses(source.transform);
             return new SkinnedFigure(root.transform, instance.transform, skeleton, source, mesh, weights, mesh.vertices);
         }
 

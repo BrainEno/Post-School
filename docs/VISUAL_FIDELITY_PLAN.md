@@ -172,3 +172,29 @@ PlayMode 用例 `CurtainSceneTests` 进一步验收：`Initialize` 拒绝空依�
 - **门**：`test_imagination_scene` 全绿、`test_curtain_fall` 全绿、`CurtainSceneTests` 编译通过（Unity 侧）。
 - **审**：业主在 Play Mode 里走一遍 Q→对话→属性表→探索→N 路径，再走一遍幕布的三个选项，确认每个结局的文本与落点动画匹配设计意图。
 
+
+## 追加：自由行走相机路线结论（2026-12-19）
+
+业主对课堂场景的成品级验收（D1–D6）里要求先回答一个问题：自由行走到底用跟随相机还是已写好的固定镜头体系。结论如下，代码出处逐一可查：
+
+**结论：一条主路线，两个授权切出，同一时刻只有一个写入者。**
+
+| 系统 | 职责 | 生效条件 | 代码 |
+|---|---|---|---|
+| `FollowCamera` | 自由行走的**唯一主机位**（背后 4.2 m、眼高 1.75 m） | 默认 | `Assets/Scripts/Core/FollowCamera.cs` |
+| `FixedShotDirector` | 细节处的**作者固定镜头**（黑板墙 / 讲台点名册 / 西窗 / 幕布），只在玩家站上该镜头的触发地面时硬切 | `AllowCuts`（拿到控制权后开，对白/幕布期间关） | `Assets/Scripts/Core/FixedShotDirector.cs` |
+| `DialogueShotCamera` | 对白肖像机位（`dialogueShot`：fov 34°、头 340 px @ 1080） | 面板打开期间，禁用跟随 | `Assets/Scripts/Core/DialogueShotCamera.cs` |
+
+三者的交接是"关一个、开另一个"（`enabled` + `End()` 的幂等返还），不存在两套系统抢同一帧的问题；这不是本次新加的架构，是仓库已有的设计（见各文件头注释），本次只补上它一直缺的那条房间约束。
+
+**D1/D3 的根因（读码取证，非猜测）**：`FollowCamera._offset = (0, 1.75, −4.2)` 是世界空间偏移。主角醒来站位 z = −0.75（`ProtagonistStandingPosition`），期望机位 z = −4.95；房间 `centerZ 3.5 / depth 16` → 最小 z = −4.5（幕布线），即**机位挂在幕布之外向房间里看**，看到的是幕布褶皱的街面一侧。场景相机初始位 (0, 1, −10) 也在室外，开启属性表期间 `timeScale = 0` 使阻尼停摆，第一帧之前机位从未合法过。这就是"开场镜头在几何体内 / 自由行走镜头在墙外 / 移动转身时墙体闪烁"三个现象的同一个来源（机位贴着幕墙背面与近裁剪面进出造成的闪烁）。
+
+**修复（2026-12-19）**：
+1. `FollowCamera.ConfigureRoomBounds(Bounds)`：玩家在房间内时，期望机位被夹进室内（墙距 0.35 m、地/顶 0.3 m）；玩家离开房间（幕布坠落流程）时约束自动解除，行为与原先一致。
+2. 首帧 `snap`：第一个 `LateUpdate` 直接落位，不再从场景初始位阻尼穿过幕墙。
+3. 对白肖像按**场景**选人：`SpeakerForScene` —— 序章拍 Q、想象课拍 B（`_imaginedTeacherB`）、N 的第一节课拍 N。此前 `PauseWorldForDialogue` 无条件拍 Q，是"想象力镜头不展示 B"（D2-2）的直接原因。
+4. `ClassroomBuilder.ApplyImpossibilities` 移除：一张悬空课桌（座位 6 +0.24 m）与一把陷入地板的椅子（座位 17 −0.2 m）不再生成——业主验收要求每张桌椅贴地。校园外壳（`CampusShellLayout.impossibilities`）是另一套系统，未动。
+
+**D6 的机器验收**：`VisualCaptureDriver` 在三帧上新增像素/包围盒断言——开场醒来后（`opening_05`）、与 Q 对话期（`q_dialogue`）、自由行走初始位（`classroom_exploration`）：非 UI 采样区近黑像素 < 40%、角色包围盒中心落在画面内、角色占屏比例与受光比例达标、对白帧额外断言 `IsFraming` 与头占画面高 0.18–0.45（340/1080 = 0.315）。结果写进 `capture_manifest_*.json` 的 `checks`/`diagnostics`；`tools/visual_capture_check.py` 强制三帧断言存在且全过；CI 把失败数字以 annotation 形式吐出。断言失败 → Player 退出码 1 → `visual-capture` job 红。
+
+**已知限制（如实记录）**：玩家贴着幕布线站时机位会滑到玩家正面近距离（室内约束与"始终在背后"在那个位置不可兼得，取室内）；场景视图从室外看到的巨面/鳍片是房间外壳与幕布褶皱的外侧，不是破面；肖像仍是"每场景一个说话人"，不是逐句分镜（原 Stage 1 备注"肖像现在只拍 Q"就此升级为按场景选人，逐句分镜仍未做）。本节所有 Unity 侧结论以 CI 三帧断言与业主 Editor 复测为准，沙箱本身无 Unity。

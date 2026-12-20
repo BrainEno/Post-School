@@ -188,7 +188,14 @@ namespace PostSchool.Character
             _bound = true;
         }
 
-        /// <summary>The matrices a SkinnedMeshRenderer's bones array expects, in bind order.</summary>
+        /// <summary>
+        /// The matrices a SkinnedMeshRenderer's bones array expects, in bind order: Unity skins a
+        /// vertex with bone.localToWorld * bindpose * vertex, so the bindpose is the INVERSE of the
+        /// bone's matrix relative to the mesh object. Getting this backwards skinned every runtime
+        /// figure through the wrong matrix - the capture run measured the head's skin matrix 2.75
+        /// away from identity at a near-rest pose, and Q's body painted as two columns beside his
+        /// skeleton instead of on it.
+        /// </summary>
         public Matrix4x4[] BindPoses(Transform binderRoot)
         {
             if (binderRoot == null) throw new ArgumentNullException(nameof(binderRoot));
@@ -197,7 +204,7 @@ namespace PostSchool.Character
             Matrix4x4[] poses = new Matrix4x4[_bones.Length];
             for (int i = 0; i < _bones.Length; i++)
             {
-                poses[i] = worldToBinder * _bones[i].localToWorldMatrix;
+                poses[i] = (worldToBinder * _bones[i].localToWorldMatrix).inverse;
             }
 
             return poses;
